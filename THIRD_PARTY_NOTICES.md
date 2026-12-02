@@ -8,7 +8,7 @@ not listed here; each one ships its own license.
 | --- | --- | --- | --- |
 | [Draco](https://github.com/google/draco) decoder, the glTF build shipped with three.js | three.js 0.180.0 | `frontend/public/draco/` | Apache-2.0 |
 | [Lucide](https://lucide.dev) icon shapes | | `backend/apps/public/templates/public/site_icon.html` | ISC, and MIT for the icons Lucide took from Feather |
-| [LobeHub Icons](https://github.com/lobehub/lobe-icons): the Claude, ChatGPT, Grok and Grok Bot logos | | `frontend/src/tokens/AppLogo.tsx` | MIT |
+| [LobeHub Icons](https://github.com/lobehub/lobe-icons): the Claude, ChatGPT, Grok, Grok Bot and Hermes Agent logos | | `frontend/src/tokens/AppLogo.tsx` | MIT |
 | [Simple Icons](https://simpleicons.org): the Cursor, GitHub, Obsidian, Telegram, Docker and Umbrel logos | | `frontend/src/tokens/AppLogo.tsx`, `frontend/src/layout/AboutDialog.tsx`, `frontend/src/imports/ImportPanel.tsx` | CC0-1.0 |
 | [Contributor Covenant](https://www.contributor-covenant.org/version/3/0/), the code of conduct | 3.0 | `CODE_OF_CONDUCT.md` | CC BY-SA 4.0 |
 

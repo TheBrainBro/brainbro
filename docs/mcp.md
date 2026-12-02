@@ -156,7 +156,9 @@ MCP authorization spec describes:
 3. It opens `/oauth/authorize` in the browser: a page of the app where you,
    signed in, see the app's name and where it goes back to, choose what it
    can do, and allow it. The logo comes from where it goes back to, never
-   from the name, which any app can make up.
+   from the name, which any app can make up. The one exception is an app on
+   your own computer, like Hermes Agent: a local address names nobody, so its
+   name decides the logo and the page says so.
 4. It swaps the one-time code (PKCE, S256) for a token at
    `/api/auth/oauth/token/`. Tokens last an hour and come with a refresh
    token; refreshing replaces both.
