@@ -117,6 +117,8 @@ export const es: Messages = {
     goesBackTo: 'Volverá a <b>{host}</b>',
     unknownApp:
       'BrainBro no conoce esta app. Cualquier app puede llamarse {app}: lo único real es la dirección a la que vuelve. Permítelo solo si empezaste a conectarla tú y confías en <b>{host}</b>.',
+    localApp:
+      '{app} funciona en este ordenador, así que BrainBro solo puede fiarse del nombre que da.',
     appCan: 'Elige qué puede hacer. No puede eliminar nada.',
     onlyAllow:
       'Permítelo solo si empezaste esto desde {app}. Puedes desconectarla cuando quieras en Ajustes → Asistentes de IA.',

@@ -190,6 +190,7 @@ def test_the_page_shows_who_asks_and_where_it_goes_back(anonymous, browser):
     assert response.json() == {
         "client_name": "ChatGPT",
         "redirect_host": "chatgpt.com",
+        "local": False,
         "logo": "chatgpt",
     }
 
@@ -545,6 +546,52 @@ def test_the_logo_comes_from_where_it_goes_back_to(anonymous, browser, redirect,
     )
 
     assert response.json()["logo"] == logo
+
+
+@pytest.mark.parametrize(
+    ("redirect", "name", "logo"),
+    [
+        ("http://127.0.0.1:27890/callback", "Hermes Agent", "hermes"),
+        ("http://localhost:27891/callback", "hermes-agent", "hermes"),
+        ("http://[::1]:51234/callback", "Hermes Agent", "hermes"),
+        ("http://127.0.0.1:27890/callback", "Hermes Agent Pro", ""),
+        ("https://hermes.example/callback", "Hermes Agent", ""),
+    ],
+)
+def test_only_a_local_app_is_known_by_its_name(
+    anonymous, browser, redirect, name, logo
+):
+    client_id = register(anonymous, client_name=name, redirect_uris=[redirect]).json()[
+        "client_id"
+    ]
+
+    response = browser.get(
+        "/api/auth/oauth/authorize/",
+        authorization(client_id, redirect_uri=redirect),
+    )
+
+    assert response.json()["logo"] == logo
+
+
+@pytest.mark.parametrize(
+    ("redirect", "local"),
+    [
+        ("http://127.0.0.1:27890/callback", True),
+        ("http://localhost:8787/callback", True),
+        ("https://chatgpt.com/connector/oauth/callback", False),
+    ],
+)
+def test_the_page_says_when_the_app_is_on_this_computer(
+    anonymous, browser, redirect, local
+):
+    client_id = register(anonymous, redirect_uris=[redirect]).json()["client_id"]
+
+    response = browser.get(
+        "/api/auth/oauth/authorize/",
+        authorization(client_id, redirect_uri=redirect),
+    )
+
+    assert response.json()["local"] is local
 
 
 def test_the_token_remembers_where_it_went_back_to(anonymous, browser):

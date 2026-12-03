@@ -60,7 +60,13 @@ export function useUpdateTokenPermissions(id: string) {
 }
 
 /** Who asks to connect through "Sign in to BrainBro", for the authorize page. */
-export type AuthorizationAsk = { client_name: string; redirect_host: string; logo: string }
+export type AuthorizationAsk = {
+  client_name: string
+  redirect_host: string
+  // It goes back to this same computer.
+  local: boolean
+  logo: string
+}
 
 /** The app's query, checked: an unknown app or return address is an error. */
 export function useAuthorizationAsk(query: string) {
