@@ -16,7 +16,14 @@ const QUERY = 'response_type=code&client_id=c1&state=xyz'
 
 function renderAt(
   path: string,
-  { authenticated = true, known = true, name = 'ChatGPT', logo = 'chatgpt' } = {},
+  {
+    authenticated = true,
+    known = true,
+    name = 'ChatGPT',
+    logo = 'chatgpt',
+    host = 'chatgpt.com',
+    local = false,
+  } = {},
 ) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/session/') {
@@ -31,7 +38,7 @@ function renderAt(
         return jsonResponse({ redirect_to: 'https://chatgpt.com/callback?code=abc&state=xyz' })
       }
       return known
-        ? jsonResponse({ client_name: name, redirect_host: 'chatgpt.com', logo })
+        ? jsonResponse({ client_name: name, redirect_host: host, local, logo })
         : jsonResponse({ non_field_errors: ["This app isn't registered with BrainBro."] }, 400)
     }
     return jsonResponse({})
@@ -85,6 +92,26 @@ describe('AuthorizePage', () => {
 
     await screen.findByRole('heading', { name: 'Connect ChatGPT?' })
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  })
+
+  it('shows the Hermes Agent logo, saying it can only go by its name', async () => {
+    renderAt(`/oauth/authorize?${QUERY}`, {
+      name: 'Hermes Agent',
+      logo: 'hermes',
+      host: '127.0.0.1:27890',
+      local: true,
+    })
+
+    expect(await screen.findByRole('img', { name: 'Hermes Agent' })).toBeInTheDocument()
+    const note = screen.getByRole('note')
+    expect(note).toHaveTextContent('Hermes Agent runs on this computer, so BrainBro can only go by the name it gives.')
+    expect(note).not.toHaveTextContent("BrainBro doesn't know this app")
+  })
+
+  it('keeps the strong warning for an unknown app on this computer', async () => {
+    renderAt(`/oauth/authorize?${QUERY}`, { name: 'Tool', logo: '', host: 'localhost:8787', local: true })
+
+    expect(await screen.findByRole('note')).toHaveTextContent("BrainBro doesn't know this app")
   })
 
   it('leaves publishing off until the user turns it on', async () => {

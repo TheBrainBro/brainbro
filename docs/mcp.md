@@ -95,6 +95,23 @@ in to BrainBro if it asks. Bots add servers outside their catalog this way
 ([docs](https://docs.x.ai/grok-bot/computer-and-apps)); on a team, the Cursor
 connector policy decides which ones are allowed.
 
+### Hermes Agent
+
+Add BrainBro to `~/.hermes/config.yaml`
+([docs](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp)):
+
+```yaml
+mcp_servers:
+  brainbro:
+    url: "https://brainbro.example.com/api/mcp"
+    auth: oauth
+```
+
+Then run `hermes mcp login brainbro` in a new terminal and allow it in BrainBro,
+and `/reload mcp` in Hermes (or start a new session). Hermes signs in through
+an address on its own computer, so BrainBro knows it by name: see
+[Signing in](#signing-in-oauth).
+
 ### Claude Code
 
 ```sh
@@ -156,7 +173,9 @@ MCP authorization spec describes:
 3. It opens `/oauth/authorize` in the browser: a page of the app where you,
    signed in, see the app's name and where it goes back to, choose what it
    can do, and allow it. The logo comes from where it goes back to, never
-   from the name, which any app can make up.
+   from the name, which any app can make up. The one exception is an app on
+   your own computer, like Hermes Agent: a local address names nobody, so its
+   name decides the logo and the page says so.
 4. It swaps the one-time code (PKCE, S256) for a token at
    `/api/auth/oauth/token/`. Tokens last an hour and come with a refresh
    token; refreshing replaces both.
