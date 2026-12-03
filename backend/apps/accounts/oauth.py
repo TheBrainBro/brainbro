@@ -33,7 +33,7 @@ from rest_framework.views import APIView
 
 from .discovery import AUTH_METHODS, SCOPE, base_url, same_resource
 from .limits import OAUTH_REGISTER, OAUTH_TOKEN, TOO_MANY, WINDOW
-from .logos import host_logo
+from .logos import LOCAL_HOSTS, app_logo, is_local
 from .models import ApiToken, AuthorizationCode, OAuthClient, Permission
 
 ACCESS_LIFETIME = timedelta(hours=1)
@@ -67,7 +67,7 @@ def valid_redirect_uri(uri):
     parts = urlsplit(uri)
     if parts.fragment or not parts.netloc:
         return False
-    local = parts.hostname in ("localhost", "127.0.0.1", "::1")
+    local = parts.hostname in LOCAL_HOSTS
     return parts.scheme == "https" or (parts.scheme == "http" and local)
 
 
@@ -174,7 +174,8 @@ class AuthorizeView(APIView):
             {
                 "client_name": data["client"].name,
                 "redirect_host": host,
-                "logo": host_logo(host),
+                "local": is_local(host),
+                "logo": app_logo(host, data["client"].name),
             }
         )
 

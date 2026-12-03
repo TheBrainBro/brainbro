@@ -42,4 +42,7 @@ An assistant's logo comes from the address it went back to when it was allowed
 app can make up. Items and revisions keep the logo next to the name. Anything
 from before, and any app we don't know, gets the generic icon. Grok Bot
 connects through Cursor's address, so it is told apart by the name it gives in
-the MCP handshake, and only there. Live cursors only show the name.
+the MCP handshake, and only there. Hermes Agent goes back to an address on
+your own computer, which names nobody, so there its registered name is
+believed: a website that claims it gains nothing, the sign-in code only reaches
+your computer. Live cursors only show the name.

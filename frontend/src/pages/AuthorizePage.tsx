@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CircleAlert, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { ArrowLeftRight, CircleAlert, Info, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { useLocation } from 'react-router'
 
@@ -61,7 +61,7 @@ export function AuthorizePage() {
                 })}
               </p>
             </div>
-            {!ask.data.logo && (
+            {!ask.data.logo ? (
               // Apps register themselves: the name is whatever they say.
               <p
                 role="note"
@@ -76,6 +76,17 @@ export function AuthorizePage() {
                   })}
                 </span>
               </p>
+            ) : (
+              ask.data.local && (
+                // Known by its name, which a local address can't vouch for.
+                <p
+                  role="note"
+                  className="flex items-start gap-1.5 rounded-lg bg-zinc-100 p-3 text-sm text-zinc-700 dark:bg-zinc-800/60 dark:text-zinc-300"
+                >
+                  <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>{t('auth.localApp', { app: ask.data.client_name })}</span>
+                </p>
+              )
             )}
             <p className="text-sm text-zinc-600 dark:text-zinc-300">
               {t('auth.appCan')}

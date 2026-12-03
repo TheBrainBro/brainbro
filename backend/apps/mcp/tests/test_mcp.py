@@ -7,7 +7,7 @@ from django.test import Client
 from django.utils import timezone
 from PIL import Image
 
-from apps.accounts.models import ApiToken, Permission
+from apps.accounts.models import ApiToken, OAuthClient, Permission
 from apps.boards.models import Board
 from apps.items.models import Collection, Item, NoteImage
 from apps.items.safe_http import BlockedURL, Fetched, TransientFetchError
@@ -1632,6 +1632,17 @@ def test_cursor_stays_cursor(mcp, call, connected, user):
     structured(call("capture", text="A thought"))
 
     assert Item.objects.get(owner=user).created_logo == "cursor"
+
+
+def test_hermes_agent_on_this_computer_keeps_its_logo(call, connected, key, user):
+    client = OAuthClient.objects.create(name="Hermes Agent")
+    ApiToken.objects.filter(key_hash=ApiToken.hash(key)).update(client=client)
+    connected("127.0.0.1:27890")
+
+    structured(call("capture", text="A thought"))
+
+    item = Item.objects.get(owner=user)
+    assert (item.created_by, item.created_logo) == ("Hermes Agent", "hermes")
 
 
 def test_only_cursors_address_can_claim_grok_bot(mcp, call, connected, user):

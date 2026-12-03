@@ -59,6 +59,15 @@ describe('TokensPanel', () => {
     )
   })
 
+  it('gives the Hermes Agent configuration with this installation’s MCP URL', () => {
+    renderPanel([])
+
+    expect(screen.getByRole('textbox', { name: 'Hermes Agent configuration' })).toHaveValue(
+      `mcp_servers:\n  brainbro:\n    url: "${window.location.origin}/api/mcp"\n    auth: oauth\n`,
+    )
+    expect(screen.getByText('hermes mcp login brainbro')).toBeInTheDocument()
+  })
+
   it('copies a ready-to-paste prompt with this installation’s MCP URL without displaying it', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
