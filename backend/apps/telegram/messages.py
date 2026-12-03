@@ -4,6 +4,8 @@ or a drop would make, in the inbox.
 
 - Text: one URL alone becomes a link, anything else a note. Links hidden
   under text (`text_link`) are kept as Markdown links.
+- Rich messages (headings, lists, tables…) become notes too, see `rich`, with
+  their photos inside.
 - Photos become images, and files, audio and voice messages become image,
   audio or file items (detected by content, like any upload), with the
   caption as their text. Photos sent
@@ -15,14 +17,17 @@ import mimetypes
 
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.quota import check_room
 from apps.items.capture import infer_item_fields
-from apps.items.models import Item
+from apps.items.models import Item, NoteImage
+from apps.items.tasks import make_note_image_display
 from apps.items.uploads import UploadTooLarge, inspect_upload
-from apps.items.views import create_upload_item, enqueue_preview
+from apps.items.views import capture_text, create_upload_item, enqueue_preview
 
 from . import bot
+from .rich import rich_markdown
 
 # Message fields that carry a file, and the name one gets without its own.
 FILE_FIELDS = {
@@ -42,11 +47,14 @@ class Unsupported(ValueError):
 def save_message(owner, message):
     """The item made from `message`, created in the inbox."""
     caption = _markdown(message.get("caption", ""), message.get("caption_entities"))
+    if rich := message.get("rich_message"):
+        text = rich_markdown(rich, lambda sizes: _note_photo(owner, sizes))
+        if not text.strip():
+            raise Unsupported
+        with transaction.atomic():
+            return capture_text(owner, text)
     if photos := message.get("photo"):
-        largest = max(
-            photos, key=lambda size: size.get("width", 0) * size.get("height", 0)
-        )
-        data = bot.download(largest["file_id"], largest.get("file_size"))
+        data = _download_photo(photos)
         return _upload(owner, message, data, "photo.jpg", caption)
     for field, fallback in FILE_FIELDS.items():
         if file := message.get(field):
@@ -62,6 +70,30 @@ def save_message(owner, message):
                 enqueue_preview(item)
         return item
     raise Unsupported
+
+
+def _download_photo(sizes):
+    largest = max(sizes, key=lambda size: size.get("width", 0) * size.get("height", 0))
+    return bot.download(largest["file_id"], largest.get("file_size"))
+
+
+def _note_photo(owner, sizes):
+    """Stores a photo as one pasted into a note; the `src` the note links."""
+    file = ContentFile(_download_photo(sizes), name="photo.jpg")
+    upload = inspect_upload(file)
+    check_room(owner, file.size)
+    # Unused until the note that links it is saved.
+    image = NoteImage(
+        owner=owner,
+        source=NoteImage.Source.PASTED,
+        metadata=upload.metadata,
+        unused_since=timezone.now(),
+    )
+    image.src = f"attachments/{image.id}.{upload.extension}"
+    image.original.save(f"original.{upload.extension}", file, save=False)
+    image.save()
+    transaction.on_commit(lambda: make_note_image_display.delay(str(image.id)))
+    return image.src
 
 
 def _upload(owner, message, data, filename, caption):
