@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from apps.items.models import NoteImage
+from apps.items.models import Item, NoteImage
 from apps.public.note_html import markdown
 from apps.telegram import bot
 from apps.telegram.messages import Unsupported, save_message
@@ -192,16 +192,40 @@ def test_a_lone_url_in_a_rich_message_is_a_link(user, fake_bot):
     assert (link.kind, link.url) == ("link", url)
 
 
+def document(name, **fields):
+    file = {"file_id": name, "file_name": name, **fields}
+    return {"type": "document", "document": file}
+
+
 def test_photos_of_a_rich_message_go_in_the_note(user, fake_bot):
     fake_bot.files = {"p": png()}
     photo = {"type": "photo", "photo": [{"file_id": "p", "width": 4, "height": 4}]}
-    document = {"type": "document", "document": {"file_id": "d", "file_name": "a.pdf"}}
 
-    note = save_message(user, rich(photo, document))
+    note = save_message(user, rich(photo, paragraph("The beach")))
 
     image = NoteImage.objects.get(note=note)
     assert image.unused_since is None
-    assert note.body == f"![]({image.src})\n\na.pdf (file left on Telegram)"
+    assert note.body == f"![]({image.src})\n\nThe beach"
+
+
+def test_files_of_a_rich_message_become_items_next_to_the_note(user, fake_bot):
+    fake_bot.files = {"a.pdf": b"%PDF-1.4 x", "v": b"\0\0\0\x18ftypmp42"}
+    video = {"type": "video", "video": {"file_id": "v", "mime_type": "video/mp4"}}
+
+    note = save_message(user, rich(paragraph("Read this"), document("a.pdf"), video))
+
+    assert note.body == "Read this\n\na.pdf\n\nvideo.mp4"
+    files = Item.objects.filter(owner=user, kind="file", status="inbox")
+    assert {file.title for file in files} == {"a.pdf", "video.mp4"}
+
+
+def test_a_file_too_large_doesnt_lose_the_rest_of_a_rich_message(user, fake_bot):
+    large = document("a.pdf", file_size=bot.MAX_DOWNLOAD + 1)
+
+    note = save_message(user, rich(paragraph("Read this"), large))
+
+    assert note.body == ("Read this\n\na.pdf (too large to save, left on Telegram)")
+    assert Item.objects.get(owner=user) == note
 
 
 def test_an_empty_rich_message_cant_be_kept(user, fake_bot):
