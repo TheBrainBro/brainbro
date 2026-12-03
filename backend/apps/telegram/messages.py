@@ -5,7 +5,7 @@ or a drop would make, in the inbox.
 - Text: one URL alone becomes a link, anything else a note. Links hidden
   under text (`text_link`) are kept as Markdown links.
 - Rich messages (headings, lists, tables…) become notes too, see `rich`, with
-  their photos inside.
+  their photos inside. Other files in them become items of their own.
 - Photos become images, and files, audio and voice messages become image,
   audio or file items (detected by content, like any upload), with the
   caption as their text. Photos sent
@@ -48,11 +48,7 @@ def save_message(owner, message):
     """The item made from `message`, created in the inbox."""
     caption = _markdown(message.get("caption", ""), message.get("caption_entities"))
     if rich := message.get("rich_message"):
-        text = rich_markdown(rich, lambda sizes: _note_photo(owner, sizes))
-        if not text.strip():
-            raise Unsupported
-        with transaction.atomic():
-            return capture_text(owner, text)
+        return _save_rich(owner, rich)
     if photos := message.get("photo"):
         data = _download_photo(photos)
         return _upload(owner, message, data, "photo.jpg", caption)
@@ -70,6 +66,43 @@ def save_message(owner, message):
                 enqueue_preview(item)
         return item
     raise Unsupported
+
+
+class _RichMedia:
+    """Keeps the media of a rich message: see `rich_markdown`."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        # Saved with the note, once the whole message has been read.
+        self.files = []
+
+    def photo(self, sizes):
+        return _note_photo(self.owner, sizes)
+
+    def file(self, file, fallback):
+        name = _filename(file, fallback)
+        try:
+            data = bot.download(file["file_id"], file.get("file_size"))
+            self.files.append(_inspect(data, name))
+        except bot.FileTooLarge:
+            # The rest of the message is still worth keeping.
+            return f"{name} (too large to save, left on Telegram)"
+        return name
+
+
+def _save_rich(owner, message):
+    media = _RichMedia(owner)
+    text = rich_markdown(message, media)
+    if not text.strip():
+        raise Unsupported
+    if media.files:
+        check_room(owner, sum(file.size for file, _ in media.files))
+    with transaction.atomic():
+        for file, upload in media.files:
+            item = create_upload_item(owner, file, upload)
+            if item.preview_status == Item.PreviewStatus.PENDING:
+                enqueue_preview(item)
+        return capture_text(owner, text)
 
 
 def _download_photo(sizes):
@@ -96,12 +129,16 @@ def _note_photo(owner, sizes):
     return image.src
 
 
-def _upload(owner, message, data, filename, caption):
+def _inspect(data, filename):
     file = ContentFile(data, name=filename)
     try:
-        upload = inspect_upload(file)
+        return file, inspect_upload(file)
     except UploadTooLarge:
         raise bot.FileTooLarge from None
+
+
+def _upload(owner, message, data, filename, caption):
+    file, upload = _inspect(data, filename)
     check_room(owner, file.size)
     with transaction.atomic():
         item = create_upload_item(owner, file, upload)

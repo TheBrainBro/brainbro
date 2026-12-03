@@ -25,61 +25,61 @@ MARKS = {
 FILES = ("animation", "audio", "document", "video", "voice_note")
 
 
-def rich_markdown(message, save_photo):
+def rich_markdown(message, save):
     """
-    The Markdown of a `RichMessage`. `save_photo` stores a photo, given its
-    sizes, and returns the `src` a note shows it by.
+    The Markdown of a `RichMessage`. `save` keeps its media: `save.photo(sizes)`
+    returns the `src` a note shows it by, and `save.file(file, fallback)` the
+    text that stands for it in the note.
     """
-    return _blocks(message.get("blocks"), save_photo)
+    return _blocks(message.get("blocks"), save)
 
 
-def _blocks(blocks, save_photo):
-    parts = (_block(block, save_photo) for block in blocks or [])
+def _blocks(blocks, save):
+    parts = (_block(block, save) for block in blocks or [])
     return "\n\n".join(part for part in parts if part.strip())
 
 
-def _block(block, save_photo):
+def _block(block, save):
     write = BLOCKS.get(block.get("type"), _content)
-    return write(block, save_photo)
+    return write(block, save)
 
 
-def _heading(block, save_photo):
+def _heading(block, save):
     text = _one_line(block.get("text"))
     return f"{'#' * block.get('size', 1)} {text}" if text else ""
 
 
-def _quote(block, save_photo):
+def _quote(block, save):
     quote = _join(
         _paragraph(block.get("text")),
-        _blocks(block.get("blocks"), save_photo),
+        _blocks(block.get("blocks"), save),
         _paragraph(block.get("credit")),
     )
     return "\n".join(f"> {line}" if line else ">" for line in quote.split("\n"))
 
 
-def _details(block, save_photo):
+def _details(block, save):
     return _join(
         _wrap(_one_line(block.get("summary")), "**"),
-        _blocks(block.get("blocks"), save_photo),
+        _blocks(block.get("blocks"), save),
     )
 
 
-def _content(block, save_photo):
+def _content(block, save):
     """Text, media or a group of media, with a caption or not."""
     kind = block.get("type")
     content = _paragraph(block.get("text"))
     if kind == "photo" and block.get("photo"):
-        content = f"![]({save_photo(block['photo'])})"
+        content = f"![]({save.photo(block['photo'])})"
     elif kind == "map":
         place = block.get("location", {})
         content = f"{place.get('latitude')}, {place.get('longitude')}"
-    elif kind in FILES:
-        name = (block.get(kind) or {}).get("file_name") or kind.replace("_", " ")
-        content = f"{_escape(name)} (file left on Telegram)"
+    elif kind in FILES and block.get(kind):
+        content = _escape(save.file(block[kind], kind.replace("_", " ")))
     caption = block.get("caption") or {}
     return _join(
         content,
-        _blocks(block.get("blocks"), save_photo),
+        _blocks(block.get("blocks"), save),
         _paragraph(caption.get("text")),
         _paragraph(caption.get("credit")),
     )
@@ -89,12 +89,12 @@ def _join(*parts):
     return "\n\n".join(part for part in parts if part)
 
 
-def _list(block, save_photo):
+def _list(block, save):
     lines = []
     for item in block.get("items", []):
         # Only numbers are list markers in Markdown: "a." counts by its value.
         marker = f"{item['value']}." if "value" in item else "-"
-        text = _blocks(item.get("blocks"), save_photo)
+        text = _blocks(item.get("blocks"), save)
         if item.get("has_checkbox"):
             text = f"[{'x' if item.get('is_checked') else ' '}] {text}"
         indent = " " * (len(marker) + 1)
@@ -104,7 +104,7 @@ def _list(block, save_photo):
     return "\n".join(lines)
 
 
-def _table(block, save_photo):
+def _table(block, save):
     rows = block.get("cells", [])
     # Markdown has no spans: the cells one covers are left empty.
     grid = {}
