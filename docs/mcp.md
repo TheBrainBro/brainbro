@@ -95,6 +95,23 @@ in to BrainBro if it asks. Bots add servers outside their catalog this way
 ([docs](https://docs.x.ai/grok-bot/computer-and-apps)); on a team, the Cursor
 connector policy decides which ones are allowed.
 
+### Hermes Agent
+
+Add BrainBro to `~/.hermes/config.yaml`
+([docs](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp)):
+
+```yaml
+mcp_servers:
+  brainbro:
+    url: "https://brainbro.example.com/api/mcp"
+    auth: oauth
+```
+
+Then run `hermes mcp login brainbro` in a new terminal and allow it in BrainBro,
+and `/reload mcp` in Hermes (or start a new session). Hermes signs in through
+an address on its own computer, so BrainBro knows it by name: see
+[Signing in](#signing-in-oauth).
+
 ### Claude Code
 
 ```sh

@@ -127,6 +127,20 @@ function Setups() {
         <li>{t('tokens.grokStep2')}</li>
         <li>{t('tokens.grokStep3')}</li>
       </Setup>
+      <Setup title="Hermes Agent" logo="hermes">
+        <li>
+          {rich('tokens.hermesStep1', { code: (chunk) => <code>{chunk}</code> })}
+          <div className="mt-1.5">
+            <CopyField
+              label={t('tokens.hermesConfig')}
+              multiline
+              value={`mcp_servers:\n  brainbro:\n    url: "${url}"\n    auth: oauth\n`}
+            />
+          </div>
+        </li>
+        <li>{rich('tokens.hermesStep2', { code: (chunk) => <code>{chunk}</code> })}</li>
+        <li>{rich('tokens.hermesStep3', { code: (chunk) => <code>{chunk}</code> })}</li>
+      </Setup>
       <Setup title="Claude Code" logo="terminal">
         <li>
           {t('tokens.claudeCodeStep1')}

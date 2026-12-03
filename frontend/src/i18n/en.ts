@@ -181,6 +181,11 @@ export const en = {
     grokStep1: 'Open {link}, choose <b>New Connector</b> and then <b>Custom</b>.',
     grokStep2: 'Paste the URL.',
     grokStep3: 'Sign in to BrainBro when asked and allow it.',
+    hermesStep1:
+      'Add this to <code>~/.hermes/config.yaml</code>, under <code>mcp_servers</code> if the file already has it:',
+    hermesConfig: 'Hermes Agent configuration',
+    hermesStep2: 'In a new terminal, run <code>hermes mcp login brainbro</code> and allow it here in BrainBro.',
+    hermesStep3: 'In Hermes, run <code>/reload mcp</code> or start a new session.',
     claudeCodeStep1: 'Run this in a terminal:',
     claudeCodeCommand: 'Claude Code command',
     claudeCodeStep2:
