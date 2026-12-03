@@ -106,11 +106,13 @@ Every pull request runs these workflows:
 ## Commits
 
 [Conventional Commits](https://www.conventionalcommits.org/), small and atomic, with the
-scope `backend`, `frontend`, `infra` or `docs`, and the issue number at the end:
+scope `backend`, `frontend`, `infra` or `docs`. The issue goes in the body, after a blank
+line (several as `ref #123, #124`):
 
 ```
-feat(backend): import Obsidian attachments (#123)
-fix(frontend): keep the board zoom after reload (#123)
+feat(backend): import Obsidian attachments
+
+ref #123
 ```
 
 ## Branches and pull requests

@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from apps.items.models import Item, NoteImage
+from apps.public.note_html import markdown
 from apps.telegram import bot
 from apps.telegram.messages import Unsupported, save_message
 
@@ -105,3 +107,127 @@ def test_album_photos_remember_their_group(user, fake_bot):
 
     assert image.metadata["telegram_media_group"] == "g1"
     assert image.metadata["telegram_message_id"] == 7
+
+
+def rich(*blocks):
+    return {"rich_message": {"blocks": list(blocks)}}
+
+
+def paragraph(text):
+    return {"type": "paragraph", "text": text}
+
+
+def html(note):
+    env = {"images": {}, "links": {}, "notes": {}, "messages": {}}
+    return markdown.render(note.body, env)
+
+
+def test_a_rich_message_becomes_a_markdown_note(user, fake_bot):
+    bold = {"type": "bold", "text": "Ready "}
+    link = {"type": "url", "text": "the plan", "url": "https://example.com/a"}
+    items = [
+        {"label": "1.", "value": 1, "blocks": [paragraph("Draft")]},
+        {
+            "label": "2.",
+            "value": 2,
+            "blocks": [
+                paragraph("Review"),
+                {
+                    "type": "list",
+                    "items": [{"label": "•", "blocks": [paragraph("Twice")]}],
+                },
+            ],
+        },
+    ]
+    cells = [
+        [{"text": "Plan", "is_header": True}, {"text": "List", "is_header": True}],
+        [{"text": "a|b"}, {"text": "26"}],
+    ]
+
+    note = save_message(
+        user,
+        rich(
+            {"type": "heading", "size": 2, "text": "9) Steps"},
+            paragraph([bold, "to read ", link]),
+            {"type": "list", "items": items},
+            {"type": "pre", "text": '{"a_b": [1]}', "language": "json"},
+            {"type": "table", "cells": cells},
+            {"type": "blockquote", "blocks": [paragraph("One"), paragraph("Two")]},
+        ),
+    )
+
+    assert (note.kind, note.status) == ("note", "inbox")
+    assert note.body == (
+        "## 9) Steps\n\n"
+        "**Ready** to read [the plan](https://example.com/a)\n\n"
+        "1. Draft\n2. Review\n\n   - Twice\n\n"
+        '```json\n{"a_b": [1]}\n```\n\n'
+        "| Plan | List |\n| --- | --- |\n| a\\|b | 26 |\n\n"
+        "> One\n>\n> Two"
+    )
+
+
+def test_rich_text_keeps_its_lines_and_is_not_read_as_markup(user, fake_bot):
+    text = "Intro\n=====\n2) post_generated / *all*\n- <API key>\n# 5"
+
+    note = save_message(user, rich(paragraph(text)))
+
+    assert html(note) == (
+        "<p>Intro<br>\n=====<br>\n2) post_generated / *all*<br>\n"
+        "- &lt;API key&gt;<br>\n# 5</p>\n"
+    )
+
+
+def test_rich_text_is_only_escaped_where_it_needs_to_be(user, fake_bot):
+    text = "Headers: a > b, 2 - 1 = 1, step 2. [26], snake_case"
+
+    assert save_message(user, rich(paragraph(text))).body == text
+
+
+def test_a_lone_url_in_a_rich_message_is_a_link(user, fake_bot):
+    url = "https://example.com/a_b_"
+
+    link = save_message(user, rich(paragraph({"type": "url", "text": url, "url": url})))
+
+    assert (link.kind, link.url) == ("link", url)
+
+
+def document(name, **fields):
+    file = {"file_id": name, "file_name": name, **fields}
+    return {"type": "document", "document": file}
+
+
+def test_photos_of_a_rich_message_go_in_the_note(user, fake_bot):
+    fake_bot.files = {"p": png()}
+    photo = {"type": "photo", "photo": [{"file_id": "p", "width": 4, "height": 4}]}
+
+    note = save_message(user, rich(photo, paragraph("The beach")))
+
+    image = NoteImage.objects.get(note=note)
+    assert image.unused_since is None
+    assert note.body == f"![]({image.src})\n\nThe beach"
+
+
+def test_files_of_a_rich_message_become_items_next_to_the_note(user, fake_bot):
+    fake_bot.files = {"a.pdf": b"%PDF-1.4 x", "v": b"\0\0\0\x18ftypmp42"}
+    video = {"type": "video", "video": {"file_id": "v", "mime_type": "video/mp4"}}
+
+    note = save_message(user, rich(paragraph("Read this"), document("a.pdf"), video))
+
+    assert note.body == "Read this\n\na.pdf\n\nvideo.mp4"
+    files = Item.objects.filter(owner=user, kind="file", status="inbox")
+    assert {file.title for file in files} == {"a.pdf", "video.mp4"}
+
+
+def test_a_file_too_large_doesnt_lose_the_rest_of_a_rich_message(user, fake_bot):
+    large = document("a.pdf", file_size=bot.MAX_DOWNLOAD + 1)
+
+    note = save_message(user, rich(paragraph("Read this"), large))
+
+    assert note.body == ("Read this\n\na.pdf (too large to save, left on Telegram)")
+    assert Item.objects.get(owner=user) == note
+
+
+def test_an_empty_rich_message_cant_be_kept(user, fake_bot):
+    with pytest.raises(Unsupported):
+        save_message(user, rich({"type": "anchor", "name": "top"}))

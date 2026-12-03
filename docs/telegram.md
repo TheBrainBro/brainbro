@@ -45,6 +45,11 @@ See `apps/telegram/messages.py`.
 
 - **Text**: one URL alone becomes a link (with its preview), anything else a
   note. Words that hide a link on Telegram (`text_link`) become Markdown links.
+- **Rich messages** (with headings, lists, tables…, which Telegram sends apart
+  from plain text) become notes, written in Markdown by `apps/telegram/rich.py`.
+  Their photos go inside the note; other files in them become items of their own
+  in the inbox, and the note names them. One that is too large stays on Telegram,
+  and the note says so.
 - **Photos** become images (the largest size Telegram has), with the caption
   as their text. Photos sent together, an album on Telegram, become an album:
   each one arrives as its own message, so `group_media` puts them together a
