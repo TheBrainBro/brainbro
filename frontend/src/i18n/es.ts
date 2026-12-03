@@ -181,6 +181,11 @@ export const es: Messages = {
     grokStep1: 'Abre {link}, elige <b>New Connector</b> y luego <b>Custom</b>.',
     grokStep2: 'Pega la URL.',
     grokStep3: 'Inicia sesión en BrainBro cuando te lo pida y permítelo.',
+    hermesStep1:
+      'Añade esto a <code>~/.hermes/config.yaml</code>, dentro de <code>mcp_servers</code> si el archivo ya lo tiene:',
+    hermesConfig: 'Configuración de Hermes Agent',
+    hermesStep2: 'En una terminal nueva, ejecuta <code>hermes mcp login brainbro</code> y permítelo aquí en BrainBro.',
+    hermesStep3: 'En Hermes, ejecuta <code>/reload mcp</code> o empieza una sesión nueva.',
     claudeCodeStep1: 'Ejecuta esto en una terminal:',
     claudeCodeCommand: 'Comando de Claude Code',
     claudeCodeStep2:
