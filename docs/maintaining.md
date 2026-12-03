@@ -42,17 +42,41 @@ directly.
 3. Set the version in `backend/pyproject.toml`, `frontend/package.json` and
    `frontend/package-lock.json`, and commit it as `chore: release x.y.z`.
 4. Open a pull request to `main`. Its first line lists every issue included, on one line:
-   `Ref #123 #456`. The rest of the description, with the scope and any changes without an
-   issue, becomes the release notes. Check the diff and the required checks.
+   `Ref #123 #456`. Add a `## Release notes` section ([below](#release-notes)): it is the only
+   part of the description that gets published. Check the diff and the required checks.
 5. Merging it runs [`.github/workflows/release.yml`](../.github/workflows/release.yml):
    [`scripts/release.sh`](../scripts/release.sh) tags `vx.y.z` at the merge commit and
-   publishes the GitHub Release, with the titles of the issues on the `Ref` line. Then the
-   `images` job publishes `brainbro`, `brainbro-embedder` and `brainbro-caddy` to
-   `ghcr.io/thebrainbro/` for amd64 and arm64, tagged `x.y.z`, `x.y` and `latest`.
+   publishes the GitHub Release with those notes. Then the `images` job publishes `brainbro`,
+   `brainbro-embedder` and `brainbro-caddy` to `ghcr.io/thebrainbro/` for amd64 and arm64,
+   tagged `x.y.z`, `x.y` and `latest`.
 6. Close the issues whose whole scope shipped; comment on the partial ones with what remains.
 
 A release deploys nothing. Each install upgrades on its own
 ([deployment.md](deployment.md#upgrading)).
+
+### Release notes
+
+They are for people who use BrainBro or run a server: what they can do now, what works again,
+and what to do when upgrading. Leave out issue status, checks and version numbers. Start with
+one sentence that sums up the release, and drop the headings you don't need:
+
+```markdown
+## Release notes
+
+Richer notes from Telegram.
+
+### New
+
+- **Feature**: what it lets you do (#123).
+
+### Improved
+
+### Fixed
+
+### Upgrading
+```
+
+Without this section, the release lists the titles of the issues on the `Ref` line.
 
 ### When something fails
 
