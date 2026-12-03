@@ -39,6 +39,9 @@ Every page of the documentation is listed in [docs/](docs/README.md).
 
 ### Install
 
+On Umbrel, install the [Umbrel app](https://github.com/TheBrainBro/brainbro-umbrel-app). Anywhere
+else, use Docker Compose:
+
 ```bash
 mkdir brainbro && cd brainbro
 curl -fsSLO https://raw.githubusercontent.com/TheBrainBro/brainbro/main/docker-compose.production.yml

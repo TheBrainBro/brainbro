@@ -26,7 +26,7 @@ Browser ── Cloudflare Tunnel, Caddy, or nothing ──► api :8420 (uvicorn
 | `redis` | Celery broker, the pub/sub that tells open tabs what changed (`api` and `worker` publish, `api` streams it), the one that keeps a note's live edits in step across `api` processes, and the shared count behind the [rate limits](#rate-limits). Internal network only. |
 | `embedder` | Semantic search: turns text into vectors for `api` (search queries) and `worker` (items' text). The model (`paraphrase-multilingual-MiniLM-L12-v2`) is built into the image, so the running container never goes online. Takes ~600 MB of memory. Internal network only. If it is down, search goes by words alone. See [search.md](search.md). |
 | `caddy` | Optional, with the `caddy` profile: HTTPS for the app and for blogs on their own domains. See [Caddy](#caddy). |
-| `firewall` | Umbrel only, in `docker-compose.umbrel.yml`. See [Umbrel](#umbrel). |
+| `firewall` | Portainer on Umbrel only, in `docker-compose.umbrel.yml`. See [Umbrel](#umbrel). |
 
 Volumes: `postgres_data`, `redis_data`, `storage` (uploaded files, `/data/storage`), `backups`
 (daily dumps, `/data/backups`), `exports` (users' full exports, `/data/exports`, kept for a day;
@@ -38,7 +38,7 @@ see [export.md](export.md)) and `caddy_data` (Caddy's certificates).
 |---|---|
 | `docker-compose.production.yml` | The stack, from the images published to GHCR on each release (`ghcr.io/thebrainbro/brainbro`, `brainbro-embedder`, `brainbro-caddy`, for amd64 and arm64). `BRAINBRO_VERSION` picks the version, the latest release by default. |
 | `docker-compose.build.yml` | Builds those images from the checkout instead of pulling them. `make prod-up` uses it. |
-| `docker-compose.umbrel.yml` | Adds the `firewall` service and the fixed subnet it opens. Only for Umbrel. |
+| `docker-compose.umbrel.yml` | Adds the `firewall` service and the fixed subnet it opens. Only for Portainer on Umbrel. |
 
 The overrides go after the main file, as more `-f` options.
 
@@ -355,10 +355,29 @@ new version first. Built from source: `git pull`, then `make prod-up`.
 
 ## Umbrel
 
-On Umbrel, BrainBro runs as a Portainer stack built from this repository, usually behind a
-[Cloudflare Tunnel](#cloudflare-tunnel).
+The simple way is the Umbrel app. Portainer is the alternative, for setting environment variables
+or building from source.
 
-### Install
+### Umbrel app
+
+1. In umbrelOS, open the **App Store**, then the **⋯** menu, **Community App Stores**.
+2. Paste `https://github.com/TheBrainBro/brainbro-umbrel-app` and click **Add**.
+3. Open the **BrainBro App Store** and install **BrainBro**.
+4. Open BrainBro and sign in as `umbrel`, with the password shown on the app's page in umbrelOS.
+
+umbrelOS offers each new version as an update.
+
+Environment variables can't be set on the app, and it runs with `APP_HTTPS=false`. To reach it
+through a Cloudflare Tunnel, point the tunnel's published application at
+`http://<umbrel-ip>:8420`, then set its address in Settings, Server, General (see
+[Public address](#public-address)): BrainBro then answers on it, sign-in and forms work over the
+tunnel, and links, MCP and the Telegram webhook use it. The Telegram bot is set up in Settings,
+Telegram (see [telegram.md](telegram.md)).
+
+### Portainer
+
+BrainBro can also run on Umbrel as a Portainer stack built from this repository, usually behind a
+[Cloudflare Tunnel](#cloudflare-tunnel).
 
 Following [Portainer's guide](https://docs.portainer.io/user/docker/stacks/add): **Stacks → Add
 stack**, give it a name, and pick **Git Repository**:
@@ -375,19 +394,10 @@ stack**, give it a name, and pick **Git Repository**:
 
 Then **Deploy the stack**. The tunnel's **Service URL** is `http://<umbrel-ip>:8420`.
 
-On the Umbrel app (from the App Store), environment variables can't be set and it runs with
-`APP_HTTPS=false`. To reach it through a Cloudflare Tunnel, point the tunnel's published
-application at `http://<umbrel-ip>:8420`, then set its address in Settings, Server, General
-(see [Public address](#public-address)): BrainBro then answers on it, sign-in and forms work over
-the tunnel, and links, MCP and the Telegram webhook use it. The Telegram bot is set up in
-Settings, Telegram (see [telegram.md](telegram.md)).
+To update the stack, use **Pull and redeploy**, with **Re-pull image and redeploy** on, then
+**Update** ([Portainer's guide](https://docs.portainer.io/user/docker/stacks/edit)).
 
-### Updating
-
-In the stack, **Pull and redeploy**, with **Re-pull image and redeploy** on, then **Update**
-([Portainer's guide](https://docs.portainer.io/user/docker/stacks/edit)).
-
-### Why `firewall`
+#### Why `firewall`
 
 On Umbrel, Portainer's Docker shares the host network namespace with umbrelOS's Docker.
 umbrelOS's Docker sets the nftables `FORWARD` policy to drop, and Portainer's Docker writes its
@@ -401,7 +411,7 @@ adds `DOCKER-USER` accept rules for the stack's fixed subnet (`10.77.0.0/24`) an
 again every minute; `migrate` waits for it. On other hosts the chain may not exist: the service
 logs a warning and the stack starts anyway.
 
-### Why no bind mounts
+#### Why no bind mounts
 
 Portainer's **Pull and redeploy** does not reliably put new repository files on disk.
 Everything the images need is copied into them at build time.
