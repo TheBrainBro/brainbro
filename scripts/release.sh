@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tag a merged release/x.y.z or hotfix/x.y.z PR and publish its GitHub release.
-# Safe to re-run: an existing tag or release is left as it is.
+# Safe to re-run: an existing tag or release is left as it is. The notes are the PR's
+# "## Release notes" section, or the issues on its "Ref" line without one.
 #   scripts/release.sh <pr-number> [--not-latest]
 # Needs gh (authenticated) and a git identity for the tag. REMOTE defaults to
 # origin; DRY_RUN=1 prints the notes and changes nothing.
@@ -43,24 +44,27 @@ fi
 
 body=$(gh pr view "$pr" --json body -q .body | tr -d '\r')
 refs=$(printf '%s\n' "$body" | grep -m1 -E '^Ref ' | grep -oE '#[0-9]+' | tr -d '#' || true)
-rest=$(printf '%s\n' "$body" | { grep -v -E '^Ref ' || true; } | sed -e '/./,$!d')
+# The "## Release notes" section, up to the next "## ". Its "###" headings go up a level.
+written=$(
+  printf '%s\n' "$body" |
+    awk '/^## /{on = /^## Release notes *$/; next} on' |
+    sed -e 's/^###/##/' -e '/./,$!d'
+)
 previous=$({ git tag -l 'v*'; echo "$tag"; } | sort -u -r -V | grep -A1 -x "$tag" | sed -n 2p)
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 
 notes=$(
-  if [ -n "$refs" ]; then
+  if [ -n "$written" ]; then
+    printf '%s\n\n' "$written"
+  elif [ -n "$refs" ]; then
     echo "## Issues"
     for n in $refs; do
       echo "- $(gh api "repos/$repo/issues/$n" -q .title) (#$n)"
     done
     echo
   fi
-  if [ -n "$rest" ]; then
-    printf '%s\n\n' "$rest"
-  fi
-  echo "$kind PR: #$pr"
   if [ -n "$previous" ]; then
-    echo "Full diff: https://github.com/$repo/compare/$previous...$tag"
+    echo "**Full changelog**: https://github.com/$repo/compare/$previous...$tag"
   fi
 )
 
