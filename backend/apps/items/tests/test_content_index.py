@@ -50,6 +50,8 @@ def test_capture_queues_specific_file_after_commit(
     assert item.passages.get().text == "Remember the apricot orchard."
     assert not FileIndex.objects.filter(item=old).exists()
     assert index_upload(item.pk) == 0
+    hits = api.get("/api/items/search/", {"q": "apricot orchard"}).json()
+    assert hits[0]["item"]["id"] == str(item.id)
 
 
 def test_sweep_takes_bounded_batch_skipping_unsupported_files(user, monkeypatch):
@@ -92,6 +94,12 @@ def test_retry_resumes_after_committed_and_blank_pages(api, user, monkeypatch):
     assert FileIndex.objects.get(item=item).cursor == 2
     notify.assert_not_called()
     assert index_upload() == 0
+    assert (
+        api.get("/api/items/search/", {"q": "first page"}).json()[0]["matches"][0][
+            "page"
+        ]
+        == 1
+    )
     expire(item)
     assert index_upload() == 1
     assert calls == [0, 2]
