@@ -64,6 +64,11 @@ browser. `*.ngrok-free.app` and `*.trycloudflare.com` are allowed in the develop
 Rebuild (`make frontend-build`) after frontend changes; the service worker picks the new
 build up on the next load.
 
+To work on optional file-content search locally, start the extractor with
+`docker compose --profile extractor up -d --build brainbro-extractor`. Run
+`EXTRACTOR_URL=http://127.0.0.1:8101 make dev` and, in a second terminal,
+`EXTRACTOR_URL=http://127.0.0.1:8101 make indexer`.
+
 ## Tests and checks
 
 ```bash
