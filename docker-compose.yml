@@ -40,6 +40,18 @@ services:
     ports:
       - "${EMBEDDER_PORT:-8100}:8000"
 
+  brainbro-extractor:
+    profiles: ["extractor"]
+    build:
+      context: .
+      dockerfile: docker/extractor/Dockerfile
+    cpus: ${EXTRACTOR_CPUS:-1}
+    environment:
+      UPLOAD_MAX_SIZE: ${UPLOAD_MAX_SIZE:-52428800}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-auto}
+    ports:
+      - "127.0.0.1:${EXTRACTOR_PORT:-8101}:8000"
+
 volumes:
   postgres_data:
   redis_data:

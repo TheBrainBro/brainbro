@@ -28,6 +28,7 @@ from apps.public.sites import public_url
 from .albums import AlbumError, make_album, set_album_images, ungroup
 from .capture import infer_item_fields
 from .collection_images import make_square_image
+from .extractors import supports as supports_content_search
 from .models import (
     Collection,
     CollectionItem,
@@ -58,6 +59,7 @@ from .serializers import (
 from .tasks import (
     fetch_link_preview,
     generate_thumbnail,
+    index_upload,
     make_note_image_display,
 )
 from .titles import linkable_titles
@@ -181,6 +183,14 @@ def create_upload_item(owner, file, upload):
     # Uploads spooled to disk are moved into storage, not copied.
     item.file.save(f"upload.{upload.extension}", file, save=False)
     item.save()
+    if settings.EXTRACTOR_URL and supports_content_search(upload.mime):
+        # The periodic sweep picks up the file if the broker is unavailable.
+        transaction.on_commit(
+            lambda: index_upload.apply_async(
+                args=[str(item.pk)], expires=60, retry=False
+            ),
+            robust=True,
+        )
     return item
 
 

@@ -81,6 +81,9 @@ jobs:
         run: |
           prod="docker compose -f docker-compose.production.yml"
           $prod config -q
+          if $prod config --services | grep -Eq '^(brainbro-extractor|indexer)$'; then exit 1; fi
+          $prod -f docker-compose.extractor.yml config --services | grep -Fx brainbro-extractor
+          $prod -f docker-compose.build.yml -f docker-compose.extractor.yml -f docker-compose.umbrel.yml config -q
           $prod -f docker-compose.build.yml config -q
           $prod -f docker-compose.build.yml -f docker-compose.umbrel.yml config -q
         env:
