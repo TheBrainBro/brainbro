@@ -216,6 +216,7 @@ def _decode(path, offset, duration, chunk, deadline):
         str(chunk),
     ]
     try:
+        # nosemgrep: dangerous-subprocess-use-audit -- constants and own paths
         subprocess.run(
             command,
             check=True,

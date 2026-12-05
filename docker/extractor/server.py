@@ -83,6 +83,7 @@ class Handler(BaseHTTPRequestHandler):
     def stream(self, path, mime, cursor):
         # Run native parsers in a process group so a disconnected worker (or an
         # expired deadline) also stops its in-flight OCR, decoder and Whisper.
+        # nosemgrep: dangerous-subprocess-use-audit -- fixed command, request on stdin
         with subprocess.Popen(
             [sys.executable, "-u", __file__, "extract"],
             stdin=subprocess.PIPE,
