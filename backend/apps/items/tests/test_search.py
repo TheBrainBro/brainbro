@@ -3,6 +3,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import ApiToken
 from apps.items.models import FileIndex, Item, ItemPassage
+from apps.items.search import find
 
 
 def search(api, query):
@@ -200,6 +201,19 @@ def test_list_filter_uses_search_and_sorts_by_relevance(api, user):
     response = api.get("/api/items/", {"q": "kubernets"})
     results = [item["id"] for item in response.json()["results"]]
     assert results == [str(in_title.id), str(in_body.id)]
+
+
+def test_score_is_the_share_of_the_query_found(user):
+    both = Item.objects.create(owner=user, kind="note", body="garden tomato plan")
+    one = Item.objects.create(owner=user, kind="note", body="garden layout")
+
+    scores = {
+        item.id: item.score
+        for item in find(Item.objects.filter(owner=user), "garden tomato")
+    }
+
+    assert scores[both.id] == 1.0
+    assert 0.5 <= scores[one.id] < 1.0
 
 
 def test_search_columns_follow_edits(user):

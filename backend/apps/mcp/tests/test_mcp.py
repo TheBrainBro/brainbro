@@ -311,6 +311,47 @@ def test_untitled_notes_are_named_after_their_body(call, user):
     assert sorted(item["title"] for item in found) == ["Garden plan", "Seeds"]
 
 
+def test_search_results_carry_a_score(call, user):
+    note(user, "garden tomato plan")
+    note(user, "garden layout")
+
+    found = structured(call("search_items", query="garden tomato"))["items"]
+
+    assert [item["score"] for item in found][0] == 1.0
+    assert 0.5 <= found[1]["score"] < 1.0
+
+
+def test_search_within_a_collection_and_the_ones_inside_it(call, user):
+    work = Collection.objects.create(owner=user, name="Work")
+    clients = Collection.objects.create(owner=user, name="Clients", parent=work)
+    home = Collection.objects.create(owner=user, name="Home")
+    in_work, in_clients, in_home = (
+        note(user, "garden for the office"),
+        note(user, "garden for a client"),
+        note(user, "garden at home"),
+    )
+    note(user, "garden in the inbox")
+    in_work.collections.add(work)
+    in_clients.collections.add(clients)
+    in_home.collections.add(home)
+
+    found = structured(
+        call("search_items", query="garden", collection_id=str(work.id))
+    )["items"]
+
+    assert {item["id"] for item in found} == {str(in_work.id), str(in_clients.id)}
+
+
+def test_search_in_someone_else_s_collection_is_not_found(call, other_user):
+    theirs = Collection.objects.create(owner=other_user, name="Theirs")
+
+    message = failure(
+        call("search_items", query="garden", collection_id=str(theirs.id))
+    )
+
+    assert "No collection" in message
+
+
 def test_wrong_arguments_come_back_as_a_tool_error(call):
     assert "query" in failure(call("search_items"))
 
