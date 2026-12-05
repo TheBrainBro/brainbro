@@ -23,8 +23,10 @@ LEASE = timedelta(minutes=20)
 RETRY_DELAY = timedelta(minutes=5)
 MAX_ATTEMPTS = 3
 BACKFILL_FILES = 32
-# Finish the current unit, then give other tasks a turn.
-SLICE_SECONDS = 10
+# Indexing has its own worker, so a slice only bounds how long a new upload
+# waits behind a long file. Shorter slices resend the file and idle until the
+# next sweep. The current unit always finishes first.
+SLICE_SECONDS = 2 * 60
 
 
 @transaction.atomic

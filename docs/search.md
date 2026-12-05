@@ -84,7 +84,8 @@ Each item has two columns that Postgres generates and keeps up to date on every 
 ### Indexing uploads
 
 A dedicated worker with one slot handles the `file-index` queue. The scheduler checks for older uploads every 15 seconds and processes up to 32 eligible
-files per sweep. After 10 seconds it yields at the next page or audio chunk. Newly
+files per sweep. After 2 minutes it yields at the next page or audio chunk, so a new upload waits at most
+about that long behind a long file. Newly
 captured files receive their own task once the upload commits. Failed dispatches are
 covered by the sweep. Replacing a file resets its progress.
 
