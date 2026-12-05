@@ -19,6 +19,7 @@ from PIL import Image, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
 from .audio import audio_type
+from .file_types import IMAGE_TYPES, MAX_IMAGE_PIXELS, PDF_TYPE
 from .models import Item
 from .previews import PREVIEW_IMAGE_SIZE, encode_preview, reencode_image
 
@@ -28,23 +29,11 @@ register_heif_opener()
 
 # libmagic needs the first few KB to tell formats apart reliably.
 SNIFF_BYTES = 8192
-MAX_IMAGE_PIXELS = 50_000_000
 MAX_FILENAME_LENGTH = 255
 
-# Detected MIME type -> (Pillow format, stored extension).
-IMAGE_TYPES = {
-    "image/jpeg": ("JPEG", "jpg"),
-    "image/png": ("PNG", "png"),
-    "image/gif": ("GIF", "gif"),
-    "image/webp": ("WEBP", "webp"),
-    "image/avif": ("AVIF", "avif"),
-    "image/heic": ("HEIF", "heic"),
-    "image/heif": ("HEIF", "heif"),
-}
 IMAGE_FORMATS = tuple({fmt for fmt, _ in IMAGE_TYPES.values()})
 # Types a browser can render that are safe to show inline from our origin.
 INLINE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"}
-PDF_TYPE = "application/pdf"
 # Never render a page larger than this, whatever size it claims to be.
 MAX_PDF_SCALE = 3
 

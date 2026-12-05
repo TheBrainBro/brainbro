@@ -45,7 +45,11 @@ backend: ## Run the Django dev server on :8000
 # Threads, not prefork: on macOS billiard spawns pool processes, which breaks
 # Celery's task tracer. Tasks here are I/O-bound anyway.
 worker: ## Run the Celery worker (with beat) for development
-	$(POETRY) run celery -A config worker --beat --pool threads --loglevel info
+	$(POETRY) run celery -A config worker --beat --queues=celery --pool threads --loglevel info
+
+.PHONY: indexer
+indexer: ## Consume optional file-index jobs in development
+	$(POETRY) run celery -A config worker --queues=file-index --concurrency=1 --pool=threads --hostname=indexer@%h --loglevel info
 
 .PHONY: frontend
 frontend: ## Run the Vite dev server on :5173

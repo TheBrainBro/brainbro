@@ -35,8 +35,8 @@ jobs:
           python-version: "3.12"
       - run: pipx install poetry==2.3.2
       - run: poetry install --no-interaction
-      - run: poetry run ruff check .
-      - run: poetry run ruff format --check .
+      - run: poetry run ruff check . ../docker/extractor
+      - run: poetry run ruff format --check . ../docker/extractor
       - run: poetry run python manage.py makemigrations --check --dry-run
       - run: poetry run pytest
 
@@ -68,10 +68,22 @@ jobs:
           persist-credentials: false
       - run: docker build -t brainbro:ci .
       - run: docker build -t brainbro-embedder:ci docker/embedder
+      - run: docker build -t brainbro-extractor:ci -f docker/extractor/Dockerfile .
+      - name: Check the main image excludes extractor tools
+        run: |
+          docker run --rm brainbro:ci sh -ec '
+            for tool in ffmpeg tesseract whisper-cli; do
+              if command -v "$tool"; then exit 1; fi
+            done
+            test ! -e /usr/local/share/whisper
+          '
       - name: Check the production compose files
         run: |
           prod="docker compose -f docker-compose.production.yml"
           $prod config -q
+          if $prod config --services | grep -Eq '^(brainbro-extractor|indexer)$'; then exit 1; fi
+          $prod -f docker-compose.extractor.yml config --services | grep -Fx brainbro-extractor
+          $prod -f docker-compose.build.yml -f docker-compose.extractor.yml -f docker-compose.umbrel.yml config -q
           $prod -f docker-compose.build.yml config -q
           $prod -f docker-compose.build.yml -f docker-compose.umbrel.yml config -q
         env:

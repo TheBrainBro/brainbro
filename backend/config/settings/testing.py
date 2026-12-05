@@ -12,8 +12,9 @@ STORAGES["staticfiles"] = {  # noqa: F405
     "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
 }
 
-# Tests that need vectors fake the embedder.
+# Tests opt into local or stubbed model services individually.
 EMBEDDER_URL = ""
+EXTRACTOR_URL = ""
 
 EMBED_HOSTNAME = "embed.testserver"
 EMBED_URL = "http://embed.testserver"

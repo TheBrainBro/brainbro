@@ -19,7 +19,7 @@ case "$1" in
       --timeout-graceful-shutdown 5
     ;;
   worker)
-    exec celery -A config worker --beat \
+    exec celery -A config worker --beat --queues=celery \
       --concurrency "${CELERY_WORKER_CONCURRENCY:-2}" \
       --schedule /tmp/celerybeat-schedule \
       --loglevel info
