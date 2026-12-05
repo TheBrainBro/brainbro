@@ -24,7 +24,7 @@ def extract(path, mime, cursor):
     from engine import extract_batches
 
     try:
-        for batch in extract_batches(Path(path), mime, int(cursor)):
+        for batch in extract_batches(Path(path), mime, cursor):
             print(json.dumps(asdict(batch), ensure_ascii=False))
     except UnreadableFile:
         return 2
@@ -83,11 +83,15 @@ class Handler(BaseHTTPRequestHandler):
     def stream(self, path, mime, cursor):
         # Run native parsers in a process group so a disconnected worker (or an
         # expired deadline) also stops its in-flight OCR, decoder and Whisper.
-        command = [sys.executable, "-u", __file__, "extract", path, mime, str(cursor)]
         with subprocess.Popen(
-            command, stdout=subprocess.PIPE, start_new_session=True
+            [sys.executable, "-u", __file__, "extract"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            start_new_session=True,
         ) as child:
             try:
+                with child.stdin:
+                    child.stdin.write(json.dumps([path, mime, cursor]).encode())
                 with selectors.DefaultSelector() as selector:
                     selector.register(self.connection, selectors.EVENT_READ)
                     selector.register(child.stdout, selectors.EVENT_READ)
@@ -115,6 +119,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["extract"]:
-        sys.exit(extract(*sys.argv[2:]))
+        sys.exit(extract(*json.load(sys.stdin)))
     else:
         ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()

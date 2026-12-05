@@ -1,7 +1,9 @@
 import json
+import subprocess
 import wave
 from pathlib import Path
 from time import monotonic
+from unittest.mock import patch
 
 import pypdfium2 as pdfium
 import pytest
@@ -201,10 +203,13 @@ def test_client_round_trip_with_resume(extractor_server, tmp_path):
 
     path = tmp_path / "example"
     path.write_text("a handoff\x00 note")
-    assert list(extract_batches(path, "text/plain")) == [
-        Batch(1, [Passage("a handoff note")])
-    ]
-    assert list(extract_batches(path, "text/plain", 1)) == []
+    with patch.object(subprocess, "Popen", wraps=subprocess.Popen) as launch:
+        assert list(extract_batches(path, "text/plain")) == [
+            Batch(1, [Passage("a handoff note")])
+        ]
+        assert list(extract_batches(path, "text/markdown", 1)) == []
+    initial, resumed = launch.call_args_list
+    assert initial.args == resumed.args
     path.write_bytes(b"\xff")
     with pytest.raises(UnreadableFile):
         list(extract_batches(path, "text/plain"))
