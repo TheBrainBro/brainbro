@@ -37,10 +37,32 @@ see [export.md](export.md)) and `caddy_data` (Caddy's certificates).
 | File | What it is |
 |---|---|
 | `docker-compose.production.yml` | The stack, from the images published to GHCR on each release (`ghcr.io/thebrainbro/brainbro`, `brainbro-embedder`, `brainbro-caddy`, for amd64 and arm64). `BRAINBRO_VERSION` picks the version, the latest release by default. |
+| `docker-compose.extractor.yml` | Opt-in file-content search. Runs a private OCR/transcription service and a dedicated indexing worker. |
 | `docker-compose.build.yml` | Builds those images from the checkout instead of pulling them. `make prod-up` uses it. |
 | `docker-compose.umbrel.yml` | Adds the `firewall` service and the fixed subnet it opens. Only for Portainer on Umbrel. |
 
 The overrides go after the main file, as more `-f` options.
+
+### Optional file-content search
+
+Add the extractor override whenever you start or update a stack that should index uploads.
+
+```sh
+docker compose --env-file stack.env -f docker-compose.production.yml -f docker-compose.extractor.yml up -d
+```
+
+This pulls the version-matched `brainbro-extractor` image. Only the indexer consumes the
+`file-index` queue, one task at a time. Thumbnails, previews and embeddings keep their
+ordinary worker slots. The `brainbro-extractor` service receives file bytes over the internal network and
+returns passages. It has no published port, database credentials or storage volume.
+Set `EXTRACTOR_CPUS` in `stack.env` to change its one-CPU limit, including on Umbrel.
+
+For a source build, first build the extractor with the tag your stack uses
+(for example, `docker build -f docker/extractor/Dockerfile -t ghcr.io/thebrainbro/brainbro-extractor:latest .`).
+Include both the build and extractor overrides when starting that stack.
+To turn indexing off, omit the extractor override and rerun `up -d --remove-orphans`
+with the other overrides you use. Title and note search keep working. Existing passages stay in the database and become searchable again when you re-enable the feature.
+See [file search](search.md#finding-a-page-photo-or-spoken-phrase) for model choices and limits.
 
 ## Install
 

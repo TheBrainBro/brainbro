@@ -1,0 +1,22 @@
+# Add after docker-compose.production.yml to enable local file-content search.
+services:
+  api:
+    environment:
+      EXTRACTOR_URL: http://brainbro-extractor:8000
+  worker:
+    environment:
+      EXTRACTOR_URL: http://brainbro-extractor:8000
+  indexer:
+    extends:
+      file: docker-compose.production.yml
+      service: worker
+    command: ["celery", "-A", "config", "worker", "--queues=file-index", "--concurrency=1", "--loglevel=info"]
+    environment:
+      EXTRACTOR_URL: http://brainbro-extractor:8000
+  brainbro-extractor:
+    image: ghcr.io/thebrainbro/brainbro-extractor:${BRAINBRO_VERSION:-latest}
+    restart: unless-stopped
+    cpus: ${EXTRACTOR_CPUS:-1}
+    environment:
+      UPLOAD_MAX_SIZE: ${UPLOAD_MAX_SIZE:-52428800}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-auto}

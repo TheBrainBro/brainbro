@@ -47,7 +47,7 @@ directly.
 5. Merging it runs [`.github/workflows/release.yml`](../.github/workflows/release.yml):
    [`scripts/release.sh`](../scripts/release.sh) tags `vx.y.z` at the merge commit and
    publishes the GitHub Release with those notes. Then the `images` job publishes `brainbro`,
-   `brainbro-embedder` and `brainbro-caddy` to `ghcr.io/thebrainbro/` for amd64 and arm64,
+   `brainbro-embedder`, `brainbro-extractor` and `brainbro-caddy` to `ghcr.io/thebrainbro/` for amd64 and arm64,
    tagged `x.y.z`, `x.y` and `latest`.
 6. Close the issues whose whole scope shipped; comment on the partial ones with what remains.
 
