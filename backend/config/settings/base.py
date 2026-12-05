@@ -371,6 +371,8 @@ CACHES = {
 # would let clients write any address they like.
 APP_PROXY = get_env_variable("APP_PROXY", "none").strip().lower()
 
+EXTRACTOR_URL = get_env_variable("EXTRACTOR_URL", "").strip()
+
 # Celery
 
 CELERY_BROKER_URL = REDIS_URL
