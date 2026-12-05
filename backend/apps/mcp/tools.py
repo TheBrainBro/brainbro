@@ -252,14 +252,43 @@ def owned_items_by_id(user, ids):
 
 class SearchArguments(serializers.Serializer):
     query = serializers.CharField(max_length=500)
+    collection_id = serializers.UUIDField(required=False)
     limit = serializers.IntegerField(min_value=1, max_value=MAX_LIMIT, default=20)
+
+
+def collection_and_below(user, collection):
+    """The ids of `collection` and every collection nested in it."""
+    children = {}
+    for id, parent in Collection.objects.filter(owner=user).values_list(
+        "id", "parent_id"
+    ):
+        children.setdefault(parent, []).append(id)
+    ids, pending = set(), [collection.id]
+    while pending:
+        id = pending.pop()
+        if id not in ids:
+            ids.add(id)
+            pending.extend(children.get(id, []))
+    return ids
 
 
 def search_items(user, data):
     # Albums' images show up through their album (`get_item`).
     items = owned_items(user).filter(album__isnull=True)
+    if "collection_id" in data:
+        collection = owned_collection(user, data["collection_id"])
+        within = CollectionItem.objects.filter(
+            collection_id__in=collection_and_below(user, collection)
+        )
+        items = items.filter(pk__in=within.values("item_id"))
     matches = find(items, data["query"]).order_by("-rank", "-created_at")
-    return {"items": [item_summary(item) for item in matches[: data["limit"]]]}
+    return {
+        "items": [
+            # Rounded: two decimals are all a threshold needs.
+            {**item_summary(item), "score": round(item.score, 2)}
+            for item in matches[: data["limit"]]
+        ]
+    }
 
 
 # Get items
@@ -1217,6 +1246,11 @@ TOOLS = {
                 "have on a topic. Then get_item or get_items for the whole "
                 "text. To see what was captured lately, use list_inbox "
                 "instead.\n\n"
+                "Each result has a score from 0 to 1: 1 is every word of the "
+                "query, or something that means the same; lower scores are "
+                "partial or loose matches, and 0 only typos. With "
+                "collection_id, it searches that collection and the ones "
+                "nested in it.\n\n"
                 'Example: {"query": "sourdough starter"}'
             ),
             arguments=SearchArguments,
@@ -1224,6 +1258,13 @@ TOOLS = {
                 "query": {
                     "type": "string",
                     "description": "Distinctive words, or a short phrase.",
+                },
+                "collection_id": {
+                    **UUID,
+                    "description": (
+                        "Search only this collection and its sub-collections. "
+                        + FIND_COLLECTIONS
+                    ),
                 },
                 "limit": LIMIT,
             },

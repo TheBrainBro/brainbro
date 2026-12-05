@@ -40,7 +40,7 @@ from django.db.models import (
     When,
 )
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Coalesce, Concat, Greatest, Lower
+from django.db.models.functions import Coalesce, Concat, Greatest, Least, Lower
 from pgvector.django import CosineDistance
 
 from . import embedder
@@ -112,13 +112,17 @@ def find(items, text, *, normalized=None):
     number of longer words that match, plus a relevance score below 1, plus
     how close the item is in meaning. Items that only match through typos
     rank below 0.
+
+    Also annotated with `score`: the rank over the number of longer words,
+    from 0 to 1, so it means the same for any query. 1 is every word there
+    (or a passage with all of them, or a meaning as close); 0 is only typos.
     """
     # Imported here because Item uses the search expressions above in its model.
     from .passage_search import matching_passages
 
     query = normalize(text) if normalized is None else normalized
     if not query.strip():
-        return items.none().annotate(rank=Value(0.0))
+        return items.none().annotate(rank=Value(0.0), score=Value(0.0))
     close = _close_in_meaning(items, text)
     passage_hit = Q(pk__in=matching_passages(items, query).order_by().values("item_id"))
     every, some, matched = Q(), Q(pk__in=list(close)), Value(0.0)
@@ -176,12 +180,16 @@ def find(items, text, *, normalized=None):
     metadata_rank += meaning * weight - penalty
     # An actual passage containing every word ranks with other full matches,
     # including when the filename bears no relation to the words in the file.
-    return items.annotate(relevance=relevance).annotate(
+    items = items.annotate(relevance=relevance).annotate(
         rank=Case(
             When(passage_hit, then=Greatest(metadata_rank, Value(longer + 0.15))),
             default=metadata_rank,
             output_field=FloatField(),
         )
+    )
+    full = Value(float(max(longer, 1)))
+    return items.annotate(
+        score=Least(Greatest(F("rank") / full, Value(0.0)), Value(1.0))
     )
 
 
