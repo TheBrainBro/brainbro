@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from django.core.files.base import ContentFile
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.utils import timezone
 from rest_framework import serializers
@@ -36,6 +36,7 @@ from apps.items.tasks import make_note_image_display
 from apps.items.titles import note_title
 from apps.items.uploads import UploadTooLarge, inspect_upload
 from apps.items.views import PageSerializer, capture_text, page_settings, triage
+from apps.mcp.models import CaptureKey, capture_keys_since
 from apps.public.models import Redirect, Site
 from apps.public.publishing import (
     NotPublished,
@@ -443,6 +444,7 @@ class CaptureArguments(serializers.Serializer):
     )
     title = serializers.CharField(max_length=500, required=False, allow_blank=True)
     collection_id = serializers.UUIDField(required=False)
+    idempotency_key = serializers.CharField(max_length=255, required=False)
 
     def validate_text(self, value):
         if not value.strip():
@@ -451,20 +453,49 @@ class CaptureArguments(serializers.Serializer):
 
 
 def capture(user, data):
-    collection = None
-    if "collection_id" in data:
-        collection = owned_collection(user, data["collection_id"])
     kind = data.get("kind")
     if kind == Item.Kind.LINK and not normalize_url(data["text"]):
         raise ToolError("text: A link must be one http(s) URL and nothing else.")
-    # Without a kind, one URL alone is a link and anything else a note, as
-    # when pasting in the app.
-    note = Item.Kind.NOTE if kind == Item.Kind.NOTE else None
-    item = capture_text(user, data["text"], note, collection)
-    if data.get("title"):
-        item.title = data["title"]
-        item.save(update_fields=["title"])
+    key = data.get("idempotency_key")
+    with transaction.atomic():
+        if key:
+            reserved, earlier = reserve_capture_key(key)
+            if earlier:
+                # A retry: the item as it is now, archived or edited since too.
+                item = owned_items(user).get(id=earlier.item_id)
+                return {**item_details(item), "replayed": True}
+        collection = None
+        if "collection_id" in data:
+            collection = owned_collection(user, data["collection_id"])
+        # Without a kind, one URL alone is a link and anything else a note, as
+        # when pasting in the app.
+        note = Item.Kind.NOTE if kind == Item.Kind.NOTE else None
+        item = capture_text(user, data["text"], note, collection)
+        if data.get("title"):
+            item.title = data["title"]
+            item.save(update_fields=["title"])
+        if key:
+            reserved.item = item
+            reserved.save(update_fields=["item", "updated_at"])
     return item_details(owned_items(user).get(id=item.id))
+
+
+def reserve_capture_key(key):
+    """
+    `(reserved, None)` when this connection hasn't used `key` lately: the key
+    is now taken, for the item about to be made. `(None, earlier)` when it
+    has. A capture with the same key running at the same time waits for this
+    one to finish, then finds it as `earlier`.
+    """
+    token = current_request.get().auth
+    keys = CaptureKey.objects.filter(token=token, key=key)
+    # Forgotten, even if the daily cleanup hasn't run yet.
+    keys.filter(created_at__lt=capture_keys_since()).delete()
+    try:
+        with transaction.atomic():
+            return CaptureKey.objects.create(token=token, key=key), None
+    except IntegrityError:
+        return None, keys.get()
 
 
 # Edit a note
@@ -1395,6 +1426,12 @@ TOOLS = {
                 "with edit_note instead. Give notes a short title, and say in "
                 "the body where the content came from (a URL, or this "
                 "conversation).\n\n"
+                "Saving on your own and retrying after a timeout? Send an "
+                "idempotency_key: a capture with a key this connection used "
+                "in the last 24 hours saves nothing and returns the item the "
+                "first one made, as it is now, with replayed: true. The key "
+                "names the write, whatever the text: use a new one for each "
+                "new capture.\n\n"
                 'Example: {"title": "Pasta dough", "text": "3 eggs, 300 g '
                 'flour.\\n\\nFrom a chat with the user."}'
             ),
@@ -1407,6 +1444,14 @@ TOOLS = {
                 "title": {"type": "string", "description": "A short title."},
                 "kind": {"type": "string", "enum": ["note", "link"]},
                 "collection_id": UUID,
+                "idempotency_key": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "description": (
+                        "Any unique string for this write, sent again "
+                        "unchanged when retrying it."
+                    ),
+                },
             },
             required=["text"],
             run_with=capture,

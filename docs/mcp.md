@@ -228,7 +228,7 @@ See `apps/mcp/tools.py`. Nothing deletes.
 | `list_collections` | Every collection, with its parent and item count |
 | `list_collection_items` | A collection's items, in the order you sorted them |
 | `create_collection` | A new collection (project, area or resource), optionally inside another |
-| `capture` | A new note or link, with a title, in the inbox or straight into a collection |
+| `capture` | A new note or link, with a title, in the inbox or straight into a collection; `idempotency_key` makes retries safe |
 | `edit_note` | Changes part of a note (replace, prepend, append), or rewrites it |
 | `list_revisions` | A note's history: who saved each version, through what, and when |
 | `get_revision` | One version of a note in full, as it was then |
@@ -253,6 +253,18 @@ See `apps/mcp/tools.py`. Nothing deletes.
 A note saved without a title still comes back with one, worked out from its
 body as the app shows it: its first line, shortened. It
 follows the note as it changes, and is never saved.
+
+`capture` takes an optional `idempotency_key`, for assistants that save on
+their own and retry when a call times out. A second `capture` with a key the
+same connection (personal token or connected app) sent in the last 24 hours
+saves nothing: it returns the item the first one made, as it is now (archived
+or edited since included), with `replayed: true`. The key names the write, not
+its text, so a retry gets the first item even if the text differs. Keys are
+per connection, so two assistants that pick the same key each get their own
+item; revoking a connection forgets its keys, and so does deleting the item.
+A daily task (`apps.mcp.tasks.delete_old_capture_keys`) removes keys past
+their 24 hours. Two calls with the same key at the same moment still make one
+item: the second waits for the first and returns it.
 
 `edit_note` takes the version `get_item` returned: if you edited the note in
 the app since, the assistant's edit is refused and it has to read it again,

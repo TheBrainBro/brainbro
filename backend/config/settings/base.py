@@ -404,6 +404,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.accounts.tasks.delete_unused_oauth_clients",
         "schedule": crontab(hour=5, minute=0),
     },
+    "delete-old-capture-keys": {
+        "task": "apps.mcp.tasks.delete_old_capture_keys",
+        "schedule": crontab(hour=5, minute=15),
+    },
 }
 
 if EXTRACTOR_URL:

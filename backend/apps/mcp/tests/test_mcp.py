@@ -11,6 +11,8 @@ from apps.accounts.models import ApiToken, OAuthClient, Permission
 from apps.boards.models import Board
 from apps.items.models import Collection, Item, NoteImage
 from apps.items.safe_http import BlockedURL, Fetched, TransientFetchError
+from apps.mcp.models import CAPTURE_KEY_LIFETIME, CaptureKey
+from apps.mcp.tasks import delete_old_capture_keys
 from apps.mcp.tools import TOOLS
 from apps.public.models import Redirect, Site
 from apps.public.publishing import publish
@@ -524,6 +526,136 @@ def test_capture_into_someone_else_s_collection_fails(call, other_user):
     result = call("capture", text="hi", collection_id=str(theirs.id))
 
     assert "No collection" in failure(result)
+    assert not Item.objects.exists()
+
+
+def capture_as(key, **arguments):
+    """`capture` through the connection with this key, from another client."""
+    response = Client().post(
+        "/api/mcp/",
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "capture", "arguments": arguments},
+            }
+        ),
+        content_type="application/json",
+        HTTP_AUTHORIZATION=f"Bearer {key}",
+    )
+    return response.json()["result"]
+
+
+def test_a_retried_capture_returns_the_first_item(call, user):
+    first = structured(call("capture", text="Met Ana", idempotency_key="turn-1"))
+    again = structured(call("capture", text="Met Ana", idempotency_key="turn-1"))
+
+    item = Item.objects.get(owner=user)
+    assert first["id"] == again["id"] == str(item.id)
+    assert "replayed" not in first
+    assert again["replayed"] is True
+
+
+def test_the_key_names_the_write_whatever_the_text(call, user):
+    call("capture", text="first", idempotency_key="k")
+    again = structured(call("capture", text="second", idempotency_key="k"))
+
+    assert again["body"] == "first"
+    assert Item.objects.filter(owner=user).count() == 1
+
+
+def test_different_keys_capture_twice(call, user):
+    call("capture", text="same", idempotency_key="a")
+    call("capture", text="same", idempotency_key="b")
+    call("capture", text="same")
+
+    assert Item.objects.filter(owner=user).count() == 3
+
+
+def test_capture_keys_are_per_connection(call, user):
+    other_key = ApiToken.issue(user, "Hermes")[1]
+
+    mine = structured(call("capture", text="mine", idempotency_key="k"))
+    theirs = structured(capture_as(other_key, text="theirs", idempotency_key="k"))
+
+    assert mine["id"] != theirs["id"]
+    assert "replayed" not in theirs
+    assert Item.objects.filter(owner=user).count() == 2
+
+
+def test_a_retry_returns_the_item_as_it_is_now(call, user):
+    created = structured(call("capture", text="draft", idempotency_key="k"))
+    item = Item.objects.get(id=created["id"])
+    item.body = "edited in the app"
+    item.status = Item.Status.ARCHIVED
+    item.save()
+
+    again = structured(call("capture", text="draft", idempotency_key="k"))
+
+    item.refresh_from_db()
+    assert again["id"] == created["id"]
+    assert (again["body"], again["status"]) == ("edited in the app", "archived")
+    # The retry changes nothing: still archived, still the user's text.
+    assert (item.body, item.status) == ("edited in the app", "archived")
+
+
+def test_a_key_is_forgotten_after_24_hours(call, user):
+    first = structured(call("capture", text="old", idempotency_key="k"))
+    CaptureKey.objects.update(
+        created_at=timezone.now() - CAPTURE_KEY_LIFETIME - timedelta(minutes=1)
+    )
+
+    again = structured(call("capture", text="new", idempotency_key="k"))
+
+    assert again["id"] != first["id"]
+    assert "replayed" not in again
+    assert CaptureKey.objects.get().item_id == Item.objects.get(body="new").id
+
+
+def test_a_failed_capture_does_not_keep_its_key(call, user, other_user):
+    theirs = Collection.objects.create(owner=other_user, name="Theirs")
+
+    result = call(
+        "capture", text="hi", collection_id=str(theirs.id), idempotency_key="k"
+    )
+    assert "No collection" in failure(result)
+    assert not CaptureKey.objects.exists()
+
+    created = structured(call("capture", text="hi", idempotency_key="k"))
+    assert "replayed" not in created
+    assert Item.objects.filter(owner=user).count() == 1
+
+
+def test_deleting_the_item_forgets_its_key(call, user):
+    created = structured(call("capture", text="gone", idempotency_key="k"))
+    Item.objects.filter(id=created["id"]).delete()
+
+    again = structured(call("capture", text="back", idempotency_key="k"))
+
+    assert again["id"] != created["id"]
+    assert "replayed" not in again
+
+
+def test_old_capture_keys_are_deleted(call, user):
+    call("capture", text="old", idempotency_key="old")
+    call("capture", text="new", idempotency_key="new")
+    CaptureKey.objects.filter(key="old").update(
+        created_at=timezone.now() - CAPTURE_KEY_LIFETIME - timedelta(minutes=1)
+    )
+
+    delete_old_capture_keys()
+
+    assert list(CaptureKey.objects.values_list("key", flat=True)) == ["new"]
+    # The items stay: only the keys are forgotten.
+    assert Item.objects.filter(owner=user).count() == 2
+
+
+def test_an_idempotency_key_can_t_be_blank_or_too_long(call, user):
+    assert "idempotency_key" in failure(call("capture", text="hi", idempotency_key=""))
+    assert "idempotency_key" in failure(
+        call("capture", text="hi", idempotency_key="k" * 256)
+    )
     assert not Item.objects.exists()
 
 
