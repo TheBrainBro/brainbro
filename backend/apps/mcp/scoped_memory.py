@@ -241,9 +241,7 @@ def call_tool(token, request_id, params):
     name = params.get("name")
     spec = CONTRACT.get(name) if isinstance(name, str) else None
     if spec is None or (not spec[2] and not writable(token)):
-        return server.error(
-            request_id, server.INVALID_PARAMS, "Tool is not permitted."
-        )
+        return server.error(request_id, server.INVALID_PARAMS, "Tool is not permitted.")
     serializer, fn, _, properties, _ = spec
     arguments = params.get("arguments")
     if not isinstance(arguments, dict) or set(arguments) - set(properties):
@@ -293,6 +291,4 @@ def handle(token, message):
         return {"jsonrpc": "2.0", "id": request_id, "result": list_tools(token)}
     if method == "tools/call":
         return call_tool(token, request_id, params)
-    return server.error(
-        request_id, server.METHOD_NOT_FOUND, "Method not permitted."
-    )
+    return server.error(request_id, server.METHOD_NOT_FOUND, "Method not permitted.")
