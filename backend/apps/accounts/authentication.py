@@ -47,7 +47,10 @@ class ApiTokenAuthentication(authentication.BaseAuthentication):
         if (
             token is None
             or not token.owner.is_active
-            or ((token.client_id or token.memory_collection_id) and not self.connected_apps)
+            or (
+                (token.client_id or token.memory_collection_id)
+                and not self.connected_apps
+            )
             or (token.expires_at and token.expires_at < now)
         ):
             raise exceptions.AuthenticationFailed("Invalid token.")

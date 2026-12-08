@@ -58,9 +58,9 @@ def test_scoped_token_contract_and_idempotency(user):
         "writable"
     ]
     assert "error" in call(client, "search_items", query="secret")
-    assert call(
-        client, "memory_search", collection_id=str(other.id), query="secret"
-    )["result"]["isError"]
+    assert call(client, "memory_search", collection_id=str(other.id), query="secret")[
+        "result"
+    ]["isError"]
     assert client.get("/api/items/").status_code in (401, 403)
     operation = add_payload(first)
     result = call(client, "memory_apply", **operation)["result"]["structuredContent"]
@@ -69,9 +69,9 @@ def test_scoped_token_contract_and_idempotency(user):
     )
     assert MemoryOperation.objects.count() == 1
     assert Item.objects.filter(owner=user, collections=first).count() == 1
-    assert call(
-        client, "memory_apply", **{**operation, "text": "different"}
-    )["result"]["isError"]
+    assert call(client, "memory_apply", **{**operation, "text": "different"})["result"][
+        "isError"
+    ]
     outside = Item.objects.create(
         owner=user,
         kind=Item.Kind.NOTE,
@@ -92,9 +92,10 @@ def test_scoped_token_contract_and_idempotency(user):
         "previous": operation["text"],
         "text": "Updated test fact",
     }
-    assert call(client, "memory_apply", **replacement)["result"]["structuredContent"][
-        "id"
-    ] == result["id"]
+    assert (
+        call(client, "memory_apply", **replacement)["result"]["structuredContent"]["id"]
+        == result["id"]
+    )
     assert "Updated test fact" in Item.objects.get(id=result["id"]).body
     removal = {
         **operation,
@@ -105,9 +106,12 @@ def test_scoped_token_contract_and_idempotency(user):
     assert call(client, "memory_apply", **removal)["result"]["structuredContent"][
         "archived"
     ]
-    assert call(client, "memory_search", **scoped, query="Updated test fact")[
-        "result"
-    ]["structuredContent"]["items"] == []
+    assert (
+        call(client, "memory_search", **scoped, query="Updated test fact")["result"][
+            "structuredContent"
+        ]["items"]
+        == []
+    )
     token.permissions = [Permission.READ]
     token.save(update_fields=["permissions"])
     assert "error" in call(

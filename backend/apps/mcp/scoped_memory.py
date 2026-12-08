@@ -217,6 +217,64 @@ CONTRACT = {
 }
 
 
+def list_tools(token):
+    return {
+        "tools": [
+            {
+                "name": name,
+                "description": "Collection-scoped memory operation.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": properties,
+                    "required": required,
+                    "additionalProperties": False,
+                },
+                "annotations": {"readOnlyHint": read_only, "idempotentHint": True},
+            }
+            for name, (_, _, read_only, properties, required) in CONTRACT.items()
+            if read_only or writable(token)
+        ]
+    }
+
+
+def call_tool(token, request_id, params):
+    name = params.get("name")
+    spec = CONTRACT.get(name) if isinstance(name, str) else None
+    if spec is None or (not spec[2] and not writable(token)):
+        return server.error(
+            request_id, server.INVALID_PARAMS, "Tool is not permitted."
+        )
+    serializer, fn, _, properties, _ = spec
+    arguments = params.get("arguments")
+    if not isinstance(arguments, dict) or set(arguments) - set(properties):
+        return server.error(request_id, server.INVALID_PARAMS, "Invalid arguments.")
+    payload = serializer(data=arguments)
+    if not payload.is_valid():
+        return server.error(
+            request_id, server.INVALID_PARAMS, "Invalid memory arguments."
+        )
+    try:
+        value = fn(token, payload.validated_data)
+    except tools.ToolError:
+        result = {
+            "isError": True,
+            "content": [{"type": "text", "text": "Memory operation refused."}],
+        }
+    except Exception:
+        # Never log user memory, request arguments or exception payloads.
+        logger.warning("Scoped memory operation failed.")
+        return server.error(
+            request_id, server.INTERNAL_ERROR, "Memory operation failed."
+        )
+    else:
+        result = {
+            "structuredContent": value,
+            "content": [{"type": "text", "text": json.dumps(value)}],
+            "isError": False,
+        }
+    return {"jsonrpc": "2.0", "id": request_id, "result": result}
+
+
 def handle(token, message):
     request_id, method = message["id"], message["method"]
     params = message.get("params") or {}
@@ -232,58 +290,9 @@ def handle(token, message):
             reply["result"]["instructions"] = "Collection-bound Hermes memory only."
         return reply
     if method == "tools/list":
-        result = {
-            "tools": [
-                {
-                    "name": name,
-                    "description": "Collection-scoped memory operation.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": properties,
-                        "required": required,
-                        "additionalProperties": False,
-                    },
-                    "annotations": {"readOnlyHint": read_only, "idempotentHint": True},
-                }
-                for name, (_, _, read_only, properties, required) in CONTRACT.items()
-                if read_only or writable(token)
-            ]
-        }
-    elif method == "tools/call":
-        name = params.get("name")
-        spec = CONTRACT.get(name) if isinstance(name, str) else None
-        if spec is None or (not spec[2] and not writable(token)):
-            return server.error(
-                request_id, server.INVALID_PARAMS, "Tool is not permitted."
-            )
-        serializer, fn, _, properties, _ = spec
-        arguments = params.get("arguments")
-        if not isinstance(arguments, dict) or set(arguments) - set(properties):
-            return server.error(request_id, server.INVALID_PARAMS, "Invalid arguments.")
-        payload = serializer(data=arguments)
-        if not payload.is_valid():
-            return server.error(
-                request_id, server.INVALID_PARAMS, "Invalid memory arguments."
-            )
-        try:
-            value = fn(token, payload.validated_data)
-        except tools.ToolError:
-            result = {
-                "isError": True,
-                "content": [{"type": "text", "text": "Memory operation refused."}],
-            }
-        except Exception:
-            # Never log user memory, request arguments or exception payloads.
-            logger.warning("Scoped memory operation failed.")
-            return server.error(
-                request_id, server.INTERNAL_ERROR, "Memory operation failed."
-            )
-        else:
-            result = {
-                "structuredContent": value,
-                "content": [{"type": "text", "text": json.dumps(value)}],
-                "isError": False,
-            }
-    else:
-        return server.error(request_id, server.METHOD_NOT_FOUND, "Method not permitted.")
-    return {"jsonrpc": "2.0", "id": request_id, "result": result}
+        return {"jsonrpc": "2.0", "id": request_id, "result": list_tools(token)}
+    if method == "tools/call":
+        return call_tool(token, request_id, params)
+    return server.error(
+        request_id, server.METHOD_NOT_FOUND, "Method not permitted."
+    )

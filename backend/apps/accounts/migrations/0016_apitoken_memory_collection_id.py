@@ -2,7 +2,9 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [("accounts", "0015_alter_apitoken_options_alter_oauthclient_options")]
+    dependencies = [
+        ("accounts", "0015_alter_apitoken_options_alter_oauthclient_options")
+    ]
 
     operations = [
         migrations.AddField(
