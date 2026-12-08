@@ -10,7 +10,7 @@ from apps.accounts.logos import token_logo
 from apps.events.changes import collect
 from apps.items.origin import Source, acting, app_name
 
-from . import server, tools
+from . import scoped_memory, server, tools
 
 
 class McpView(APIView):
@@ -58,6 +58,8 @@ class McpView(APIView):
             acting(Source.MCP, by=name, logo=logo),
             tools.serving(request),
         ):
+            if request.auth.memory_collection_id is not None:
+                return JsonResponse(scoped_memory.handle(request.auth, message))
             return JsonResponse(
                 server.handle(request.user, message, request.auth.permissions)
             )

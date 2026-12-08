@@ -432,3 +432,19 @@ class NoteLink(OwnedModel):
 def delete_note_link_image(sender, instance, **kwargs):
     if instance.image:
         instance.image.delete(save=False)
+
+
+class MemoryOperation(models.Model):
+    """A committed mutation receipt; no copy of the note body."""
+
+    collection = models.ForeignKey(Collection, on_delete=models.CASCADE)
+    operation_id = models.UUIDField()
+    digest = models.CharField(max_length=64)
+    result = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["collection", "operation_id"], name="unique_memory_operation"
+            ),
+        ]

@@ -224,6 +224,9 @@ class ApiToken(OwnedModel):
     # Which MCP tools it can use. The user picks them for a connected app; a
     # personal token has them all, as it can use the whole API anyway.
     permissions = models.JSONField(default=all_permissions)
+    # Non-null credentials can only call the dedicated memory MCP contract.
+    # Keep the UUID even if the collection is deleted: never widen a stale token.
+    memory_collection_id = models.UUIDField(null=True, blank=True, editable=False)
     # Where a connected app went back to when allowed: what its logo comes
     # from (see `logos`). Empty if that isn't known.
     redirect_host = models.CharField(max_length=255, blank=True)
