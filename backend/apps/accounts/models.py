@@ -221,8 +221,8 @@ class ApiToken(OwnedModel):
     )
     expires_at = models.DateTimeField(null=True, blank=True)
     refresh_hash = models.CharField(max_length=64, unique=True, null=True, blank=True)
-    # Which MCP tools it can use. The user picks them for a connected app; a
-    # personal token has them all, as it can use the whole API anyway.
+    # Connected apps and memory credentials are restricted. A normal personal
+    # token has all permissions and can also use the REST API.
     permissions = models.JSONField(default=all_permissions)
     # Non-null credentials can only call the dedicated memory MCP contract.
     # Keep the UUID even if the collection is deleted: never widen a stale token.

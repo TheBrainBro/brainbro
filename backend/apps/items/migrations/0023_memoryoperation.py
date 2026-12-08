@@ -9,15 +9,32 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="MemoryOperation",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("operation_id", models.UUIDField()),
                 ("digest", models.CharField(max_length=64)),
                 ("result", models.JSONField()),
-                ("collection", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to="items.collection")),
+                (
+                    "collection",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        to="items.collection",
+                    ),
+                ),
             ],
             options={
                 "constraints": [
-                    models.UniqueConstraint(fields=("collection", "operation_id"), name="unique_memory_operation"),
+                    models.UniqueConstraint(
+                        fields=("collection", "operation_id"),
+                        name="unique_memory_operation",
+                    ),
                 ],
             },
         ),

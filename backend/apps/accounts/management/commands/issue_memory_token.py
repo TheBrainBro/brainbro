@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -17,14 +18,18 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
-        user = get_user_model().objects.filter(
-            username=options["username"], is_active=True
-        ).first()
+        user = (
+            get_user_model()
+            .objects.filter(username=options["username"], is_active=True)
+            .first()
+        )
+        if user is None:
+            raise CommandError("No matching owned collection.")
         try:
             collection = Collection.objects.filter(
                 owner=user, id=options["collection_id"], is_sample=False
-            ).first() if user else None
-        except (ValueError, TypeError):
+            ).first()
+        except (ValueError, TypeError, ValidationError):
             collection = None
         if collection is None:
             raise CommandError("No matching owned collection.")

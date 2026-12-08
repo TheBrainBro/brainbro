@@ -34,12 +34,16 @@ class Apply(Scope):
 
     def validate(self, data):
         if (data["action"] == "replace") != ("previous" in data):
-            raise serializers.ValidationError("Previous content is required only for replace.")
+            raise serializers.ValidationError(
+                "Previous content is required only for replace."
+            )
         return data
 
 
 def writable(token):
-    return {Permission.READ, Permission.CAPTURE, Permission.EDIT} <= set(token.permissions)
+    return {Permission.READ, Permission.CAPTURE, Permission.EDIT} <= set(
+        token.permissions
+    )
 
 
 def collection_for(token, data, *, lock=False):
@@ -96,7 +100,7 @@ def title(target, text):
 def exact_note(token, collection, target, text):
     candidates = list(
         notes(token, collection)
-        .filter(title=title(target, text), body=text.strip() + PROVENANCE)
+        .filter(title=title(target, text))
         .select_for_update()
         .order_by("id")[:2]
     )
@@ -105,6 +109,8 @@ def exact_note(token, collection, target, text):
     if not candidates:
         return None
     item = candidates[0]
+    if item.body != text.strip() + PROVENANCE:
+        raise tools.ToolError("Memory was manually edited; reconcile before mutation.")
     if item.published_at or set(item.collections.values_list("id", flat=True)) != {
         collection.id
     }:
@@ -127,7 +133,9 @@ def apply(token, data):
     ).first()
     if receipt:
         if receipt.digest != digest:
-            raise tools.ToolError("Operation ID was already used with different content.")
+            raise tools.ToolError(
+                "Operation ID was already used with different content."
+            )
         return receipt.result
 
     action, target, text = data["action"], data["target"], data["text"]
@@ -174,18 +182,34 @@ def apply(token, data):
 
 
 CONTRACT = {
-    "memory_status": (Scope, status, True, {"collection_id": {"type": "string"}}, ["collection_id"]),
+    "memory_status": (
+        Scope,
+        status,
+        True,
+        {"collection_id": {"type": "string"}},
+        ["collection_id"],
+    ),
     "memory_search": (
-        Search, search, True,
-        {"collection_id": {"type": "string"}, "query": {"type": "string"}, "limit": {"type": "integer"}},
+        Search,
+        search,
+        True,
+        {
+            "collection_id": {"type": "string"},
+            "query": {"type": "string"},
+            "limit": {"type": "integer"},
+        },
         ["collection_id", "query"],
     ),
     "memory_apply": (
-        Apply, apply, False,
+        Apply,
+        apply,
+        False,
         {
-            "collection_id": {"type": "string"}, "operation_id": {"type": "string"},
+            "collection_id": {"type": "string"},
+            "operation_id": {"type": "string"},
             "action": {"enum": ["add", "replace", "remove"]},
-            "target": {"enum": ["memory", "user"]}, "text": {"type": "string"},
+            "target": {"enum": ["memory", "user"]},
+            "text": {"type": "string"},
             "previous": {"type": "string"},
         },
         ["collection_id", "operation_id", "action", "target", "text"],
@@ -199,7 +223,9 @@ def handle(token, message):
     if not isinstance(params, dict):
         return server.error(request_id, server.INVALID_PARAMS, "Invalid parameters.")
     if Permission.READ not in token.permissions:
-        return server.error(request_id, server.INVALID_REQUEST, "Memory read permission required.")
+        return server.error(
+            request_id, server.INVALID_REQUEST, "Memory read permission required."
+        )
     if method in {"initialize", "ping"}:
         reply = server.handle(token.owner, message, token.permissions)
         if method == "initialize" and "result" in reply:
@@ -212,8 +238,10 @@ def handle(token, message):
                     "name": name,
                     "description": "Collection-scoped memory operation.",
                     "inputSchema": {
-                        "type": "object", "properties": properties,
-                        "required": required, "additionalProperties": False,
+                        "type": "object",
+                        "properties": properties,
+                        "required": required,
+                        "additionalProperties": False,
                     },
                     "annotations": {"readOnlyHint": read_only, "idempotentHint": True},
                 }
@@ -222,24 +250,34 @@ def handle(token, message):
             ]
         }
     elif method == "tools/call":
-        spec = CONTRACT.get(params.get("name")) if isinstance(params.get("name"), str) else None
+        name = params.get("name")
+        spec = CONTRACT.get(name) if isinstance(name, str) else None
         if spec is None or (not spec[2] and not writable(token)):
-            return server.error(request_id, server.INVALID_PARAMS, "Tool is not permitted.")
+            return server.error(
+                request_id, server.INVALID_PARAMS, "Tool is not permitted."
+            )
         serializer, fn, _, properties, _ = spec
         arguments = params.get("arguments")
         if not isinstance(arguments, dict) or set(arguments) - set(properties):
             return server.error(request_id, server.INVALID_PARAMS, "Invalid arguments.")
         payload = serializer(data=arguments)
         if not payload.is_valid():
-            return server.error(request_id, server.INVALID_PARAMS, "Invalid memory arguments.")
+            return server.error(
+                request_id, server.INVALID_PARAMS, "Invalid memory arguments."
+            )
         try:
             value = fn(token, payload.validated_data)
         except tools.ToolError:
-            result = {"isError": True, "content": [{"type": "text", "text": "Memory operation refused."}]}
+            result = {
+                "isError": True,
+                "content": [{"type": "text", "text": "Memory operation refused."}],
+            }
         except Exception:
             # Never log user memory, request arguments or exception payloads.
             logger.warning("Scoped memory operation failed.")
-            return server.error(request_id, server.INTERNAL_ERROR, "Memory operation failed.")
+            return server.error(
+                request_id, server.INTERNAL_ERROR, "Memory operation failed."
+            )
         else:
             result = {
                 "structuredContent": value,
