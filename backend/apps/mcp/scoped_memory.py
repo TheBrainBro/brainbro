@@ -129,7 +129,7 @@ def apply(token, data):
         json.dumps(data, sort_keys=True, default=str).encode("utf-8")
     ).hexdigest()
     receipt = MemoryOperation.objects.filter(
-        collection=collection, operation_id=operation_id
+        owner=token.owner, collection=collection, operation_id=operation_id
     ).first()
     if receipt:
         if receipt.digest != digest:
@@ -176,7 +176,11 @@ def apply(token, data):
         result = {"applied": True, "id": str(item_id)}
 
     MemoryOperation.objects.create(
-        collection=collection, operation_id=operation_id, digest=digest, result=result
+        owner=token.owner,
+        collection=collection,
+        operation_id=operation_id,
+        digest=digest,
+        result=result,
     )
     return result
 

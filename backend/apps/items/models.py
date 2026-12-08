@@ -434,7 +434,7 @@ def delete_note_link_image(sender, instance, **kwargs):
         instance.image.delete(save=False)
 
 
-class MemoryOperation(models.Model):
+class MemoryOperation(OwnedModel):
     """A committed mutation receipt; no copy of the note body."""
 
     collection = models.ForeignKey(Collection, on_delete=models.CASCADE)

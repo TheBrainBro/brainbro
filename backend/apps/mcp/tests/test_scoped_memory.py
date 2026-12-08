@@ -1,5 +1,5 @@
 from io import StringIO
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from django.core.management import call_command
@@ -67,6 +67,12 @@ def test_scoped_token_contract_and_idempotency(user):
     assert call(client, "memory_apply", **operation)["result"]["structuredContent"] == (
         result
     )
+    receipt = MemoryOperation.objects.get(
+        owner=user, collection=first, operation_id=operation["operation_id"]
+    )
+    assert isinstance(receipt.pk, UUID)
+    assert receipt.created_at is not None and receipt.updated_at is not None
+    assert receipt.result == result
     assert MemoryOperation.objects.count() == 1
     assert Item.objects.filter(owner=user, collections=first).count() == 1
     assert call(client, "memory_apply", **{**operation, "text": "different"})["result"][
@@ -118,6 +124,7 @@ def test_scoped_token_contract_and_idempotency(user):
         client, "memory_apply", **{**operation, "operation_id": str(uuid4())}
     )
     first.delete()
+    assert not MemoryOperation.objects.filter(owner=user).exists()
     assert call(client, "memory_status", **scoped)["result"]["isError"]
     assert client.get("/api/items/").status_code in (401, 403)
 
