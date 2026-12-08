@@ -362,3 +362,15 @@ is one JSON-RPC message and requests get a plain JSON response. There are no
 sessions and no server-sent events, so `GET /api/mcp` is 405. Only tokens are
 accepted there (not the browser session), and a request with an `Origin` from
 another host is refused. `/api/mcp/` works too.
+
+
+## Collection-scoped Hermes memory credentials (experimental)
+
+Do not use a normal personal token for automatic memory mirroring: it grants the full REST API. For a dedicated collection, a server administrator can issue a restricted credential from the backend:
+
+```sh
+python manage.py issue_memory_token USERNAME COLLECTION_UUID
+# Add --write only if native memory synchronization is wanted.
+```
+
+The command prints the secret once. Transfer it securely to the profile-owned Hermes configuration; do not paste it into chats, commit it or retain it in logs. The token can be revoked in the existing token list. It never grants REST, publishing, generic MCP tools or access outside the configured collection. Deleting the collection makes the credential unusable. Permissions default to read-only. The MCP contract exposes memory_status, memory_search (collection-filtered before ranking/limit), and optionally memory_apply (transactional operation IDs and receipts). Receipts contain no memory bodies and are retained until the collection is deleted. A dedicated collection is recommended: archive is not deletion, and mutations refuse exact matches that are published or shared into other collections. This initial contract is intended for a controlled integration test, not a stable public API.

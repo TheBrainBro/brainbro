@@ -401,10 +401,17 @@ class ApiTokenSerializer(serializers.ModelSerializer):
             "prefix",
             "connected_app",
             "permissions",
+            "memory_collection_id",
             "created_at",
             "last_used_at",
         ]
-        read_only_fields = ["prefix", "permissions", "created_at", "last_used_at"]
+        read_only_fields = [
+            "prefix",
+            "permissions",
+            "memory_collection_id",
+            "created_at",
+            "last_used_at",
+        ]
 
     def get_connected_app(self, token):
         return token.client_id is not None
