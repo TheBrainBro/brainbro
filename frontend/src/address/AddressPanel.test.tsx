@@ -12,7 +12,10 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 function renderPanel(saved: string, saveResult?: Response) {
-  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes('/file-search/')) {
+      return jsonResponse({ available: false, enabled: true, indexed: 0, total: 0 })
+    }
     if (init?.method === 'PUT') {
       return saveResult ?? jsonResponse({ public_url: 'https://brain.example.com' })
     }
