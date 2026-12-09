@@ -280,7 +280,7 @@ See `apps/mcp/tools.py`.
 | Tool | What it does |
 | --- | --- |
 | `search_items` | Search by words and by meaning, archived items included; each result has a 0 to 1 score, and `collection_id` limits it to a collection and its sub-collections |
-| `get_item` | One item in full: a note's Markdown and its version |
+| `get_item` | One item in full: a note's Markdown and its version, what is said in a recording |
 | `get_items` | Several items in full in one call, saying which ids weren't found |
 | `list_inbox` | What is waiting in the inbox, in the order the app shows |
 | `list_collections` | Every collection (the ones it reaches, for a limited connection), with its parent and item count |
@@ -312,6 +312,12 @@ See `apps/mcp/tools.py`.
 A note saved without a title still comes back with one, worked out from its
 body as the app shows it: its first line, shortened. It
 follows the note as it changes, and is never saved.
+
+A recording comes back from `get_item` and `get_items` with what is said in
+it, once it has been transcribed (see [audio.md](audio.md)): `transcript`
+has a line per passage, starting with its time in the recording (`[1:15]`).
+Past 60,000 characters, about an hour of speech, it is cut and comes with
+`transcript_truncated: true`.
 
 `capture` takes an optional `idempotency_key`, for assistants that save on
 their own and retry when a call times out. A second `capture` with a key the
