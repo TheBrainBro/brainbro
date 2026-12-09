@@ -293,6 +293,14 @@ export const en = {
     hintEmpty: 'Empty, links start with the address BrainBro is opened on: right now, {origin}.',
     saved: 'Saved. Links sent from now on start with it.',
   },
+  fileSearch: {
+    label: 'Search inside files',
+    intro: 'Find words in PDFs, photos and recordings. While it indexes, it uses about one CPU.',
+    unavailable: 'This server doesn’t run the extractor, which reads the files. The deployment docs explain how to add it.',
+    off: 'Off. Files already indexed keep their text, and it comes back in search when you turn it on.',
+    nothingYet: 'No files to index yet.',
+    progress: { one: '{indexed} of {count} file indexed', other: '{indexed} of {count} files indexed' },
+  },
   telegramServer: {
     intro:
       'Create a bot with @BotFather in Telegram and paste its token here. Everyone on this server connects to it.',
