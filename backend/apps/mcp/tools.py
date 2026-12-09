@@ -28,7 +28,13 @@ from apps.collab.documents import body_written
 from apps.core import public_address
 from apps.history.models import Revision
 from apps.items.capture import normalize_url
-from apps.items.models import Collection, CollectionItem, Item, NoteImage
+from apps.items.models import (
+    Collection,
+    CollectionItem,
+    Item,
+    ItemPassage,
+    NoteImage,
+)
 from apps.items.note_images import MAX_PASTED_SIZE, UNUSED_GRACE
 from apps.items.notes import sync_images
 from apps.items.safe_http import FetchError, TransientFetchError, fetch
@@ -65,6 +71,8 @@ MAX_LIMIT = 100
 MAX_IDS = 500
 # Whole items are long: fewer of them per call than summaries.
 MAX_FULL_ITEMS = 50
+# About an hour of speech. Longer recordings come back cut at this length.
+MAX_TRANSCRIPT_CHARS = 60_000
 MAX_REPLACEMENTS = 50
 MAX_REDIRECTS = 200
 
@@ -195,7 +203,46 @@ def item_summary(item):
     return summary
 
 
-def item_details(item):
+def timestamp(seconds):
+    minutes, seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}:{minutes:02}:{seconds:02}"
+    return f"{minutes}:{seconds:02}"
+
+
+def transcripts(items):
+    """
+    What is said in each recording, a line per passage that starts at its
+    time in the recording, by item id. Only what was transcribed from the
+    file the item has now; recordings with nothing transcribed are left out.
+    """
+    recordings = [item.pk for item in items if item.kind == Item.Kind.AUDIO]
+    if not recordings:
+        return {}
+    passages = (
+        ItemPassage.objects.filter(
+            item_id__in=recordings, item__file_index__source=F("item__file")
+        )
+        .order_by("item_id", "position")
+        .values_list("item_id", "text", "start_seconds")
+    )
+    lines = {}
+    for item_id, text, start in passages:
+        line = " ".join(text.split())
+        if start is not None:
+            line = f"[{timestamp(start)}] {line}"
+        lines.setdefault(item_id, []).append(line)
+    found = {}
+    for item_id, item_lines in lines.items():
+        text = "\n".join(item_lines)
+        found[item_id] = {"transcript": text[:MAX_TRANSCRIPT_CHARS]}
+        if len(text) > MAX_TRANSCRIPT_CHARS:
+            found[item_id]["transcript_truncated"] = True
+    return found
+
+
+def item_details(item, transcript=None):
     details = item_summary(item)
     details.pop("excerpt", None)
     details["body"] = item.body
@@ -209,6 +256,8 @@ def item_details(item):
     if item.kind == Item.Kind.ALBUM:
         images = sorted(item.album_items.all(), key=lambda image: image.album_position)
         details["images"] = [item_summary(image) for image in images]
+    if transcript:
+        details.update(transcript)
     return details
 
 
@@ -408,7 +457,7 @@ def get_item(user, data):
     )
     if item is None:
         raise no_item(user, [data["id"]])
-    return item_details(item)
+    return item_details(item, transcripts([item]).get(item.pk))
 
 
 class ItemsArguments(serializers.Serializer):
@@ -421,8 +470,13 @@ def get_items(user, data):
     # In the order asked for; ids that aren't the user's are just missing.
     ids = list(dict.fromkeys(data["ids"]))
     found = owned_items(user).prefetch_related("album_items__collections").in_bulk(ids)
+    said = transcripts(found.values())
     return {
-        "items": [item_details(found[item_id]) for item_id in ids if item_id in found],
+        "items": [
+            item_details(found[item_id], said.get(item_id))
+            for item_id in ids
+            if item_id in found
+        ],
         "missing": [item_id for item_id in ids if item_id not in found],
     }
 
@@ -1445,7 +1499,9 @@ TOOLS = {
             title="Get an item",
             description=(
                 "One item in full: a note's whole Markdown body and its "
-                "version, a link's URL and preview, an album's images. Read a "
+                "version, a link's URL and preview, an album's images, what "
+                "is said in a recording (transcript, with the time each line "
+                f"starts, cut at {MAX_TRANSCRIPT_CHARS} characters). Read a "
                 "note with it before edit_note, and pass the version along. "
                 "For several items at once, use get_items."
             ),
