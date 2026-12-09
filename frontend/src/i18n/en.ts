@@ -297,9 +297,10 @@ export const en = {
     label: 'Search inside files',
     intro: 'Find words inside your PDFs, photos and voice recordings.',
     unavailable: 'Not available on this server.',
-    nothingYet: 'Nothing to search inside yet.',
-    progress: { one: '{indexed} of {count} file ready to search.', other: '{indexed} of {count} files ready to search.' },
+    preparing: 'Preparing your files',
+    preparedCount: { one: '{indexed} of {count} file', other: '{indexed} of {count} files' },
     busy: 'Your server may be slower until it finishes.',
+    done: 'All your files can be searched.',
   },
   telegramServer: {
     intro:

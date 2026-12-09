@@ -51,7 +51,7 @@ function FileSearchSwitch({ state }: { state: State }) {
             {toggle.error.message}
           </p>
         ) : (
-          on && <p className="text-xs text-zinc-500">{status(t, state)}</p>
+          on && <Progress state={state} />
         )}
       </div>
       <button
@@ -77,8 +77,26 @@ function FileSearchSwitch({ state }: { state: State }) {
   )
 }
 
-function status(t: ReturnType<typeof useT>, state: State) {
-  if (state.total === 0) return t('fileSearch.nothingYet')
-  const progress = t('fileSearch.progress', { indexed: state.indexed, count: state.total })
-  return state.indexed < state.total ? `${progress} ${t('fileSearch.busy')}` : progress
+/** While files wait, a bar; once they're all done, a line that says so. */
+function Progress({ state }: { state: State }) {
+  const t = useT()
+  if (state.total === 0) return null
+  if (state.indexed >= state.total) return <p className="text-xs text-zinc-500">{t('fileSearch.done')}</p>
+  const percent = Math.round((state.indexed / state.total) * 100)
+  return (
+    <div className="space-y-1.5 pt-1">
+      <div
+        role="progressbar"
+        aria-label={t('fileSearch.preparing')}
+        aria-valuemin={0}
+        aria-valuemax={state.total}
+        aria-valuenow={state.indexed}
+        aria-valuetext={t('fileSearch.preparedCount', { indexed: state.indexed, count: state.total })}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+      >
+        <div className="h-full rounded-full bg-accent-500 transition-[width]" style={{ width: `${percent}%` }} />
+      </div>
+      <p className="text-xs text-zinc-500">{t('fileSearch.busy')}</p>
+    </div>
+  )
 }

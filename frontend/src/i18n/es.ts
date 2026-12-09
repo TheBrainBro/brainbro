@@ -297,9 +297,10 @@ export const es: Messages = {
     label: 'Buscar dentro de archivos',
     intro: 'Encuentra palabras dentro de tus PDF, fotos y grabaciones de voz.',
     unavailable: 'No está disponible en este servidor.',
-    nothingYet: 'Todavía no hay archivos en los que buscar.',
-    progress: { one: '{indexed} de {count} archivo listo para buscar.', other: '{indexed} de {count} archivos listos para buscar.' },
+    preparing: 'Preparando tus archivos',
+    preparedCount: { one: '{indexed} de {count} archivo', other: '{indexed} de {count} archivos' },
     busy: 'El servidor puede ir más lento hasta que termine.',
+    done: 'Ya se puede buscar en todos tus archivos.',
   },
   telegramServer: {
     intro:
