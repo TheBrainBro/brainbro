@@ -251,15 +251,25 @@ it then works on `/api/mcp` only.
 In *Access*, open *New personal token* and *Create token* with a name (what it's for). The token is shown once; BrainBro
 only keeps a hash of it. It never expires: *Revoke* stops it.
 
-A personal token acts as you on the whole API, `Authorization: Bearer
-<token>`, with the same access as the app (your data only), unless it is
-limited to some collections (see above). It can't create,
-list or revoke tokens: that only works signed in to the app. Scripts can use
-it too:
+A personal token acts as you, `Authorization: Bearer <token>`, with the same
+access as the app (your data only), on two things:
+
+- **The MCP endpoint**, `/api/mcp`: the [tools](#tools) below. This is the
+  stable way to work with BrainBro from outside, and what assistants use.
+- **The REST API**, `/api/...`: what the web app itself calls (items,
+  collections, boards, search, history, export, import, blogs...). It is the
+  app's internal API: there is no full reference (some feature pages describe
+  their part), and it may change from one version to the next. Scripts can
+  use it, knowing that.
 
 ```sh
 curl -H "Authorization: Bearer $BRAINBRO_TOKEN" https://brainbro.example.com/api/items/?status=inbox
 ```
+
+Some things only work signed in to the app, never with a token: creating,
+listing or revoking tokens, invitations, allowing an app (OAuth), and the
+server settings (email, public address, Telegram). A token limited to some
+collections only gets the MCP endpoint (see above).
 
 ## Tools
 
