@@ -16,10 +16,17 @@ services:
   migrate: *app-build
   api: *app-build
   worker: *app-build
+  indexer: *app-build
 
   embedder:
     build:
       context: docker/embedder
+    pull_policy: build
+
+  brainbro-extractor:
+    build:
+      context: .
+      dockerfile: docker/extractor/Dockerfile
     pull_policy: build
 
   caddy:

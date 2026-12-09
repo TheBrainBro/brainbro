@@ -30,6 +30,7 @@ x-app: &app
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     REDIS_URL: redis://redis:6379/0
     EMBEDDER_URL: http://embedder:8000
+    EXTRACTOR_URL: http://brainbro-extractor:8000
     BACKUP_RETENTION: ${BACKUP_RETENTION:-14}
     UPLOAD_MAX_SIZE: ${UPLOAD_MAX_SIZE:-52428800}
     STORAGE_QUOTA: ${STORAGE_QUOTA:-}
@@ -89,6 +90,18 @@ services:
     image: ghcr.io/thebrainbro/brainbro-embedder:${BRAINBRO_VERSION:-latest}
     restart: unless-stopped
 
+  # Search inside files: reads PDFs, photos and recordings (OCR and speech,
+  # with the model built into the image; nothing leaves the server). An admin
+  # turns it on or off in Settings, Server, General. Idles at ~16 MB: the
+  # heavy tools only run while a file is read, on EXTRACTOR_CPUS at most.
+  brainbro-extractor:
+    image: ghcr.io/thebrainbro/brainbro-extractor:${BRAINBRO_VERSION:-latest}
+    restart: unless-stopped
+    cpus: ${EXTRACTOR_CPUS:-1}
+    environment:
+      UPLOAD_MAX_SIZE: ${UPLOAD_MAX_SIZE:-52428800}
+      WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-auto}
+
   # One-shot: backup if needed, migrate, ensure admin. api/worker wait for it.
   migrate:
     <<: *app
@@ -119,6 +132,18 @@ services:
   worker:
     <<: *app
     command: ["worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Sends files to the extractor, one at a time. While search inside files
+  # is off it only checks the setting (~25 MB); its Celery worker starts
+  # when it is turned on.
+  indexer:
+    <<: *app
+    command: ["indexer"]
     depends_on:
       migrate:
         condition: service_completed_successfully
