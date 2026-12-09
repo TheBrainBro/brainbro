@@ -234,6 +234,20 @@ notice them.
 
 ## Personal tokens
 
+**Sign in or use a token?** Sign in whenever the assistant offers it (Claude,
+ChatGPT, Grok, Hermes Agent, Claude Code with `/mcp`): you choose its
+permissions and what it reaches, it only gets the MCP endpoint, and
+*Disconnect* stops it. A personal token is for what can't sign in:
+
+- An assistant or MCP client that only takes a header,
+  `Authorization: Bearer <token>`: the Grok API, Claude Code with `--header`,
+  other clients without OAuth.
+- A script of yours calling the REST API, like a backup or an import.
+
+A token works until you revoke it and has every permission. Limit it to some
+collections (see above) when an assistant only needs part of your BrainBro;
+it then works on `/api/mcp` only.
+
 In *Access*, open *New personal token* and *Create token* with a name (what it's for). The token is shown once; BrainBro
 only keeps a hash of it. It never expires: *Revoke* stops it.
 

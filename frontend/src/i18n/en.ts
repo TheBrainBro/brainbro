@@ -214,7 +214,7 @@ export const en = {
     disconnectNamed: 'Disconnect {name}',
     revokeNamed: 'Revoke {name}',
     personalIntro:
-      'For scripts and tools that send a token instead of signing in. It works until you revoke it.',
+      "For what can't sign in to BrainBro: an assistant that only takes a token in a header (like the Grok API, or Claude Code with --header), or a script calling the API. Assistants that sign in don't need one. It works until you revoke it. <docs>How tokens work</docs>",
     tokenName: 'Token name',
     tokenPlaceholder: "What it's for, like a backup script",
     create: 'Create token',

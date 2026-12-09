@@ -58,6 +58,8 @@ export function TokensPanel() {
   )
 }
 
+const TOKENS_DOCS = 'https://github.com/TheBrainBro/brainbro/blob/main/docs/mcp.md#personal-tokens'
+
 /** The MCP server's address, on the public address when there is one. */
 function useMcpUrl() {
   return `${useAppOrigin()}/api/mcp`
@@ -369,7 +371,11 @@ function NewTokenForm() {
         <h5 id="new-token-title" className="text-sm font-semibold">
           {t('tokens.newToken')}
         </h5>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('tokens.personalIntro')}</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {rich('tokens.personalIntro', {
+            docs: (chunk) => <ExternalLink href={TOKENS_DOCS}>{chunk}</ExternalLink>,
+          })}
+        </p>
       </div>
       {create.data ? (
         <NewToken token={create.data} />
