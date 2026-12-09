@@ -1,0 +1,64 @@
+name: Issue status
+
+# Keeps the `status:` labels in step with the work:
+# - a pull request referencing an issue (`Ref #N` in its body) moves it from
+#   `status: pending`, or no status, to `status: in-progress`;
+# - closing an issue removes its `status:` labels.
+# `status: blocked` is set by hand and never touched here.
+#
+# pull_request_target, so it can label from pull requests opened from forks.
+# It never checks out or runs the pull request's code, and reads the body only
+# through an environment variable.
+on:
+  pull_request_target:
+    types: [opened, reopened, edited]
+  issues:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  in-progress:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - run: |
+          # "Ref #1", "Refs #1 #2", "ref #1, #2": issues in this repository only.
+          issues=$(printf '%s\n' "$BODY" \
+            | grep -ioE '\brefs?:?[[:space:]]+#[0-9]+([[:space:],]+(and[[:space:]]+)?#[0-9]+)*' \
+            | grep -oE '#[0-9]+' | tr -d '#' | sort -un || true)
+          for n in $issues; do
+            issue=$(gh api "repos/$REPO/issues/$n" 2>/dev/null) || continue
+            # Skip pull requests, closed issues, and issues already in progress or blocked.
+            skip=$(jq -r '.pull_request != null or .state != "open"
+              or ([.labels[].name] | any(. == "status: in-progress" or . == "status: blocked"))' <<< "$issue")
+            [ "$skip" = true ] && continue
+            if jq -e '[.labels[].name] | index("status: pending")' <<< "$issue" > /dev/null; then
+              gh api -X DELETE "repos/$REPO/issues/$n/labels/status:%20pending" > /dev/null
+            fi
+            gh api "repos/$REPO/issues/$n/labels" -f "labels[]=status: in-progress" > /dev/null
+            echo "#$n: status: in-progress"
+          done
+
+  closed:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number }}
+      LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
+    steps:
+      - run: |
+          jq -r '.[] | select(startswith("status: "))' <<< "$LABELS" | while read -r label; do
+            gh api -X DELETE "repos/$REPO/issues/$NUMBER/labels/$(jq -rn --arg l "$label" '$l | @uri')" > /dev/null
+            echo "#$NUMBER: removed $label"
+          done
