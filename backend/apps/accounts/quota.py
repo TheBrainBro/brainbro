@@ -67,7 +67,8 @@ def storage_used(user):
     """What `user`'s files take on disk, in bytes."""
     used = 0
     for model, owner, fields in FILES:
-        for names in model.objects.filter(**{owner: user}).values_list(*fields):
+        # The base manager: what is in the trash is still on disk.
+        for names in model._base_manager.filter(**{owner: user}).values_list(*fields):
             used += sum(_size(name) for name in names if name)
     return used
 

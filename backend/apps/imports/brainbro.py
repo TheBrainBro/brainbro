@@ -193,7 +193,8 @@ class ExportImporter(Importer):
         olds = {_uuid(old) for old in old_ids} - {None}
         derived = {old: uuid.uuid5(old, str(self.owner.pk)) for old in olds}
         owners = dict(
-            model.objects.filter(id__in=olds | set(derived.values())).values_list(
+            # The base manager: an id in the trash is taken too.
+            model._base_manager.filter(id__in=olds | set(derived.values())).values_list(
                 "id", "owner_id"
             )
         )
