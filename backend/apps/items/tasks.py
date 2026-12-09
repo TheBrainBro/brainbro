@@ -6,6 +6,7 @@ from django.core.files.storage import default_storage
 
 from apps.events.changes import changed
 
+from . import file_search
 from .content_index import index_uploads
 from .embeddings import embed_stale
 from .models import (
@@ -172,6 +173,16 @@ def make_note_image_display(image_id):
 @shared_task(time_limit=17 * 60)
 def index_upload(item_id=None):
     return index_uploads(item_id)
+
+
+@shared_task
+def sweep_uploads():
+    """
+    Hands the indexer a sweep while search inside files is on. Off, the
+    indexer isn't listening: nothing is queued, so nothing piles up.
+    """
+    if file_search.enabled():
+        index_upload.apply_async(expires=15)
 
 
 @shared_task

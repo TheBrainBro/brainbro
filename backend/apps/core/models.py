@@ -77,6 +77,10 @@ class ServerSettings(TimestampedModel):
     # Where people outside reach this server, e.g. `https://brain.example.com`:
     # scheme and host (and port), no path. Empty: the request's own address.
     public_url = models.CharField(max_length=300, blank=True)
+    # Search inside files (apps.items.file_search), where the server has the
+    # extractor. Without a row it is on: new installs start with it. The
+    # indexer reads it without Django (apps.items.indexer_gate).
+    file_search = models.BooleanField(default=True)
 
     class Meta:
         verbose_name_plural = "server settings"

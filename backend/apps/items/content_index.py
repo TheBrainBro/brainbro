@@ -6,7 +6,6 @@ from datetime import timedelta
 from pathlib import Path
 from time import monotonic
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import Length
@@ -14,7 +13,7 @@ from django.utils import timezone
 
 from apps.events.changes import changed
 
-from . import extractors
+from . import extractors, file_search
 from .models import FileIndex, Item, ItemPassage
 
 logger = logging.getLogger(__name__)
@@ -32,17 +31,10 @@ SLICE_SECONDS = 2 * 60
 @transaction.atomic
 def _claim(item_id, newest):
     now = timezone.now()
-    items = (
-        Item.objects.exclude(file="")
-        .filter(
-            Q(metadata__mime__in=sorted(extractors.SUPPORTED_MIMES))
-            | Q(metadata__mime__startswith="text/")
-        )
-        .filter(
-            Q(file_index__isnull=True)
-            | ~Q(file_index__source=F("file"))
-            | Q(file_index__retry_at__lte=now)
-        )
+    items = file_search.searchable_uploads().filter(
+        Q(file_index__isnull=True)
+        | ~Q(file_index__source=F("file"))
+        | Q(file_index__retry_at__lte=now)
     )
     if item_id is not None:
         items = items.filter(pk=item_id)
@@ -166,7 +158,7 @@ def _index_file(item, index, deadline):
 
 def index_uploads(item_id=None):
     """Target one committed capture, or take a bounded batch from the backlog."""
-    if not settings.EXTRACTOR_URL:
+    if not file_search.enabled():
         return 0
     deadline = monotonic() + SLICE_SECONDS
     finished = 0
@@ -181,6 +173,7 @@ def index_uploads(item_id=None):
         except extractors.ExtractorUnavailable:
             logger.warning("Extractor unavailable; will retry the file later")
             break
-        if monotonic() >= deadline:
+        # Turned off: stop at the next file, before the indexer stops too.
+        if monotonic() >= deadline or not file_search.switched_on():
             break
     return finished

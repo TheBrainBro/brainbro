@@ -415,8 +415,10 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 if EXTRACTOR_URL:
-    CELERY_BEAT_SCHEDULE["index-upload"] = {
-        "task": "apps.items.tasks.index_upload",
+    # Through the ordinary worker, which queues a sweep only while search
+    # inside files is on (apps.items.file_search).
+    CELERY_BEAT_SCHEDULE["sweep-uploads"] = {
+        "task": "apps.items.tasks.sweep_uploads",
         "schedule": 15.0,
         "options": {"expires": 15},
     }

@@ -3,11 +3,11 @@
 import re
 from collections import defaultdict
 
-from django.conf import settings
 from django.db import connection
 from django.db.models import Case, F, Func, TextField, Value, When, Window
 from django.db.models.functions import Coalesce, RowNumber
 
+from . import file_search
 from .models import ItemPassage
 
 MATCH_LIMIT = 5
@@ -22,7 +22,8 @@ WHITESPACE_RUN = (
 
 
 def matching_passages(items, query):
-    if not settings.EXTRACTOR_URL:
+    # Off, its passages stay in the database but out of search.
+    if not file_search.enabled():
         return ItemPassage.objects.none()
     # A match must be repeatable at one location in the file. Terms on
     # unrelated pages or in different parts of a recording don't make a hit.

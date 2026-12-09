@@ -5,6 +5,7 @@ from apps.accounts import discovery
 from apps.accounts import views as account_views
 from apps.core import address_views, email_views
 from apps.core import views as core_views
+from apps.items.file_search_views import file_search_view
 
 api_patterns = [
     path("health/", core_views.health, name="health"),
@@ -16,6 +17,7 @@ api_patterns = [
         address_views.public_address_view,
         name="server-address",
     ),
+    path("server/file-search/", file_search_view, name="server-file-search"),
     path("", include("apps.items.urls")),
     path("", include("apps.boards.urls")),
     path("", include("apps.exports.urls")),
