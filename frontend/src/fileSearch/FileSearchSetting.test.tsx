@@ -42,7 +42,7 @@ describe('FileSearchSetting', () => {
     const bar = screen.getByRole('progressbar', { name: 'Preparing your files' })
     expect(bar).toHaveAttribute('aria-valuenow', '120')
     expect(bar).toHaveAttribute('aria-valuetext', '120 of 300 files')
-    expect(screen.getByText('Your server may be slower until it finishes.')).toBeInTheDocument()
+    expect(screen.getByText(/BrainBro is reading your files/)).toBeInTheDocument()
   })
 
   it('turns it off', async () => {
