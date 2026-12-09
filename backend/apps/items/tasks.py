@@ -19,6 +19,7 @@ from .models import (
 from .note_images import delete_unused_images
 from .previews import build_preview, download_preview_image, reencode_image
 from .safe_http import FetchError, TransientFetchError
+from .trash import purge_trash
 from .uploads import IMAGE_FORMATS, MAX_IMAGE_PIXELS, has_thumbnail, make_thumbnail
 
 logger = logging.getLogger(__name__)
@@ -176,6 +177,11 @@ def index_upload(item_id=None):
 @shared_task
 def embed_items():
     return embed_stale()
+
+
+@shared_task
+def empty_old_trash():
+    purge_trash()
 
 
 @shared_task

@@ -1,18 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
-import { t, useT, type MessageKey } from '../i18n/i18n'
-import { useCollections, type Collection, type OrphanAction } from './api'
-import { childrenOf } from './collectionTree'
-
-const CHOICES: { value: OrphanAction; label: MessageKey; hint: MessageKey }[] = [
-  { value: 'inbox', label: 'deleteCollection.toInbox', hint: 'deleteCollection.toInboxHint' },
-  { value: 'archive', label: 'deleteCollection.archive', hint: 'deleteCollection.archiveHint' },
-  { value: 'delete', label: 'deleteCollection.delete', hint: 'deleteCollection.deleteHint' },
-]
+import { t, useT } from '../i18n/i18n'
+import { useCollections, type Collection } from './api'
+import { withDescendants } from './collectionTree'
 
 /**
- * Asks what happens to the items only in `collection` before deleting it,
- * and says where the collections inside it go: up to its parent.
+ * Confirms deleting `collection`, and says what goes to the trash with it:
+ * the collections inside it and the items only in them.
  */
 export function DeleteCollectionDialog({
   collection,
@@ -22,14 +16,12 @@ export function DeleteCollectionDialog({
 }: {
   collection: Collection
   deleting: boolean
-  onDelete: (items: OrphanAction) => void
+  onDelete: () => void
   onClose: () => void
 }) {
   useT()
-  const [choice, setChoice] = useState<OrphanAction>('inbox')
   const all = useCollections().data ?? []
-  const inside = childrenOf(all, collection.id).length
-  const parent = all.find((candidate) => candidate.id === collection.parent)
+  const inside = withDescendants(all, collection.id).size - 1
   const confirmButton = useRef<HTMLButtonElement>(null)
   useEffect(() => confirmButton.current?.focus(), [])
 
@@ -42,6 +34,7 @@ export function DeleteCollectionDialog({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="delete-collection-title"
+        aria-describedby="delete-collection-what"
         className="popover w-full max-w-sm p-5"
         onKeyDown={(event) => {
           event.stopPropagation()
@@ -49,50 +42,20 @@ export function DeleteCollectionDialog({
         }}
         onSubmit={(event) => {
           event.preventDefault()
-          onDelete(choice)
+          onDelete()
         }}
       >
         <h2 id="delete-collection-title" className="font-semibold">
           {t('deleteCollection.title', { name: collection.name })}
         </h2>
-        <fieldset className="mt-3">
-          <legend className="text-sm text-zinc-500 dark:text-zinc-400">
-            {t('deleteCollection.onlyHere')}
-          </legend>
-          <div className="mt-2 space-y-1">
-            {CHOICES.map(({ value, label, hint }) => (
-              <label
-                key={value}
-                className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-sm transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
-              >
-                <input
-                  type="radio"
-                  name="collection-items"
-                  className="mt-1 accent-accent-600"
-                  value={value}
-                  checked={choice === value}
-                  onChange={() => setChoice(value)}
-                />
-                <span>
-                  <span className={value === 'delete' ? 'text-red-600 dark:text-red-400' : undefined}>
-                    {t(label)}
-                  </span>
-                  <span className="block text-xs text-zinc-500">{t(hint)}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <p className="mt-2 text-xs text-zinc-500">
-          {t('deleteCollection.elsewhere')}
-        </p>
-        {inside > 0 && (
-          <p className="mt-2 text-xs text-zinc-500">
-            {parent
-              ? t('deleteCollection.insideTo', { count: inside, parent: parent.name })
-              : t('deleteCollection.insideToTop', { count: inside })}
+        <div id="delete-collection-what" className="mt-2 space-y-2 text-sm text-zinc-500 dark:text-zinc-400">
+          <p>
+            {inside > 0
+              ? t('deleteCollection.toTrashWithInside', { count: inside })
+              : t('deleteCollection.toTrash')}
           </p>
-        )}
+          <p>{t('deleteCollection.elsewhere')}</p>
+        </div>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" className="button-secondary" onClick={onClose}>
             {t('common.cancel')}

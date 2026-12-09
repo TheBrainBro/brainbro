@@ -6,7 +6,8 @@ from rest_framework import serializers
 
 from apps.public.sites import public_url
 
-from .models import Collection, Item, NoteImage, rank_now
+from .models import Collection, Item, NoteImage, TrashEntry, rank_now
+from .trash import expires_at
 from .uploads import clean_filename
 
 
@@ -365,3 +366,42 @@ class TriageSerializer(serializers.Serializer):
                 {"collections": "Pick at least one collection."}
             )
         return data
+
+
+class TrashEntrySerializer(serializers.ModelSerializer):
+    """
+    Something in the trash: its kind (an item's, or "collection"), what it
+    was called, who deleted it and when, when it goes for good, and how many
+    items and collections it holds (an album's images, a collection's
+    subcollections and items).
+    """
+
+    deleted_at = serializers.DateTimeField(source="created_at", read_only=True)
+    expires_at = serializers.SerializerMethodField()
+    item_count = serializers.SerializerMethodField()
+    collection_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TrashEntry
+        fields = [
+            "id",
+            "kind",
+            "title",
+            "deleted_at",
+            "expires_at",
+            "deleted_by",
+            "deleted_via",
+            "deleted_logo",
+            "item_count",
+            "collection_count",
+        ]
+        read_only_fields = fields
+
+    def get_expires_at(self, entry):
+        return serializers.DateTimeField().to_representation(expires_at(entry))
+
+    def get_item_count(self, entry):
+        return len(entry.state.get("items", {}))
+
+    def get_collection_count(self, entry):
+        return len(entry.state.get("collections", {}))

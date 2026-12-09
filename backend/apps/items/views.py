@@ -2,7 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.db import models, transaction
+from django.db import transaction
 from django.db.models import Count, OuterRef, Q, Subquery, Window
 from django.db.models.functions import Coalesce, RowNumber
 from django.http import FileResponse, Http404
@@ -36,7 +36,7 @@ from .models import (
     Item,
     NoteImage,
     NoteLink,
-    free_name,
+    TrashEntry,
     rank_now,
 )
 from .note_images import MAX_PASTED_SIZE
@@ -53,6 +53,7 @@ from .serializers import (
     NoteImageSerializer,
     OwnedPrimaryKeyRelatedField,
     PublicationSerializer,
+    TrashEntrySerializer,
     TriageSerializer,
     check_name_free,
     check_parent,
@@ -65,6 +66,7 @@ from .tasks import (
     make_note_image_display,
 )
 from .titles import linkable_titles
+from .trash import delete_for_good, restore, trash_collection, trash_items
 from .uploads import INLINE_TYPES, UploadTooLarge, has_thumbnail, inspect_upload
 
 
@@ -225,14 +227,12 @@ def capture_text(owner, text, kind=None, collection=None):
 def triage(items, action, collections=()):
     """
     Applies a `TriageSerializer.Action` to `items` (already the owner's).
-    Returns how many were deleted, for `delete`.
+    Returns the trash entries `delete` made, to undo it.
     """
     Action = TriageSerializer.Action
     items_changed(items)
     if action == Action.DELETE:
-        # Per-object signals still run, so preview images are removed.
-        _, deleted = items.delete()
-        return deleted.get("items.Item", 0)
+        return trash_items(items)
     if action == Action.UNORGANIZE:
         CollectionItem.objects.filter(
             item__in=items, collection__in=collections
@@ -243,7 +243,7 @@ def triage(items, action, collections=()):
             inbox_rank=rank_now(),
             updated_at=timezone.now(),
         )
-        return 0
+        return []
     if action == Action.ORGANIZE:
         Through = Item.collections.through
         Through.objects.bulk_create(
@@ -267,7 +267,7 @@ def triage(items, action, collections=()):
         # (undo organizes it into them again).
         CollectionItem.objects.filter(item__in=items).delete()
     items.update(status=new_status, updated_at=timezone.now())
-    return 0
+    return []
 
 
 def by_origin(items, origin=None, app=None):
@@ -374,6 +374,10 @@ class ItemViewSet(
                         status=status.HTTP_412_PRECONDITION_FAILED,
                     )
             return super().update(request, *args, **kwargs)
+
+    def perform_destroy(self, instance):
+        """Deleting moves it to the trash; see `trash`."""
+        trash_items(Item.objects.filter(id=instance.id))
 
     def perform_update(self, serializer):
         item = serializer.save()
@@ -522,9 +526,11 @@ class ItemViewSet(
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
         items = Item.objects.filter(owner=request.user, id__in=data["ids"])
-        deleted = triage(items, data["action"], data.get("collections", []))
+        trashed = triage(items, data["action"], data.get("collections", []))
         if data["action"] == TriageSerializer.Action.DELETE:
-            return Response({"deleted": deleted})
+            # The trash entries, to restore them (undo).
+            ids = [str(entry.id) for entry in trashed]
+            return Response({"deleted": len(ids), "trash": ids})
         updated = self.get_queryset().filter(id__in=data["ids"])
         return Response(self.get_serializer(updated, many=True).data)
 
@@ -727,37 +733,9 @@ class NoteLinkViewSet(viewsets.GenericViewSet):
         return response
 
 
-class CollectionDeleteSerializer(serializers.Serializer):
-    """What happens to the items that are in no other collection."""
-
-    class Items(models.TextChoices):
-        INBOX = "inbox"  # back to the inbox, to sort again
-        ARCHIVE = "archive"
-        DELETE = "delete"
-
-    items = serializers.ChoiceField(choices=Items.choices, default=Items.INBOX)
-
-
 class CollectionImageSerializer(serializers.Serializer):
     # Checked by make_square_image, size first.
     file = serializers.FileField(allow_empty_file=False)
-
-
-def move_children_up(children, parent, owner):
-    """Puts `children` inside `parent`, numbering any whose name is taken there."""
-    taken = {
-        name.lower()
-        for name in Collection.objects.filter(owner=owner, parent=parent)
-        .exclude(id__in=[child.id for child in children])
-        .values_list("name", flat=True)
-    }
-    now = timezone.now()
-    for child in children:
-        child.name = free_name(child.name, taken)
-        taken.add(child.name.lower())
-        child.parent = parent
-        child.updated_at = now
-    Collection.objects.bulk_update(children, ["name", "parent", "updated_at"])
 
 
 class CollectionViewSet(viewsets.ModelViewSet):
@@ -776,46 +754,12 @@ class CollectionViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
 
-    def destroy(self, request, *args, **kwargs):
+    def perform_destroy(self, instance):
         """
-        `?items=inbox|archive|delete` (inbox by default) says what happens to
-        the items only in this collection. Items in other collections too
-        just leave this one. Archived items stay archived unless deleted.
-        Its subcollections move up to its parent (or to the top).
+        Deleting moves it to the trash with the collections inside it and the
+        items only in them; see `trash.trash_collection`.
         """
-        options = CollectionDeleteSerializer(data=request.query_params)
-        options.is_valid(raise_exception=True)
-        Items = CollectionDeleteSerializer.Items
-        choice = options.validated_data["items"]
-        collection = self.get_object()
-
-        with transaction.atomic():
-            # Counted before filtering by this collection, or the count would
-            # only see this one.
-            only_here = (
-                Item.objects.filter(owner=request.user)
-                .annotate(placed=Count("collections"))
-                .filter(collections=collection, placed=1)
-            )
-            ids = list(only_here.values_list("id", flat=True))
-            orphans = Item.objects.filter(id__in=ids)
-            if choice == Items.DELETE:
-                # Per-object signals still run, so their files are removed.
-                orphans.delete()
-            else:
-                new_status = {
-                    Items.INBOX: Item.Status.INBOX,
-                    Items.ARCHIVE: Item.Status.ARCHIVED,
-                }[choice]
-                orphans.filter(status=Item.Status.ORGANIZED).update(
-                    status=new_status, updated_at=timezone.now()
-                )
-            children = list(collection.children.all())
-            parent = collection.parent
-            # Gone first: a child can be named like it.
-            collection.delete()
-            move_children_up(children, parent, request.user)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        trash_collection(instance)
 
     @action(detail=True, methods=["post"])
     def move(self, request, pk=None):
@@ -873,3 +817,32 @@ class CollectionViewSet(viewsets.ModelViewSet):
         if old:
             collection.image.storage.delete(old)
         return Response(self.get_serializer(self.get_queryset().get(pk=pk)).data)
+
+
+class TrashViewSet(
+    mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet
+):
+    """
+    What was deleted, newest first (see `trash`). DELETE one to delete it for
+    good, `restore` to put it back, `empty` to delete them all for good.
+    """
+
+    serializer_class = TrashEntrySerializer
+
+    def get_queryset(self):
+        return TrashEntry.objects.filter(owner=self.request.user)
+
+    def perform_destroy(self, instance):
+        delete_for_good([instance])
+
+    @action(detail=True, methods=["post"])
+    def restore(self, request, pk=None):
+        """Puts it back; returns the ids of the items restored."""
+        ids = restore(self.get_object())
+        return Response({"items": [str(id) for id in ids]})
+
+    @action(detail=False, methods=["post"])
+    def empty(self, request):
+        entries = list(self.get_queryset())
+        delete_for_good(entries)
+        return Response({"deleted": len(entries)})

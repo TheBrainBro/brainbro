@@ -20,6 +20,24 @@ import { EmptyState, ErrorState } from '../ui/states'
 const TAB =
   'rounded-md px-1 text-2xl font-semibold transition aria-[current=page]:text-zinc-900 dark:aria-[current=page]:text-zinc-100 text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-400'
 
+/** Inbox, archive and deleted: one page each, side by side. */
+export function InboxTabs() {
+  const t = useT()
+  return (
+    <nav aria-label={t('inbox.tabs')} className="mr-auto flex items-baseline gap-3">
+      <NavLink to="/" end className={TAB}>
+        {t('inbox.inbox')}
+      </NavLink>
+      <NavLink to="/archive" className={TAB}>
+        {t('inbox.archive')}
+      </NavLink>
+      <NavLink to="/deleted" className={TAB}>
+        {t('inbox.trash')}
+      </NavLink>
+    </nav>
+  )
+}
+
 /** The inbox, or with `archived` what was archived, to bring back or delete. */
 export function InboxPage({ archived = false }: { archived?: boolean }) {
   const t = useT()
@@ -55,20 +73,13 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
   }, [navigate])
 
   return (
-    <div className="px-4 pb-8">
+    <div className="keep-gutter px-4 pb-8">
       {/* The header keeps one width; only the list below follows the view mode. */}
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
-          <div className="mb-3 flex items-center gap-2">
+          <div className="mb-3 flex min-h-9 items-center gap-2">
             <h1 className="sr-only">{archived ? t('inbox.archive') : t('inbox.inbox')}</h1>
-            <nav aria-label={t('inbox.tabs')} className="mr-auto flex items-baseline gap-3">
-              <NavLink to="/" end className={TAB}>
-                {t('inbox.inbox')}
-              </NavLink>
-              <NavLink to="/archive" className={TAB}>
-                {t('inbox.archive')}
-              </NavLink>
-            </nav>
+            <InboxTabs />
             <OriginFilter value={origin} onChange={setOrigin} />
             <ViewModeSwitch mode={mode} onChange={setMode} />
             <Link

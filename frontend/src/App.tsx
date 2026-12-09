@@ -20,6 +20,7 @@ import {
 } from './pages/PublicPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SharePage } from './pages/SharePage'
+import { TrashPage } from './pages/TrashPage'
 
 // The editor (CodeMirror) loads when a note is first opened, not with the inbox.
 const NotePage = lazy(() =>
@@ -63,6 +64,7 @@ export function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route index element={<InboxPage />} />
           <Route path="archive" element={<InboxPage archived />} />
+          <Route path="deleted" element={<TrashPage />} />
           <Route path="capture" element={<CapturePage />} />
           <Route path="share" element={<SharePage />} />
           <Route path="boards" element={<BoardsPage />} />

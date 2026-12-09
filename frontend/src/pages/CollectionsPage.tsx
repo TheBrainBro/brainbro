@@ -40,7 +40,6 @@ import {
   useUpdateCollection,
   type Collection,
   type Item,
-  type OrphanAction,
 } from '../items/api'
 import { MODE_WIDTH, useViewMode } from '../items/viewMode'
 import { ViewModeSwitch, type ModeOption } from '../items/ViewModeSwitch'
@@ -612,9 +611,9 @@ export function CollectionPage() {
           collection={collection}
           deleting={remove.isPending}
           onClose={() => setDeleting(false)}
-          onDelete={(items: OrphanAction) =>
+          onDelete={() =>
             remove.mutate(
-              { id, items },
+              id,
               {
                 onSuccess: () => {
                   toast({ message: t('collections.deleted', { name: collection.name }) })

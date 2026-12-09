@@ -396,6 +396,10 @@ CELERY_BEAT_SCHEDULE = {
         # A run missed while the worker was busy is covered by the next one.
         "options": {"expires": 50},
     },
+    "empty-old-trash": {
+        "task": "apps.items.tasks.empty_old_trash",
+        "schedule": crontab(hour=4, minute=45),
+    },
     "delete-unused-note-images": {
         "task": "apps.items.tasks.delete_unused_note_images",
         "schedule": crontab(hour=4, minute=30),
