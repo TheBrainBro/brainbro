@@ -412,16 +412,14 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.mcp.tasks.delete_old_capture_keys",
         "schedule": crontab(hour=5, minute=15),
     },
-}
-
-if EXTRACTOR_URL:
-    # Through the ordinary worker, which queues a sweep only while search
-    # inside files is on (apps.items.file_search).
-    CELERY_BEAT_SCHEDULE["sweep-uploads"] = {
+    # Queues a sweep for the indexer only while search inside files is
+    # available and on (apps.items.file_search); otherwise it does nothing.
+    "sweep-uploads": {
         "task": "apps.items.tasks.sweep_uploads",
         "schedule": 15.0,
         "options": {"expires": 15},
-    }
+    },
+}
 
 # Admin
 
