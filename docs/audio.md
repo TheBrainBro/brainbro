@@ -44,5 +44,5 @@ migration `0015_audio_items`. Recordings in a WebM or MP4 container stay files.
 ## Searching recordings
 
 Search for spoken words in the global search palette. Select a timestamp to play from
-that occurrence. When file indexing is enabled, the extractor transcribes existing recordings and new captures locally.
+that occurrence. While search inside files is on, the extractor transcribes existing recordings and new captures locally.
 See [Search](search.md) for supported formats and limits.

@@ -25,6 +25,8 @@ Browser ── Cloudflare Tunnel, Caddy, or nothing ──► api :8420 (uvicorn
 | `postgres` | `pgvector/pgvector:0.8.1-pg17`, internal network only. |
 | `redis` | Celery broker, the pub/sub that tells open tabs what changed (`api` and `worker` publish, `api` streams it), the one that keeps a note's live edits in step across `api` processes, and the shared count behind the [rate limits](#rate-limits). Internal network only. |
 | `embedder` | Semantic search: turns text into vectors for `api` (search queries) and `worker` (items' text). The model (`paraphrase-multilingual-MiniLM-L12-v2`) is built into the image, so the running container never goes online. Takes ~600 MB of memory. Internal network only. If it is down, search goes by words alone. See [search.md](search.md). |
+| `indexer` | The worker for search inside files: sends uploads to `brainbro-extractor` and saves their passages. Its Celery worker only runs while an admin has the feature on. See [Search inside files](#search-inside-files). |
+| `brainbro-extractor` | Reads PDFs, photos and recordings for `indexer` (OCR and speech recognition, models built into the image). Internal network only. |
 | `caddy` | Optional, with the `caddy` profile: HTTPS for the app and for blogs on their own domains. See [Caddy](#caddy). |
 | `firewall` | Portainer on Umbrel only, in `docker-compose.umbrel.yml`. See [Umbrel](#umbrel). |
 
@@ -36,38 +38,27 @@ see [export.md](export.md)) and `caddy_data` (Caddy's certificates).
 
 | File | What it is |
 |---|---|
-| `docker-compose.production.yml` | The stack, from the images published to GHCR on each release (`ghcr.io/thebrainbro/brainbro`, `brainbro-embedder`, `brainbro-caddy`, for amd64 and arm64). `BRAINBRO_VERSION` picks the version, the latest release by default. |
-| `docker-compose.extractor.yml` | Search inside files. Runs a private OCR/transcription service and a dedicated indexing worker, turned on or off in Settings, Server, General. |
+| `docker-compose.production.yml` | The stack, from the images published to GHCR on each release (`ghcr.io/thebrainbro/brainbro`, `brainbro-embedder`, `brainbro-extractor`, `brainbro-caddy`, for amd64 and arm64). `BRAINBRO_VERSION` picks the version, the latest release by default. |
 | `docker-compose.build.yml` | Builds those images from the checkout instead of pulling them. `make prod-up` uses it. |
 | `docker-compose.umbrel.yml` | Adds the `firewall` service and the fixed subnet it opens. Only for Portainer on Umbrel. |
 
 The overrides go after the main file, as more `-f` options.
 
-### Optional file-content search
+### Search inside files
 
-Add the extractor override whenever you start or update a stack that should be able to index
-uploads. On Portainer, add `docker-compose.extractor.yml` to the stack's additional paths.
-
-```sh
-docker compose --env-file stack.env -f docker-compose.production.yml -f docker-compose.extractor.yml up -d
-```
-
-This pulls the version-matched `brainbro-extractor` image. Only the indexer consumes the
-`file-index` queue, one task at a time. Thumbnails, previews and embeddings keep their
-ordinary worker slots. The `brainbro-extractor` service receives file bytes over the internal network and
-returns passages. It has no published port, database credentials or storage volume.
-Set `EXTRACTOR_CPUS` in `stack.env` to change its one-CPU limit, including on Umbrel.
-
-For a source build, first build the extractor with the tag your stack uses
-(for example, `docker build -f docker/extractor/Dockerfile -t ghcr.io/thebrainbro/brainbro-extractor:latest .`).
-Include both the build and extractor overrides when starting that stack.
+Every stack includes the services that make PDFs, photos and recordings searchable:
+`brainbro-extractor` reads the files (OCR and speech recognition, with the model built into the
+image) and `indexer` sends them to it, one at a time, on the `file-index` queue. Thumbnails,
+previews and embeddings keep their ordinary worker slots. The extractor receives file bytes over
+the internal network and returns passages. It has no published port, database credentials or
+storage volume. Set `EXTRACTOR_CPUS` in `stack.env` to change its one-CPU limit.
 
 An admin turns search inside files on or off in **Settings, Server, General**, which also shows
-how many files are indexed. The switch can only be turned on where the stack runs the extractor.
+how many files are ready. Nothing else is needed, on Docker Compose, Portainer or the Umbrel app.
 
 - **Off**: nothing is indexed, and file passages don't appear in search. The indexer container
   keeps running, but only a small process (about 25 MiB) that checks the setting every
-  30 seconds; the Celery worker (about 110 MiB) starts when the switch is turned on. The extractor
+  30 seconds; its Celery worker (about 110 MiB) starts when the switch is turned on. The extractor
   idles at about 16 MiB and only runs OCR and Whisper on a file it is sent. Passages already
   indexed stay in the database.
 - **On**: new uploads are indexed, and the sweep works through older ones. Within 30 seconds of
@@ -76,9 +67,6 @@ how many files are indexed. The switch can only be turned on where the stack run
 New installs start with it on. An install that already had uploads when it updated to this
 version starts with it off, because indexing them all keeps one CPU busy for a while.
 
-To remove the services altogether, omit the extractor override and rerun `up -d --remove-orphans`
-with the other overrides you use. Title and note search keep working, and existing passages stay
-in the database.
 See [file search](search.md#finding-a-page-photo-or-spoken-phrase) for model choices and limits.
 
 ## Install
@@ -413,8 +401,8 @@ through a Cloudflare Tunnel, point the tunnel's published application at
 tunnel, and links, MCP and the Telegram webhook use it. The Telegram bot is set up in Settings,
 Telegram (see [telegram.md](telegram.md)).
 
-The app includes the extractor and the indexer, so search inside files is a switch in Settings,
-Server, General (see [Optional file-content search](#optional-file-content-search)).
+Search inside files is a switch in Settings, Server, General (see
+[Search inside files](#search-inside-files)).
 
 ### Portainer
 

@@ -30,7 +30,7 @@ photo, scroll to the passage in a text file, or play the recording from the matc
 If the phrase occurs more than once in a recording, the timestamps let you choose which
 occurrence to hear. The viewer arrows move between files. Reopening the palette lets you choose another match in the same file.
 
-Search inside files needs the extractor service and an admin's switch in Settings, Server, General (see [deployment](deployment.md#optional-file-content-search)). While it is on, new captures go to a dedicated indexing worker. A periodic sweep also picks up
+An admin turns search inside files on or off in Settings, Server, General (see [deployment](deployment.md#search-inside-files)). While it is on, new captures go to a dedicated indexing worker. A periodic sweep also picks up
 existing uploads, including archived files and photos in albums. Each completed PDF page
 or audio chunk becomes searchable. If the worker stops, the next run resumes after the
 last saved page or chunk. A file that cannot be decoded stops retrying, and its earlier
@@ -46,7 +46,7 @@ matches remain available.
 A file-content match requires all query words in one passage. The palette offers up to
 five locations per item or album. Each upload contributes at most two million extracted
 characters or 5,000 passages. Files that produce no text remain findable by name.
-The optional extractor image includes the OCR languages and speech model. Files are processed locally.
+The extractor image includes the OCR languages and speech model. Files are processed locally.
 
 ## Order
 
