@@ -1,5 +1,6 @@
 #######################################################
-# DEVELOPMENT services: Postgres, Redis, embedder.     #
+# DEVELOPMENT services: Postgres, Redis, embedder,    #
+# extractor.                                          #
 # Django and Vite run on the host (`make dev`).        #
 # Production stack: docker-compose.production.yml.     #
 #######################################################
@@ -41,7 +42,6 @@ services:
       - "${EMBEDDER_PORT:-8100}:8000"
 
   brainbro-extractor:
-    profiles: ["extractor"]
     build:
       context: .
       dockerfile: docker/extractor/Dockerfile

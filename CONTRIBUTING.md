@@ -38,7 +38,7 @@ Fork the repository and clone your fork (it opens on `develop`):
 git clone git@github.com:<you>/brainbro.git
 cd brainbro
 make install       # backend and frontend dependencies, and the pre-commit hooks
-make dev           # Postgres, Redis and the embedder in Docker, migrations, Django + Celery + Vite
+make dev           # Postgres, Redis, the embedder and the extractor in Docker, migrations, Django + Celery + Vite
 make superuser     # create your user (in another terminal)
 ```
 
@@ -75,10 +75,9 @@ browser. `*.ngrok-free.app` and `*.trycloudflare.com` are allowed in the develop
 Rebuild (`make frontend-build`) after frontend changes; the service worker picks the new
 build up on the next load.
 
-To work on optional file-content search locally, start the extractor with
-`docker compose --profile extractor up -d --build brainbro-extractor`. Run
-`EXTRACTOR_URL=http://127.0.0.1:8101 make dev` and, in a second terminal,
-`EXTRACTOR_URL=http://127.0.0.1:8101 make indexer`.
+`make dev` also runs search inside files: `make services` builds and starts the extractor (the
+first build compiles the speech recognizer and takes a few minutes), and the indexer runs next
+to the worker. Turn it on or off in Settings, Server, General, as in production.
 
 ## Tests and checks
 

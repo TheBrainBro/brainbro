@@ -20,11 +20,11 @@ install: ## Install backend and frontend dependencies and git hooks
 	$(POETRY) run pre-commit install
 
 .PHONY: services
-services: ## Start Postgres, Redis and the embedder for development
+services: ## Start Postgres, Redis, the embedder and the extractor for development
 	docker compose up -d --wait
 
 .PHONY: services-down
-services-down: ## Stop development Postgres, Redis and the embedder
+services-down: ## Stop development Postgres, Redis, the embedder and the extractor
 	docker compose down
 
 .PHONY: down
@@ -34,8 +34,8 @@ down: ## Stop every Docker service of this project (dev and local production sta
 	docker compose -p brain down --remove-orphans
 
 .PHONY: dev
-dev: services migrate ## Run Django, the Celery worker and Vite together
-	$(MAKE) -j3 backend worker frontend
+dev: services migrate ## Run Django, the Celery workers and Vite together
+	$(MAKE) -j4 backend worker indexer frontend
 
 .PHONY: backend
 backend: ## Run the Django dev server on :8000
@@ -48,7 +48,7 @@ worker: ## Run the Celery worker (with beat) for development
 	$(POETRY) run celery -A config worker --beat --queues=celery --pool threads --loglevel info
 
 .PHONY: indexer
-indexer: ## Consume optional file-index jobs in development
+indexer: ## Run the worker for search inside files in development
 	$(POETRY) run celery -A config worker --queues=file-index --concurrency=1 --pool=threads --hostname=indexer@%h --loglevel info
 
 .PHONY: frontend
