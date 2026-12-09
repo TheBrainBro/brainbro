@@ -283,3 +283,19 @@ def test_gate_starts_and_stops_the_worker(monkeypatch):
 
     assert len(started) == 1
     assert started[0].signals == [signal.SIGTERM]
+
+
+def test_sweep_is_scheduled_whatever_the_settings_file(settings):
+    entry = settings.CELERY_BEAT_SCHEDULE["sweep-uploads"]
+
+    assert entry["task"] == sweep_uploads.name
+
+
+def test_sweep_does_nothing_without_the_extractor(db, settings, monkeypatch):
+    settings.EXTRACTOR_URL = ""
+    dispatch = Mock()
+    monkeypatch.setattr(index_upload, "apply_async", dispatch)
+
+    sweep_uploads()
+
+    dispatch.assert_not_called()

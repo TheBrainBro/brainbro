@@ -39,9 +39,10 @@ describe('FileSearchSetting', () => {
     renderSetting(on)
 
     expect(await screen.findByRole('switch', { name: /Search inside files/ })).toBeChecked()
-    expect(
-      screen.getByText('120 of 300 files ready to search. Your server may be slower until it finishes.'),
-    ).toBeInTheDocument()
+    const bar = screen.getByRole('progressbar', { name: 'Preparing your files' })
+    expect(bar).toHaveAttribute('aria-valuenow', '120')
+    expect(bar).toHaveAttribute('aria-valuetext', '120 of 300 files')
+    expect(screen.getByText('Your server may be slower until it finishes.')).toBeInTheDocument()
   })
 
   it('turns it off', async () => {
@@ -50,7 +51,7 @@ describe('FileSearchSetting', () => {
     fireEvent.click(await screen.findByRole('switch', { name: /Search inside files/ }))
 
     await waitFor(() => expect(screen.getByRole('switch')).not.toBeChecked())
-    expect(screen.queryByText(/files ready to search/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/server/file-search/',
       expect.objectContaining({ method: 'PUT', body: JSON.stringify({ enabled: false }) }),
@@ -60,7 +61,8 @@ describe('FileSearchSetting', () => {
   it('says when every file is ready', async () => {
     renderSetting({ ...on, indexed: 300 })
 
-    expect(await screen.findByText('300 of 300 files ready to search.')).toBeInTheDocument()
+    expect(await screen.findByText('All your files can be searched.')).toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 
   it("can't be turned on where the server can't read files", async () => {
@@ -72,10 +74,11 @@ describe('FileSearchSetting', () => {
     expect(screen.getByText('Not available on this server.')).toBeInTheDocument()
   })
 
-  it('says when there is nothing to index', async () => {
+  it('shows no bar when there are no files', async () => {
     renderSetting({ ...on, indexed: 0, total: 0 })
 
-    expect(await screen.findByText('Nothing to search inside yet.')).toBeInTheDocument()
+    expect(await screen.findByRole('switch')).toBeChecked()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 
   it("shows why it couldn't be changed", async () => {
