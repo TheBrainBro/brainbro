@@ -120,6 +120,7 @@ export const es: Messages = {
     localApp:
       '{app} funciona en este ordenador, así que BrainBro solo puede fiarse del nombre que da.',
     appCan: 'Elige qué puede hacer. No puede eliminar nada.',
+    appReaches: 'Elige a qué llega.',
     onlyAllow:
       'Permítelo solo si empezaste esto desde {app}. Puedes desconectarla cuando quieras en Ajustes → Asistentes de IA.',
     allow: 'Permitir',
@@ -221,6 +222,20 @@ export const es: Messages = {
     token: 'Token',
     useFromClaudeCode: 'Para usarlo desde Claude Code:',
     commandWithToken: 'Comando de Claude Code con el token',
+    reachLegend: 'A qué llega este asistente',
+    reachAll: 'Toda la cuenta',
+    reachAllHint: 'Todo lo que hay en tu BrainBro.',
+    reachSome: 'Solo algunas colecciones',
+    reachSomeHint:
+      'Lo que hay en ellas y en las colecciones de dentro, nada más: ni la bandeja, ni tableros, ni publicar. Lo que guarde va ahí.',
+    reachPick: 'Elige al menos una colección.',
+    reachNone: 'Aún no tienes colecciones. Crea una primero.',
+    reachInside: 'Incluida: está dentro de una colección elegida.',
+    reachDeleted: 'Algunas de sus colecciones se eliminaron.',
+    reachOnly: 'solo {names}',
+    reachNothing: 'no llega a nada',
+    reachMcpOnly: 'Un token limitado a algunas colecciones solo funciona con asistentes de IA (MCP), no con scripts que usan la API.',
+    collections: 'Colecciones',
   },
   telegram: {
     intro:

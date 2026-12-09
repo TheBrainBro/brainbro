@@ -31,6 +31,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.items.models import Collection
+
 from .discovery import AUTH_METHODS, SCOPE, base_url, same_resource
 from .limits import OAUTH_REGISTER, OAUTH_TOKEN, TOO_MANY, WINDOW
 from .logos import LOCAL_HOSTS, app_logo, is_local
@@ -57,6 +59,42 @@ class PermissionsField(serializers.MultipleChoiceField):
 
 class PermissionsSerializer(serializers.Serializer):
     permissions = PermissionsField()
+
+
+# A connection reaching more than this many collections may as well reach
+# the whole account.
+MAX_REACH = 50
+
+
+class ReachSerializer(serializers.Serializer):
+    """
+    What a connection reaches: `collection_ids` null (or left out) for the
+    whole account, or some of the user's collections (`request` in context).
+    """
+
+    collection_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        allow_empty=False,
+        allow_null=True,
+        max_length=MAX_REACH,
+        required=False,
+        default=None,
+    )
+
+    def validate_collection_ids(self, ids):
+        if ids is None:
+            return None
+        ids = list(dict.fromkeys(ids))
+        user = self.context["request"].user
+        found = set(
+            Collection.objects.filter(
+                owner=user, id__in=ids, is_sample=False
+            ).values_list("id", flat=True)
+        )
+        if len(found) != len(ids):
+            raise serializers.ValidationError("Choose collections of yours.")
+        # Stored as JSON.
+        return [str(id) for id in ids]
 
 
 # Registration
@@ -187,6 +225,8 @@ class AuthorizeView(APIView):
         if request.data.get("allow") is True:
             grant = PermissionsSerializer(data=request.data)
             grant.is_valid(raise_exception=True)
+            reach = ReachSerializer(data=request.data, context={"request": request})
+            reach.is_valid(raise_exception=True)
             code = secrets.token_urlsafe(32)
             now = timezone.now()
             # Nobody swapped these: the sign-in was abandoned.
@@ -199,6 +239,7 @@ class AuthorizeView(APIView):
                 code_challenge=data["code_challenge"],
                 expires_at=now + CODE_LIFETIME,
                 permissions=grant.validated_data["permissions"],
+                collection_ids=reach.validated_data["collection_ids"],
             )
             answer["code"] = code
         else:
@@ -296,6 +337,7 @@ class TokenView(APIView):
             name=client.name[:100],
             client=client,
             permissions=code.permissions,
+            collection_ids=code.collection_ids,
             redirect_host=urlsplit(code.redirect_uri).netloc,
         )
         return issued(token)

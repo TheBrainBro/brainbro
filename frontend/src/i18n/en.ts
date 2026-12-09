@@ -120,6 +120,7 @@ export const en = {
     localApp:
       '{app} runs on this computer, so BrainBro can only go by the name it gives.',
     appCan: "Choose what it can do. It can't delete anything.",
+    appReaches: 'Choose what it reaches.',
     onlyAllow:
       'Only allow it if you started this from {app}. You can disconnect it any time in Settings → AI assistants.',
     allow: 'Allow',
@@ -221,6 +222,20 @@ export const en = {
     token: 'Token',
     useFromClaudeCode: 'To use it from Claude Code:',
     commandWithToken: 'Claude Code command with token',
+    reachLegend: 'What this assistant reaches',
+    reachAll: 'The whole account',
+    reachAllHint: 'Everything in your BrainBro.',
+    reachSome: 'Only some collections',
+    reachSomeHint:
+      "What's in them and in the collections inside, nothing else: no inbox, boards or publishing. What it saves goes there.",
+    reachPick: 'Pick at least one collection.',
+    reachNone: 'You have no collections yet. Make one first.',
+    reachInside: 'Included: it is inside a chosen collection.',
+    reachDeleted: 'Some of its collections were deleted.',
+    reachOnly: 'only {names}',
+    reachNothing: 'reaches nothing',
+    reachMcpOnly: 'A token limited to some collections only works with AI assistants (MCP), not with scripts using the API.',
+    collections: 'Collections',
   },
   telegram: {
     intro:

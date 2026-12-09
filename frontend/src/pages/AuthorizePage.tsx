@@ -12,6 +12,7 @@ import {
 } from '../tokens/api'
 import { AppLogo } from '../tokens/AppLogo'
 import { PermissionChoices } from '../tokens/PermissionChoices'
+import { ReachChoices } from '../tokens/ReachChoices'
 
 /**
  * "Sign in to BrainBro" for AI assistants (OAuth): an app like ChatGPT opens
@@ -24,6 +25,7 @@ export function AuthorizePage() {
   const ask = useAuthorizationAsk(query)
   const answer = useAnswerAuthorization(query)
   const [permissions, setPermissions] = useState<Permission[]>(DEFAULT_PERMISSIONS)
+  const [reach, setReach] = useState<string[] | null>(null)
   // Sent back: the page stays as it is while the browser leaves.
   const busy = answer.isPending || answer.isSuccess
 
@@ -92,6 +94,8 @@ export function AuthorizePage() {
               {t('auth.appCan')}
             </p>
             <PermissionChoices value={permissions} onChange={setPermissions} disabled={busy} />
+            <p className="text-sm text-zinc-600 dark:text-zinc-300">{t('auth.appReaches')}</p>
+            <ReachChoices value={reach} onChange={setReach} disabled={busy} />
             <p className="text-sm text-zinc-600 dark:text-zinc-300">
               {t('auth.onlyAllow', { app: ask.data.client_name })}
             </p>
@@ -112,8 +116,8 @@ export function AuthorizePage() {
               <button
                 type="button"
                 className="button-primary flex items-center gap-2"
-                disabled={busy}
-                onClick={() => answer.mutate({ allow: true, permissions })}
+                disabled={busy || reach?.length === 0}
+                onClick={() => answer.mutate({ allow: true, permissions, collection_ids: reach })}
               >
                 {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
                 {t('auth.allow')}

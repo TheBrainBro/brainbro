@@ -31,7 +31,7 @@ from apps.public.handles import MAX_HANDLE, handle_taken, is_valid_handle
 
 from .limits import INVITATION, LOGIN, TOO_MANY, WINDOW
 from .models import ApiToken, Invitation, Profile
-from .oauth import PermissionsSerializer
+from .oauth import PermissionsSerializer, ReachSerializer
 from .quota import QuotaExceeded, check_room, file_size, storage_data
 
 logger = logging.getLogger(__name__)
@@ -401,10 +401,19 @@ class ApiTokenSerializer(serializers.ModelSerializer):
             "prefix",
             "connected_app",
             "permissions",
+            # Null: the whole account. Deleted collections stay listed, and
+            # never widen what it reaches.
+            "collection_ids",
             "created_at",
             "last_used_at",
         ]
-        read_only_fields = ["prefix", "permissions", "created_at", "last_used_at"]
+        read_only_fields = [
+            "prefix",
+            "permissions",
+            "collection_ids",
+            "created_at",
+            "last_used_at",
+        ]
 
     def get_connected_app(self, token):
         return token.client_id is not None
@@ -415,15 +424,22 @@ class ApiTokenSerializer(serializers.ModelSerializer):
 @authentication_classes([SessionAuthentication])
 def tokens_view(request):
     """
-    `GET` lists the user's tokens. `POST {"name"}` makes one; the response
-    carries the token itself in `token`, the only time it is shown.
+    `GET` lists the user's tokens. `POST {"name", "collection_ids"}` makes
+    one, limited to those collections if given; the response carries the
+    token itself in `token`, the only time it is shown.
     """
     if request.method == "GET":
         tokens = ApiToken.objects.filter(owner=request.user)
         return Response(ApiTokenSerializer(tokens, many=True).data)
     payload = ApiTokenSerializer(data=request.data)
     payload.is_valid(raise_exception=True)
-    token, key = ApiToken.issue(request.user, payload.validated_data["name"])
+    reach = ReachSerializer(data=request.data, context={"request": request})
+    reach.is_valid(raise_exception=True)
+    token, key = ApiToken.issue(
+        request.user,
+        payload.validated_data["name"],
+        collection_ids=reach.validated_data["collection_ids"],
+    )
     return Response(
         {**ApiTokenSerializer(token).data, "token": key},
         status=status.HTTP_201_CREATED,
@@ -435,19 +451,34 @@ def tokens_view(request):
 def token_view(request, pk):
     """
     `DELETE` revokes a token: whatever uses it stops working right away.
-    `PATCH {"permissions"}` changes what a connected app may do.
+    `PATCH {"permissions"}` changes what a connected app may do (a personal
+    token can do everything), and `PATCH {"collection_ids"}` what any token
+    reaches: null for the whole account.
     """
     tokens = ApiToken.objects.filter(owner=request.user, pk=pk)
     if request.method == "DELETE":
         tokens.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
-    token = tokens.filter(client__isnull=False).first()
+    token = tokens.first()
     if token is None:
         raise Http404
-    payload = PermissionsSerializer(data=request.data)
-    payload.is_valid(raise_exception=True)
-    token.permissions = payload.validated_data["permissions"]
-    token.save(update_fields=["permissions", "updated_at"])
+    fields = []
+    if "permissions" in request.data:
+        if token.client_id is None:
+            raise serializers.ValidationError(
+                {"permissions": "A personal token can do everything."}
+            )
+        payload = PermissionsSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        token.permissions = payload.validated_data["permissions"]
+        fields.append("permissions")
+    if "collection_ids" in request.data:
+        reach = ReachSerializer(data=request.data, context={"request": request})
+        reach.is_valid(raise_exception=True)
+        token.collection_ids = reach.validated_data["collection_ids"]
+        fields.append("collection_ids")
+    if fields:
+        token.save(update_fields=[*fields, "updated_at"])
     return Response(ApiTokenSerializer(token).data)
 
 

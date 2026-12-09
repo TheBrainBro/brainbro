@@ -18,6 +18,7 @@ const existing: ApiToken = {
   prefix: 'brainbro_ab12',
   connected_app: false,
   permissions: ['read', 'capture', 'edit', 'publish'],
+  collection_ids: null,
   created_at: '2026-01-01T00:00:00Z',
   last_used_at: null,
 }
@@ -33,6 +34,9 @@ function renderPanel(tokens: ApiToken[]) {
     }
     if (init?.method === 'DELETE') return new Response(null, { status: 204 })
     if (init?.method === 'PATCH') return jsonResponse(existing)
+    if (url.startsWith('/api/collections/')) {
+      return jsonResponse({ results: [{ id: 'c-memory', name: 'Hermes memory', parent: null }] })
+    }
     return jsonResponse(url === '/api/auth/tokens/' ? tokens : [])
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -112,6 +116,48 @@ describe('TokensPanel', () => {
     // Done folds the card and the token is gone from the page.
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('textbox', { name: 'Token' })).not.toBeInTheDocument()
+  })
+
+  it('creates a token limited to some collections', async () => {
+    const fetchMock = renderPanel([])
+
+    fireEvent.click(screen.getByRole('button', { name: 'New personal token' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Token name' }), {
+      target: { value: 'Hermes' },
+    })
+    fireEvent.click(screen.getByRole('radio', { name: /^Only some collections/ }))
+    expect(screen.getByRole('button', { name: 'Create token' })).toBeDisabled()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Hermes memory' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create token' }))
+
+    await vi.waitFor(() => {
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+      expect(JSON.parse(String(post[1]!.body))).toEqual({
+        name: 'Hermes',
+        collection_ids: ['c-memory'],
+      })
+    })
+  })
+
+  it('says which collections a limited token reaches', async () => {
+    renderPanel([{ ...existing, collection_ids: ['c-memory'] }])
+
+    expect(await screen.findByText(/only Hermes memory/)).toBeInTheDocument()
+  })
+
+  it('changes what a personal token reaches', async () => {
+    const fetchMock = renderPanel([existing])
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Collections' }))
+    fireEvent.click(screen.getByRole('radio', { name: /^Only some collections/ }))
+    // Nothing is saved until a collection is picked.
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false)
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Hermes memory' }))
+
+    await vi.waitFor(() => {
+      const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')!
+      expect(JSON.parse(String(patch[1]!.body))).toEqual({ collection_ids: ['c-memory'] })
+    })
   })
 
   it('says when no app or token has access yet', async () => {
