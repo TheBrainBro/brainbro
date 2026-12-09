@@ -38,6 +38,7 @@ API and how it is built, for whoever works on the code.
 | [Boards](boards.md) | Infinite canvases: cards, sticky notes, drawing, groups and connections |
 | [Graph](graph.md) | Everything as a graph of what ties it together |
 | [Search](search.md) | Searching by words and by meaning |
+| [Trash](trash.md) | What you delete, kept 30 days to restore it |
 
 **AI assistants**
 

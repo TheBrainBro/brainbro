@@ -30,6 +30,8 @@ keep working. Notes are **Public** (listed) unless their owner says otherwise.
   only one published note on the server has that slug.
 - A private note keeps its slug: making it public again brings back the same address, and no
   other note can take it meanwhile.
+- Deleting a published note takes its page down. Restored from the [trash](trash.md), it comes
+  back private, with its slug.
 - The page shows the note as it is saved now: edits show up on the next load.
 
 ## Page settings

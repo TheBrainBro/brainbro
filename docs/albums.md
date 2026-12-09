@@ -19,7 +19,8 @@ the album's card, its tile and its place on a board show them together.
 In the viewer, an album shows one image at a time over a strip of all of them. *Move earlier*
 and *Move later* reorder the shown image, *Take out* puts it back on its own, and *Ungroup*
 takes the album away, leaving its images where it was. Images that leave an album take its
-status (inbox, organized, archived). Deleting an album deletes its images.
+status (inbox, organized, archived). Deleting an album takes its images to the
+[trash](trash.md) with it.
 
 ## API
 
