@@ -77,7 +77,15 @@ Richer notes from Telegram.
 ### Fixed
 
 ### Upgrading
+
+Thanks to [someone](https://github.com/someone) for the fix in #456.
 ```
+
+- End a point with the issue it comes from, `(#123)`, so readers can find the details. Only
+  points people notice get one; issues about CI, the CLA or how releases are made go only on
+  the `Ref` line.
+- Thank the outside contributors of the release by their GitHub name, with the pull request
+  each one made, in a last line.
 
 Without this section, the release lists the titles of the issues on the `Ref` line.
 
