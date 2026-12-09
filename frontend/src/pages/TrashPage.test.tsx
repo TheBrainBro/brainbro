@@ -105,18 +105,18 @@ describe('TrashPage', () => {
 
   it('empties the trash, after asking', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Empty trash' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete all forever' }))
     const confirm = await screen.findByRole('alertdialog', {
-      name: 'Delete the 2 things in the trash forever?',
+      name: 'Delete all 2 things forever?',
     })
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Empty trash' }))
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete all forever' }))
     await waitFor(() => expect(call('/api/trash/empty/')).toBeTruthy())
   })
 
   it('says when there is nothing in it', async () => {
     entries = []
     renderPage()
-    expect(await screen.findByText('The trash is empty')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Empty trash' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Nothing deleted')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete all forever' })).not.toBeInTheDocument()
   })
 })

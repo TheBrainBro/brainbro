@@ -177,7 +177,7 @@ describe('CollectionPage', () => {
     renderCollection()
     fireEvent.click(await screen.findByRole('button', { name: 'Delete collection' }))
     const dialog = screen.getByRole('alertdialog')
-    expect(dialog).toHaveTextContent('It goes to the trash with the items only in it.')
+    expect(dialog).toHaveTextContent('It moves to Deleted with the items only in it.')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete collection' }))
 
     expect(await screen.findByText('All collections')).toBeInTheDocument()
@@ -294,7 +294,7 @@ describe('CollectionPage', () => {
     renderCollection()
     fireEvent.click(await screen.findByRole('button', { name: 'Delete collection' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      'It goes to the trash with the 2 collections inside it and the items only in them.',
+      'It moves to Deleted with the 2 collections inside it and the items only in them.',
     )
   })
 })
