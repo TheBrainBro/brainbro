@@ -2,7 +2,7 @@
 
 ⌘K (Ctrl+K elsewhere), or the search button in the top bar, opens a palette from any screen,
 text fields included. It finds boards and collections by name, and items by what they say:
-titles, note text, URLs, link previews (title, description, site, author) and file names. The optional extractor also makes the contents of documents, images and recordings searchable.
+titles, note text, URLs, link previews (title, description, site, author) and file names. With search inside files on, the contents of documents, images and recordings are searchable too.
 
 ## Matching
 
@@ -30,7 +30,7 @@ photo, scroll to the passage in a text file, or play the recording from the matc
 If the phrase occurs more than once in a recording, the timestamps let you choose which
 occurrence to hear. The viewer arrows move between files. Reopening the palette lets you choose another match in the same file.
 
-With the [extractor enabled](deployment.md#optional-file-content-search), new captures go to a dedicated indexing worker. A periodic sweep also picks up
+Search inside files needs the extractor service and an admin's switch in Settings, Server, General (see [deployment](deployment.md#optional-file-content-search)). While it is on, new captures go to a dedicated indexing worker. A periodic sweep also picks up
 existing uploads, including archived files and photos in albums. Each completed PDF page
 or audio chunk becomes searchable. If the worker stops, the next run resumes after the
 last saved page or chunk. A file that cannot be decoded stops retrying, and its earlier
@@ -88,6 +88,13 @@ files per sweep. After 2 minutes it yields at the next page or audio chunk, so a
 about that long behind a long file. Newly
 captured files receive their own task once the upload commits. Failed dispatches are
 covered by the sweep. Replacing a file resets its progress.
+
+The sweep is queued by the ordinary worker only while search inside files is on, so nothing piles
+up in Redis while it is off. The indexer container runs `apps/items/indexer_gate.py`, which reads
+the switch from Postgres every 30 seconds without loading Django, starts the `file-index` worker
+when it is on and gives it a warm shutdown when it is turned off. Turned off, the sweep in progress
+also stops after the current file. While it is off, passages stay in the database but are left out
+of search.
 
 An unavailable extractor leaves files eligible for retry after five minutes. A file-specific processing failure is also retried after five minutes. After three unsuccessful
 attempts at the same position the worker stops. Fixing a missing media tool or model

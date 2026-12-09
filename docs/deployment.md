@@ -37,7 +37,7 @@ see [export.md](export.md)) and `caddy_data` (Caddy's certificates).
 | File | What it is |
 |---|---|
 | `docker-compose.production.yml` | The stack, from the images published to GHCR on each release (`ghcr.io/thebrainbro/brainbro`, `brainbro-embedder`, `brainbro-caddy`, for amd64 and arm64). `BRAINBRO_VERSION` picks the version, the latest release by default. |
-| `docker-compose.extractor.yml` | Opt-in file-content search. Runs a private OCR/transcription service and a dedicated indexing worker. |
+| `docker-compose.extractor.yml` | Search inside files. Runs a private OCR/transcription service and a dedicated indexing worker, turned on or off in Settings, Server, General. |
 | `docker-compose.build.yml` | Builds those images from the checkout instead of pulling them. `make prod-up` uses it. |
 | `docker-compose.umbrel.yml` | Adds the `firewall` service and the fixed subnet it opens. Only for Portainer on Umbrel. |
 
@@ -45,7 +45,8 @@ The overrides go after the main file, as more `-f` options.
 
 ### Optional file-content search
 
-Add the extractor override whenever you start or update a stack that should index uploads.
+Add the extractor override whenever you start or update a stack that should be able to index
+uploads. On Portainer, add `docker-compose.extractor.yml` to the stack's additional paths.
 
 ```sh
 docker compose --env-file stack.env -f docker-compose.production.yml -f docker-compose.extractor.yml up -d
@@ -60,8 +61,24 @@ Set `EXTRACTOR_CPUS` in `stack.env` to change its one-CPU limit, including on Um
 For a source build, first build the extractor with the tag your stack uses
 (for example, `docker build -f docker/extractor/Dockerfile -t ghcr.io/thebrainbro/brainbro-extractor:latest .`).
 Include both the build and extractor overrides when starting that stack.
-To turn indexing off, omit the extractor override and rerun `up -d --remove-orphans`
-with the other overrides you use. Title and note search keep working. Existing passages stay in the database and become searchable again when you re-enable the feature.
+
+An admin turns search inside files on or off in **Settings, Server, General**, which also shows
+how many files are indexed. The switch can only be turned on where the stack runs the extractor.
+
+- **Off**: nothing is indexed, and file passages don't appear in search. The indexer container
+  keeps running, but only a small process (about 25 MiB) that checks the setting every
+  30 seconds; the Celery worker (about 110 MiB) starts when the switch is turned on. The extractor
+  idles at about 16 MiB and only runs OCR and Whisper on a file it is sent. Passages already
+  indexed stay in the database.
+- **On**: new uploads are indexed, and the sweep works through older ones. Within 30 seconds of
+  turning it off, the indexer saves the page or audio chunk in progress and stops its worker.
+
+New installs start with it on. An install that already had uploads when it updated to this
+version starts with it off, because indexing them all keeps one CPU busy for a while.
+
+To remove the services altogether, omit the extractor override and rerun `up -d --remove-orphans`
+with the other overrides you use. Title and note search keep working, and existing passages stay
+in the database.
 See [file search](search.md#finding-a-page-photo-or-spoken-phrase) for model choices and limits.
 
 ## Install
@@ -395,6 +412,9 @@ through a Cloudflare Tunnel, point the tunnel's published application at
 [Public address](#public-address)): BrainBro then answers on it, sign-in and forms work over the
 tunnel, and links, MCP and the Telegram webhook use it. The Telegram bot is set up in Settings,
 Telegram (see [telegram.md](telegram.md)).
+
+The app includes the extractor and the indexer, so search inside files is a switch in Settings,
+Server, General (see [Optional file-content search](#optional-file-content-search)).
 
 ### Portainer
 
