@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 
 /** What a connected assistant may do. */
-export type Permission = 'read' | 'capture' | 'edit' | 'publish'
+export type Permission = 'read' | 'capture' | 'edit' | 'publish' | 'delete'
 
 /** Publishing makes notes public, so it is only ever turned on by hand. */
 export const DEFAULT_PERMISSIONS: Permission[] = ['read', 'capture', 'edit']
