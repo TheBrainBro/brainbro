@@ -295,11 +295,12 @@ export const es: Messages = {
   },
   fileSearch: {
     label: 'Buscar dentro de archivos',
-    intro: 'Encuentra palabras en PDF, fotos y grabaciones. Mientras indexa, usa aproximadamente una CPU.',
-    unavailable: 'Este servidor no tiene el extractor, que es el que lee los archivos. La documentación de instalación explica cómo añadirlo.',
-    off: 'Desactivada. Los archivos ya indexados conservan su texto, que vuelve a aparecer en la búsqueda cuando la actives.',
-    nothingYet: 'Todavía no hay archivos que indexar.',
-    progress: { one: '{indexed} de {count} archivo indexado', other: '{indexed} de {count} archivos indexados' },
+    intro: 'Encuentra palabras dentro de tus PDF, fotos y grabaciones de voz.',
+    unavailable: 'No está disponible en este servidor.',
+    off: 'Desactivada. Las palabras dentro de los archivos no salen en la búsqueda. Si la vuelves a activar, no empieza de cero.',
+    nothingYet: 'Todavía no hay archivos en los que buscar.',
+    progress: { one: '{indexed} de {count} archivo listo para buscar.', other: '{indexed} de {count} archivos listos para buscar.' },
+    busy: 'El servidor puede ir más lento hasta que termine.',
   },
   telegramServer: {
     intro:

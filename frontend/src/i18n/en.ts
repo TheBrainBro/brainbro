@@ -295,11 +295,12 @@ export const en = {
   },
   fileSearch: {
     label: 'Search inside files',
-    intro: 'Find words in PDFs, photos and recordings. While it indexes, it uses about one CPU.',
-    unavailable: 'This server doesn’t run the extractor, which reads the files. The deployment docs explain how to add it.',
-    off: 'Off. Files already indexed keep their text, and it comes back in search when you turn it on.',
-    nothingYet: 'No files to index yet.',
-    progress: { one: '{indexed} of {count} file indexed', other: '{indexed} of {count} files indexed' },
+    intro: 'Find words inside your PDFs, photos and voice recordings.',
+    unavailable: 'Not available on this server.',
+    off: 'Off. Words inside files don’t appear in search. Turning it back on doesn’t start over.',
+    nothingYet: 'Nothing to search inside yet.',
+    progress: { one: '{indexed} of {count} file ready to search.', other: '{indexed} of {count} files ready to search.' },
+    busy: 'Your server may be slower until it finishes.',
   },
   telegramServer: {
     intro:
