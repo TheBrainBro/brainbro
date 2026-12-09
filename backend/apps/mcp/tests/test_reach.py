@@ -171,8 +171,7 @@ def test_edit_organize_and_archive_within_reach_only(call, user, memory):
     )
     assert "can only reach" in failure(call("archive", item_ids=[str(outside.id)]))
     result = structured(call("archive", item_ids=[str(inside.id)]))
-    assert result["archived_ids"] == [str(inside.id)]
-    assert result["items"] == []
+    assert result == {"archived": [str(inside.id)]}
     inside.refresh_from_db()
     assert inside.status == Item.Status.ARCHIVED
     assert not inside.collections.exists()

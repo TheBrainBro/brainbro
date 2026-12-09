@@ -772,11 +772,12 @@ def test_organize_and_archive(call, user):
     assert set(collection.items.values_list("status", flat=True)) == {"organized"}
     assert collection.items.count() == 2
 
-    archived = structured(call("archive", item_ids=[str(first.id)]))["items"]
+    archived = structured(call("archive", item_ids=[str(first.id)]))
 
+    assert archived == {"archived": [str(first.id)]}
     first.refresh_from_db()
     assert first.status == Item.Status.ARCHIVED
-    assert archived[0]["collections"] == []
+    assert not first.collections.exists()
 
 
 def test_someone_else_s_items_are_left_alone(call, user, other_user):
