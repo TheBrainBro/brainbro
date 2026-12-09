@@ -9,11 +9,11 @@ from PIL import Image
 
 from apps.accounts.models import ApiToken, OAuthClient, Permission
 from apps.boards.models import Board
-from apps.items.models import Collection, Item, NoteImage
+from apps.items.models import Collection, Item, NoteImage, TrashEntry
 from apps.items.safe_http import BlockedURL, Fetched, TransientFetchError
 from apps.mcp.models import CAPTURE_KEY_LIFETIME, CaptureKey
 from apps.mcp.tasks import delete_old_capture_keys
-from apps.mcp.tools import TOOLS
+from apps.mcp.tools import TOOLS, DeleteArguments
 from apps.public.models import Redirect, Site
 from apps.public.publishing import publish
 
@@ -219,6 +219,7 @@ def test_tools_are_listed_with_their_schemas(mcp):
         "get_revision",
         "organize",
         "archive",
+        "delete",
         "list_boards",
         "get_board",
         "add_to_board",
@@ -237,7 +238,10 @@ def test_tools_are_listed_with_their_schemas(mcp):
     }
     assert tools["capture"]["inputSchema"]["required"] == ["text"]
     assert tools["get_item"]["annotations"]["readOnlyHint"] is True
-    assert not any(tool["annotations"]["destructiveHint"] for tool in tools.values())
+    destructive = {
+        name for name, tool in tools.items() if tool["annotations"]["destructiveHint"]
+    }
+    assert destructive == {"delete"}
     # Appending twice adds twice.
     assert tools["edit_note"]["annotations"]["idempotentHint"] is False
 
@@ -779,9 +783,38 @@ def test_someone_else_s_items_are_left_alone(call, user, other_user):
     theirs = note(other_user, "theirs")
 
     assert "No item" in failure(call("archive", item_ids=[str(theirs.id)]))
+    assert "No item" in failure(call("delete", item_ids=[str(theirs.id)]))
 
     theirs.refresh_from_db()
     assert theirs.status == Item.Status.INBOX
+
+
+def test_delete_moves_items_to_the_trash(call, user):
+    first, second, kept = note(user, "one"), note(user, "two"), note(user, "kept")
+    ids = [str(first.id), str(second.id)]
+
+    assert structured(call("delete", item_ids=ids)) == {"deleted": ids}
+
+    assert list(Item.objects.filter(owner=user)) == [kept]
+    assert TrashEntry.objects.filter(owner=user).count() == 2
+
+
+def test_what_is_deleted_can_be_restored(call, user, api):
+    item = note(user, "Remember this")
+    call("delete", item_ids=[str(item.id)])
+    entry = TrashEntry.objects.get(owner=user)
+
+    response = api.post(f"/api/trash/{entry.id}/restore/")
+
+    assert response.status_code == 200
+    assert Item.objects.get(id=item.id).body == "Remember this"
+
+
+def test_deleting_twice_says_it_is_gone(call, user):
+    item = note(user, "once")
+    call("delete", item_ids=[str(item.id)])
+
+    assert "No item" in failure(call("delete", item_ids=[str(item.id)]))
 
 
 def test_what_an_assistant_writes_is_marked_as_its(call, user):
@@ -1337,7 +1370,9 @@ def test_no_tool_deletes_a_blog(mcp):
     response = mcp({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 
     names = {tool["name"] for tool in response.json()["result"]["tools"]}
-    assert not any("delete" in name or "remove" in name for name in names)
+    # `delete` takes items, never a blog.
+    assert not any("delete" in name or "remove" in name for name in names - {"delete"})
+    assert TOOLS["delete"].arguments is DeleteArguments
 
 
 # Moving a blog in
@@ -1684,7 +1719,7 @@ def test_only_allowed_tools_are_listed(mcp, limit):
     tools = listed_tools(mcp)
 
     assert {"search_items", "get_item", "capture", "import_image"} <= tools
-    assert not tools & {"edit_note", "archive", "publish_note", "create_blog"}
+    assert not tools & {"edit_note", "archive", "delete", "publish_note", "create_blog"}
 
 
 def test_a_tool_not_allowed_fails_saying_why(call, limit, user):
@@ -1695,6 +1730,17 @@ def test_a_tool_not_allowed_fails_saying_why(call, limit, user):
     assert result["isError"] is True
     assert '"Capture" permission' in result["content"][0]["text"]
     assert not Item.objects.filter(owner=user).exists()
+
+
+def test_deleting_needs_its_own_permission(call, limit, user):
+    item = note(user, "Keep me")
+    limit("read", "capture", "edit", "publish")
+
+    result = call("delete", item_ids=[str(item.id)])
+
+    assert result["isError"] is True
+    assert '"Delete" permission' in result["content"][0]["text"]
+    assert Item.objects.filter(id=item.id).exists()
 
 
 def test_publishing_needs_its_own_permission(call, limit, user):
