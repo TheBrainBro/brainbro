@@ -73,11 +73,11 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
   }, [navigate])
 
   return (
-    <div className="px-4 pb-8">
+    <div className="keep-gutter px-4 pb-8">
       {/* The header keeps one width; only the list below follows the view mode. */}
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
-          <div className="mb-3 flex items-center gap-2">
+          <div className="mb-3 flex min-h-9 items-center gap-2">
             <h1 className="sr-only">{archived ? t('inbox.archive') : t('inbox.inbox')}</h1>
             <InboxTabs />
             <OriginFilter value={origin} onChange={setOrigin} />

@@ -63,10 +63,10 @@ export function TrashPage() {
   }
 
   return (
-    <div className="px-4 pb-8">
+    <div className="keep-gutter px-4 pb-8">
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
-          <div className="flex items-center gap-2">
+          <div className="mb-3 flex min-h-9 items-center gap-2">
             <h1 className="sr-only">{t('trash.title')}</h1>
             <InboxTabs />
             {entries.length > 0 && (
@@ -81,7 +81,7 @@ export function TrashPage() {
               </button>
             )}
           </div>
-          <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{t('trash.hint')}</p>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('trash.hint')}</p>
         </div>
       </div>
 
