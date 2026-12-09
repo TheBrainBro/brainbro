@@ -818,7 +818,9 @@ class ArchiveArguments(serializers.Serializer):
 def archive(user, data):
     items = owned_items_by_id(user, data["item_ids"])
     triage(items, Action.ARCHIVE)
-    return summaries(user, data["item_ids"])
+    # Not the items: out of their collections, a limited connection no
+    # longer reaches them.
+    return {"archived": data["item_ids"]}
 
 
 class DeleteArguments(ArchiveArguments):
