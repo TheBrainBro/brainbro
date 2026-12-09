@@ -9,11 +9,18 @@ from PIL import Image
 
 from apps.accounts.models import ApiToken, OAuthClient, Permission
 from apps.boards.models import Board
-from apps.items.models import Collection, Item, NoteImage, TrashEntry
+from apps.items.models import (
+    Collection,
+    FileIndex,
+    Item,
+    ItemPassage,
+    NoteImage,
+    TrashEntry,
+)
 from apps.items.safe_http import BlockedURL, Fetched, TransientFetchError
 from apps.mcp.models import CAPTURE_KEY_LIFETIME, CaptureKey
 from apps.mcp.tasks import delete_old_capture_keys
-from apps.mcp.tools import TOOLS, DeleteArguments
+from apps.mcp.tools import MAX_TRANSCRIPT_CHARS, TOOLS, DeleteArguments
 from apps.public.models import Redirect, Site
 from apps.public.publishing import publish
 
@@ -392,6 +399,59 @@ def test_get_several_items_at_once(call, user, other_user):
 
     assert [item["body"] for item in found["items"]] == ["second", "first"]
     assert found["missing"] == [str(theirs.id)]
+
+
+def recording(owner, *passages, source=None):
+    item = Item.objects.create(owner=owner, kind=Item.Kind.AUDIO, file="uploads/talk")
+    FileIndex.objects.create(item=item, source=source or item.file.name)
+    for position, (start, text) in enumerate(passages):
+        ItemPassage.objects.create(
+            item=item, position=position, text=text, start_seconds=start
+        )
+    return item
+
+
+def test_get_item_returns_what_is_said_in_a_recording(call, user):
+    item = recording(user, (75, "Welcome  to the\nshow."), (3725.5, "Goodbye."))
+
+    details = structured(call("get_item", id=str(item.id)))
+
+    assert details["transcript"] == "[1:15] Welcome to the show.\n[1:02:05] Goodbye."
+    assert "transcript_truncated" not in details
+
+
+def test_a_long_transcript_comes_back_cut(call, user):
+    item = recording(user, (0, "word " * MAX_TRANSCRIPT_CHARS))
+
+    details = structured(call("get_item", id=str(item.id)))
+
+    assert len(details["transcript"]) == MAX_TRANSCRIPT_CHARS
+    assert details["transcript_truncated"] is True
+
+
+def test_a_transcript_of_a_replaced_file_is_left_out(call, user):
+    item = recording(user, (0, "Old file."), source="uploads/older")
+
+    details = structured(call("get_item", id=str(item.id)))
+
+    assert "transcript" not in details
+
+
+def test_get_items_returns_each_recording_s_transcript(call, user):
+    first = recording(user, (0, "First."))
+    second = recording(user, (5, "Second."))
+    silent = recording(user)
+    text = note(user, "A note")
+    ids = [str(item.id) for item in (second, text, silent, first)]
+
+    found = structured(call("get_items", ids=ids))["items"]
+
+    assert [item.get("transcript") for item in found] == [
+        "[0:05] Second.",
+        None,
+        None,
+        "[0:00] First.",
+    ]
 
 
 def test_list_the_inbox(call, user):
