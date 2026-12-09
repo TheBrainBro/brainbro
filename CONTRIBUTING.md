@@ -13,8 +13,19 @@ English. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Contributor License Agreement
 
 Every author of the commits in a pull request signs the [Contributor License Agreement](CLA.md)
-once. The CLA Assistant bot comments on your first pull request with a link to sign it with
-your GitHub account. Pull requests are not merged until it is signed.
+once. Please read it before you start: [the CLA in plain words](docs/cla-faq.md) explains
+what it says and why we ask for it. In short:
+
+- You keep the copyright in your contribution and can still use and license it as you like.
+- You give BrainBro a permanent, non-exclusive license to it, including any patents of
+  yours it needs.
+- Your contribution is always available under the license the project uses when you submit
+  it (today the AGPL v3), and BrainBro may also license it under other terms, including
+  commercial ones.
+
+The CLA Assistant bot comments on your first pull request with a link to sign it with your
+GitHub account. Pull requests are not merged until it is signed. The
+[full text](CLA.md) is what you agree to; the summaries are only a guide.
 
 ## Development setup
 

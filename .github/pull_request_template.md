@@ -12,4 +12,4 @@ Refs #
 - [ ] Relevant automated tests pass
 - [ ] Lint and type checks pass
 - [ ] User-facing behavior was verified
-- [ ] I have signed the [Contributor License Agreement](https://github.com/TheBrainBro/brainbro/blob/develop/CLA.md) (the CLA Assistant bot asks on your first pull request)
+- [ ] I have signed the [Contributor License Agreement](https://github.com/TheBrainBro/brainbro/blob/develop/CLA.md) (the CLA Assistant bot asks on your first pull request; [what it means](https://github.com/TheBrainBro/brainbro/blob/develop/docs/cla-faq.md))
