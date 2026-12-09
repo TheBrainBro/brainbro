@@ -293,6 +293,15 @@ export const es: Messages = {
     hintEmpty: 'Vacía, los enlaces empiezan por la dirección en la que se abre BrainBro: ahora mismo, {origin}.',
     saved: 'Guardada. Los enlaces que se envíen a partir de ahora empiezan por ella.',
   },
+  fileSearch: {
+    label: 'Buscar dentro de archivos',
+    intro: 'Encuentra palabras dentro de tus PDF, fotos y grabaciones de voz.',
+    unavailable: 'No está disponible en este servidor.',
+    preparing: 'Preparando tus archivos',
+    preparedCount: { one: '{indexed} de {count} archivo', other: '{indexed} de {count} archivos' },
+    busy: 'BrainBro está leyendo tus archivos para que puedas buscar dentro de ellos. Puede ir más lento hasta que termine.',
+    done: 'Ya se puede buscar en todos tus archivos.',
+  },
   telegramServer: {
     intro:
       'Crea un bot con @BotFather en Telegram y pega aquí su token. Todos en este servidor se conectan a él.',

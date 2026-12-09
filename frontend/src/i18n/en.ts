@@ -293,6 +293,15 @@ export const en = {
     hintEmpty: 'Empty, links start with the address BrainBro is opened on: right now, {origin}.',
     saved: 'Saved. Links sent from now on start with it.',
   },
+  fileSearch: {
+    label: 'Search inside files',
+    intro: 'Find words inside your PDFs, photos and voice recordings.',
+    unavailable: 'Not available on this server.',
+    preparing: 'Preparing your files',
+    preparedCount: { one: '{indexed} of {count} file', other: '{indexed} of {count} files' },
+    busy: 'BrainBro is reading your files so you can search inside them. It may feel slower until it’s done.',
+    done: 'All your files can be searched.',
+  },
   telegramServer: {
     intro:
       'Create a bot with @BotFather in Telegram and paste its token here. Everyone on this server connects to it.',

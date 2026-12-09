@@ -1,13 +1,14 @@
 import { Bot, CircleAlert, CircleCheck, Globe, KeyRound, Link2, LoaderCircle, UserPlus } from 'lucide-react'
 import { useId, useState } from 'react'
 
+import { FileSearchSetting } from '../fileSearch/FileSearchSetting'
 import { useT } from '../i18n/i18n'
 import { type PublicAddress, usePublicAddress, useSavePublicAddress } from './api'
 
 /**
- * Admins only: Settings, Server, General. For now, the address people
- * outside open BrainBro on: every link that leaves the server starts with
- * it, and BrainBro answers on it.
+ * Admins only: Settings, Server, General. The address people outside open
+ * BrainBro on (every link that leaves the server starts with it, and
+ * BrainBro answers on it), and search inside files.
  */
 export function AddressPanel() {
   const t = useT()
@@ -27,6 +28,9 @@ export function AddressPanel() {
     <div className="space-y-6">
       {/* A new form when the saved address changes, filled with it. */}
       <AddressForm key={address.public_url} address={address} />
+      <div className="border-t border-zinc-200 pt-6 dark:border-zinc-800">
+        <FileSearchSetting />
+      </div>
     </div>
   )
 }
