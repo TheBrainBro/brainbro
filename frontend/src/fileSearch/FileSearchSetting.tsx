@@ -43,13 +43,15 @@ function FileSearchSwitch({ state }: { state: State }) {
         <p id={hintId} className="text-zinc-600 dark:text-zinc-300">
           {t('fileSearch.intro')}
         </p>
-        {toggle.isError ? (
+        {!state.available ? (
+          <p className="text-xs text-zinc-500">{t('fileSearch.unavailable')}</p>
+        ) : toggle.isError ? (
           <p role="alert" className="flex items-center gap-1.5 text-red-600 dark:text-red-400">
             <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
             {toggle.error.message}
           </p>
         ) : (
-          <p className="text-xs text-zinc-500">{status(t, state)}</p>
+          on && <p className="text-xs text-zinc-500">{status(t, state)}</p>
         )}
       </div>
       <button
@@ -76,8 +78,6 @@ function FileSearchSwitch({ state }: { state: State }) {
 }
 
 function status(t: ReturnType<typeof useT>, state: State) {
-  if (!state.available) return t('fileSearch.unavailable')
-  if (!state.enabled) return t('fileSearch.off')
   if (state.total === 0) return t('fileSearch.nothingYet')
   const progress = t('fileSearch.progress', { indexed: state.indexed, count: state.total })
   return state.indexed < state.total ? `${progress} ${t('fileSearch.busy')}` : progress

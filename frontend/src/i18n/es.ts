@@ -297,7 +297,6 @@ export const es: Messages = {
     label: 'Buscar dentro de archivos',
     intro: 'Encuentra palabras dentro de tus PDF, fotos y grabaciones de voz.',
     unavailable: 'No está disponible en este servidor.',
-    off: 'Desactivada. Las palabras dentro de los archivos no salen en la búsqueda. Si la vuelves a activar, no empieza de cero.',
     nothingYet: 'Todavía no hay archivos en los que buscar.',
     progress: { one: '{indexed} de {count} archivo listo para buscar.', other: '{indexed} de {count} archivos listos para buscar.' },
     busy: 'El servidor puede ir más lento hasta que termine.',

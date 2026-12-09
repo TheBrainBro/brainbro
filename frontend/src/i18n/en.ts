@@ -297,7 +297,6 @@ export const en = {
     label: 'Search inside files',
     intro: 'Find words inside your PDFs, photos and voice recordings.',
     unavailable: 'Not available on this server.',
-    off: 'Off. Words inside files don’t appear in search. Turning it back on doesn’t start over.',
     nothingYet: 'Nothing to search inside yet.',
     progress: { one: '{indexed} of {count} file ready to search.', other: '{indexed} of {count} files ready to search.' },
     busy: 'Your server may be slower until it finishes.',
