@@ -299,7 +299,7 @@ export const en = {
     unavailable: 'Not available on this server.',
     preparing: 'Preparing your files',
     preparedCount: { one: '{indexed} of {count} file', other: '{indexed} of {count} files' },
-    busy: 'Your server may be slower until it finishes.',
+    busy: 'BrainBro is reading your files so you can search inside them. It may feel slower until it’s done.',
     done: 'All your files can be searched.',
   },
   telegramServer: {

@@ -299,7 +299,7 @@ export const es: Messages = {
     unavailable: 'No está disponible en este servidor.',
     preparing: 'Preparando tus archivos',
     preparedCount: { one: '{indexed} de {count} archivo', other: '{indexed} de {count} archivos' },
-    busy: 'El servidor puede ir más lento hasta que termine.',
+    busy: 'BrainBro está leyendo tus archivos para que puedas buscar dentro de ellos. Puede ir más lento hasta que termine.',
     done: 'Ya se puede buscar en todos tus archivos.',
   },
   telegramServer: {
