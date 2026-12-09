@@ -39,7 +39,9 @@ describe('FileSearchSetting', () => {
     renderSetting(on)
 
     expect(await screen.findByRole('switch', { name: /Search inside files/ })).toBeChecked()
-    expect(screen.getByText('120 of 300 files indexed')).toBeInTheDocument()
+    expect(
+      screen.getByText('120 of 300 files ready to search. Your server may be slower until it finishes.'),
+    ).toBeInTheDocument()
   })
 
   it('turns it off', async () => {
@@ -48,26 +50,32 @@ describe('FileSearchSetting', () => {
     fireEvent.click(await screen.findByRole('switch', { name: /Search inside files/ }))
 
     await waitFor(() => expect(screen.getByRole('switch')).not.toBeChecked())
-    expect(screen.getByText(/Files already indexed keep their text/)).toBeInTheDocument()
+    expect(screen.getByText(/Words inside files don’t appear in search/)).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/server/file-search/',
       expect.objectContaining({ method: 'PUT', body: JSON.stringify({ enabled: false }) }),
     )
   })
 
-  it("can't be turned on without the extractor", async () => {
+  it('says when every file is ready', async () => {
+    renderSetting({ ...on, indexed: 300 })
+
+    expect(await screen.findByText('300 of 300 files ready to search.')).toBeInTheDocument()
+  })
+
+  it("can't be turned on where the server can't read files", async () => {
     renderSetting({ available: false, enabled: true, indexed: 0, total: 4 })
 
     const toggle = await screen.findByRole('switch', { name: /Search inside files/ })
     expect(toggle).not.toBeChecked()
     expect(toggle).toBeDisabled()
-    expect(screen.getByText(/doesn’t run the extractor/)).toBeInTheDocument()
+    expect(screen.getByText('Not available on this server.')).toBeInTheDocument()
   })
 
   it('says when there is nothing to index', async () => {
     renderSetting({ ...on, indexed: 0, total: 0 })
 
-    expect(await screen.findByText('No files to index yet.')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing to search inside yet.')).toBeInTheDocument()
   })
 
   it("shows why it couldn't be changed", async () => {
