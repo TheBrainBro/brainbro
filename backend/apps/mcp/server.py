@@ -58,7 +58,9 @@ are canvases where items are laid out in space.
   change a public page or set up a blog only when the user asks for it or
   agrees, never on your own. Items say whether they are public
   (published_at, public_url) and listed on blogs and feeds (listed).
-- Nothing here deletes: archive keeps an item but takes it out of the way.
+- Archive keeps an item but takes it out of the way. Delete, only when the
+  user asks to delete or forget something: it moves items to the trash,
+  where the user can restore them for 30 days.
 - A failed call says what went wrong and what to do; nothing was saved."""
 
 

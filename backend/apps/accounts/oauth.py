@@ -41,7 +41,7 @@ from .models import ApiToken, AuthorizationCode, OAuthClient, Permission
 ACCESS_LIFETIME = timedelta(hours=1)
 CODE_LIFETIME = timedelta(minutes=10)
 # These act on what the assistant finds, so they come with reading.
-NEED_READ = {Permission.EDIT.value, Permission.PUBLISH.value}
+NEED_READ = {Permission.EDIT.value, Permission.PUBLISH.value, Permission.DELETE.value}
 
 
 class PermissionsField(serializers.MultipleChoiceField):
@@ -53,7 +53,9 @@ class PermissionsField(serializers.MultipleChoiceField):
     def to_internal_value(self, data):
         chosen = set(super().to_internal_value(data))
         if chosen & NEED_READ and Permission.READ.value not in chosen:
-            raise serializers.ValidationError("Editing and publishing need reading.")
+            raise serializers.ValidationError(
+                "Editing, publishing and deleting need reading."
+            )
         return [value for value in Permission.values if value in chosen]
 
 
