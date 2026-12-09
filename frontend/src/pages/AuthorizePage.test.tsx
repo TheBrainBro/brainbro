@@ -117,16 +117,17 @@ describe('AuthorizePage', () => {
     expect(await screen.findByRole('note')).toHaveTextContent("BrainBro doesn't know this app")
   })
 
-  it('leaves publishing off until the user turns it on', async () => {
+  it('leaves publishing and deleting off until the user turns them on', async () => {
     renderAt(`/oauth/authorize?${QUERY}`)
 
     expect(await screen.findByRole('checkbox', { name: /^Read/ })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Capture/ })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Edit and organize/ })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Publish/ })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /^Delete/ })).not.toBeChecked()
   })
 
-  it('takes editing and publishing away along with reading', async () => {
+  it('takes editing, publishing and deleting away along with reading', async () => {
     renderAt(`/oauth/authorize?${QUERY}`)
 
     fireEvent.click(await screen.findByRole('checkbox', { name: /^Read/ }))
@@ -134,6 +135,7 @@ describe('AuthorizePage', () => {
     expect(screen.getByRole('checkbox', { name: /^Edit and organize/ })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Edit and organize/ })).toBeDisabled()
     expect(screen.getByRole('checkbox', { name: /^Publish/ })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: /^Delete/ })).toBeDisabled()
     // Capture is what is left, and an assistant keeps at least one.
     expect(screen.getByRole('checkbox', { name: /^Capture/ })).toBeDisabled()
   })

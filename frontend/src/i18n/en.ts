@@ -119,7 +119,7 @@ export const en = {
       "BrainBro doesn't know this app. Any app can call itself {app}: only the address it goes back to is real. Allow it only if you started connecting it yourself and you trust <b>{host}</b>.",
     localApp:
       '{app} runs on this computer, so BrainBro can only go by the name it gives.',
-    appCan: "Choose what it can do. It can't delete anything.",
+    appCan: 'Choose what it can do. What it deletes goes to Deleted, where you can restore it.',
     appReaches: 'Choose what it reaches.',
     onlyAllow:
       'Only allow it if you started this from {app}. You can disconnect it any time in Settings → AI assistants.',
@@ -151,7 +151,7 @@ export const en = {
     paste: 'Paste',
   },
   tokens: {
-    intro: "Let an AI assistant search, read and add to your BrainBro through this address. It can't delete anything.",
+    intro: "Let an AI assistant search, read and add to your BrainBro through this address. What it deletes goes to Deleted, where you can restore it.",
     connect: 'Connect an assistant',
     stepByStep: 'Step by step',
     guideTitle: 'Or let the assistant guide you',
@@ -204,6 +204,8 @@ export const en = {
     permEditHint: 'Change notes, sort items into collections and boards, archive.',
     permPublish: 'Publish',
     permPublishHint: 'Make notes public on the internet, manage blogs and redirects.',
+    permDelete: 'Delete',
+    permDeleteHint: 'Move items to Deleted, where you can restore them for 30 days.',
     allowed: 'allowed {when}',
     created: 'created {when}',
     lastUsed: 'last used {when}',

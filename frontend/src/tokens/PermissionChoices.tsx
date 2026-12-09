@@ -6,11 +6,12 @@ const CHOICES = [
   { id: 'capture', label: 'tokens.permCapture', hint: 'tokens.permCaptureHint' },
   { id: 'edit', label: 'tokens.permEdit', hint: 'tokens.permEditHint' },
   { id: 'publish', label: 'tokens.permPublish', hint: 'tokens.permPublishHint' },
+  { id: 'delete', label: 'tokens.permDelete', hint: 'tokens.permDeleteHint' },
 ] as const
 
 /** These act on what the assistant finds, so they come with reading. */
 function needsRead(permission: Permission) {
-  return permission === 'edit' || permission === 'publish'
+  return permission === 'edit' || permission === 'publish' || permission === 'delete'
 }
 
 function toggled(value: Permission[], permission: Permission) {

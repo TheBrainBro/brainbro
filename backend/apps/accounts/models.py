@@ -159,6 +159,7 @@ class Permission(models.TextChoices):
     CAPTURE = "capture", "Capture"
     EDIT = "edit", "Edit and organize"
     PUBLISH = "publish", "Publish"
+    DELETE = "delete", "Delete"
 
 
 def all_permissions():

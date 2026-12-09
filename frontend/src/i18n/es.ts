@@ -119,7 +119,7 @@ export const es: Messages = {
       'BrainBro no conoce esta app. Cualquier app puede llamarse {app}: lo único real es la dirección a la que vuelve. Permítelo solo si empezaste a conectarla tú y confías en <b>{host}</b>.',
     localApp:
       '{app} funciona en este ordenador, así que BrainBro solo puede fiarse del nombre que da.',
-    appCan: 'Elige qué puede hacer. No puede eliminar nada.',
+    appCan: 'Elige qué puede hacer. Lo que elimine va a Eliminados, desde donde puedes restaurarlo.',
     appReaches: 'Elige a qué llega.',
     onlyAllow:
       'Permítelo solo si empezaste esto desde {app}. Puedes desconectarla cuando quieras en Ajustes → Asistentes de IA.',
@@ -151,7 +151,7 @@ export const es: Messages = {
     paste: 'Pegar',
   },
   tokens: {
-    intro: 'Deja que un asistente de IA busque, lea y añada cosas a tu BrainBro con esta dirección. No puede eliminar nada.',
+    intro: 'Deja que un asistente de IA busque, lea y añada cosas a tu BrainBro con esta dirección. Lo que elimine va a Eliminados, desde donde puedes restaurarlo.',
     connect: 'Conectar un asistente',
     stepByStep: 'Paso a paso',
     guideTitle: 'O deja que el asistente te guíe',
@@ -204,6 +204,8 @@ export const es: Messages = {
     permEditHint: 'Cambiar notas, ordenar elementos en colecciones y tableros, archivar.',
     permPublish: 'Publicar',
     permPublishHint: 'Hacer notas públicas en internet, gestionar blogs y redirecciones.',
+    permDelete: 'Eliminar',
+    permDeleteHint: 'Mover elementos a Eliminados, desde donde puedes restaurarlos durante 30 días.',
     allowed: 'permitida {when}',
     created: 'creado {when}',
     lastUsed: 'último uso {when}',

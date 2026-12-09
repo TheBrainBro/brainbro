@@ -192,9 +192,11 @@ endpoint, not the rest of the API.
 | Capture | `capture`, `import_image` |
 | Edit and organize | `edit_note`, `organize`, `archive`, `create_collection`, `add_to_board` |
 | Publish | `publish_note`, `unpublish_note`, `update_page`, `create_blog`, `update_blog`, `verify_blog`, `set_redirects` |
+| Delete | `delete` |
 
-Read, Capture and Edit start on and Publish starts off. Editing and publishing
-need Read. Change them later from *Settings* → *AI assistants*, without
+Read, Capture and Edit start on; Publish and Delete start off. Editing,
+publishing and deleting need Read. What an assistant deletes goes to
+[Deleted](deleted.md), where you can restore it for 30 days. Change them later from *Settings* → *AI assistants*, without
 reconnecting. An app only sees the tools it is allowed, and any other call
 fails with a message saying which permission is missing.
 
@@ -273,7 +275,7 @@ collections only gets the MCP endpoint (see above).
 
 ## Tools
 
-See `apps/mcp/tools.py`. Nothing deletes.
+See `apps/mcp/tools.py`.
 
 | Tool | What it does |
 | --- | --- |
@@ -290,6 +292,7 @@ See `apps/mcp/tools.py`. Nothing deletes.
 | `get_revision` | One version of a note in full, as it was then |
 | `organize` | Adds items to collections, out of the inbox |
 | `archive` | Takes items out of the way, without deleting them |
+| `delete` | Moves items to [Deleted](deleted.md), where the user can restore them for 30 days |
 | `list_boards` | Every board, with how many items are on it |
 | `get_board` | A board's items, sticky notes and groups, in reading order, without the layout |
 | `add_to_board` | Puts items on a board, where the app puts new cards |

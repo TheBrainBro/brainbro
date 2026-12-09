@@ -1,7 +1,8 @@
 """
 What an assistant can do in BrainBro through MCP. Everything acts as the token's
 owner, through the same code the app uses. Reading, capturing, editing notes,
-organizing, archiving, publishing notes and setting up blogs: nothing deletes.
+organizing, archiving, publishing notes, setting up blogs and deleting, which
+moves items to the trash, where the user can restore them.
 """
 
 import posixpath
@@ -107,6 +108,7 @@ class Tool:
     permission: Permission
     read_only: bool = False
     idempotent: bool = False
+    destructive: bool = False
     # Out of reach for a connection limited to some collections: what it
     # does is about the whole account (the inbox, boards, publishing).
     whole_account: bool = False
@@ -126,7 +128,7 @@ class Tool:
             "annotations": {
                 "title": self.title,
                 "readOnlyHint": self.read_only,
-                "destructiveHint": False,
+                "destructiveHint": self.destructive,
                 "idempotentHint": self.idempotent,
                 # Only the user's own BrainBro, nothing outside it.
                 "openWorldHint": False,
@@ -817,6 +819,17 @@ def archive(user, data):
     items = owned_items_by_id(user, data["item_ids"])
     triage(items, Action.ARCHIVE)
     return summaries(user, data["item_ids"])
+
+
+class DeleteArguments(ArchiveArguments):
+    pass
+
+
+def delete(user, data):
+    """Moves the items to the trash, as deleting them in the app does."""
+    items = owned_items_by_id(user, data["item_ids"])
+    triage(items, Action.DELETE)
+    return {"deleted": data["item_ids"]}
 
 
 # Boards
@@ -1691,6 +1704,24 @@ TOOLS = {
             required=["item_ids"],
             run_with=archive,
             idempotent=True,
+        ),
+        Tool(
+            name="delete",
+            permission=Permission.DELETE,
+            title="Delete items",
+            description=(
+                "Moves items to the trash: they leave the inbox, collections "
+                "and boards, and search no longer finds them. The user can "
+                "restore them from the trash for 30 days, then they are gone "
+                "for good. Deleting an album takes its images with it. Only "
+                "when the user asks to delete or forget something; to only "
+                "take it out of the way, archive it."
+            ),
+            arguments=DeleteArguments,
+            schema={"item_ids": IDS},
+            required=["item_ids"],
+            run_with=delete,
+            destructive=True,
         ),
         Tool(
             name="list_boards",

@@ -487,6 +487,22 @@ def test_the_user_changes_them_later(anonymous, browser):
     assert token.permissions == ["read", "publish"]
 
 
+def test_deleting_can_be_allowed_with_reading(anonymous, browser):
+    client_id = registered(anonymous)
+    swap_for_token(anonymous, client_id, allow(browser, client_id))
+    token = ApiToken.objects.get(client_id=client_id)
+
+    response = browser.patch(
+        f"/api/auth/tokens/{token.id}/",
+        {"permissions": ["delete", "read"]},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200
+    token.refresh_from_db()
+    assert token.permissions == ["read", "delete"]
+
+
 def test_personal_tokens_keep_them_all(browser, user):
     token, _ = ApiToken.issue(user, "Script")
 
@@ -498,7 +514,7 @@ def test_personal_tokens_keep_them_all(browser, user):
 
     assert response.status_code == 400
     token.refresh_from_db()
-    assert token.permissions == ["read", "capture", "edit", "publish"]
+    assert token.permissions == ["read", "capture", "edit", "publish", "delete"]
 
 
 def test_nobody_else_changes_them(anonymous, browser, other_user):
