@@ -1,4 +1,6 @@
-# Add after docker-compose.production.yml to enable local file-content search.
+# Add after docker-compose.production.yml for search inside files. An admin
+# turns it on or off in Settings, Server; while it is off, the indexer waits
+# without its worker and the extractor sits idle.
 services:
   api:
     environment:
@@ -10,7 +12,7 @@ services:
     extends:
       file: docker-compose.production.yml
       service: worker
-    command: ["celery", "-A", "config", "worker", "--queues=file-index", "--concurrency=1", "--loglevel=info"]
+    command: ["indexer"]
     environment:
       EXTRACTOR_URL: http://brainbro-extractor:8000
   brainbro-extractor:
