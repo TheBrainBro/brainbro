@@ -408,7 +408,7 @@ def test_pending_images_have_no_file(api, user):
     assert api.get(f"/api/note-images/{image.id}/file/").status_code == 404
 
 
-def test_deleting_a_note_deletes_its_images(api, user, media):
+def test_deleting_a_note_for_good_deletes_its_images(api, user, media):
     item = note(user, "![a](https://x.example/a.png)")
     image = NoteImage.objects.create(
         owner=user, note=item, source="remote", src="https://x.example/a.png"
@@ -421,6 +421,10 @@ def test_deleting_a_note_deletes_its_images(api, user, media):
     )
 
     assert response.status_code == 200
+    # In the trash it keeps them.
+    assert stored.exists()
+
+    api.post("/api/trash/empty/")
     assert not NoteImage.objects.exists()
     assert not stored.exists()
 

@@ -97,45 +97,6 @@ def test_saving_other_fields_ignores_older_names(api, user, work):
     assert response.status_code == 200
 
 
-@pytest.mark.parametrize(
-    "choice,expected", [(None, "inbox"), ("inbox", "inbox"), ("archive", "archived")]
-)
-def test_deleting_a_collection_moves_items_only_in_it(
-    api, user, work, choice, expected
-):
-    home = Collection.objects.create(owner=user, name="Home")
-    alone = organized(user, work)
-    shared = organized(user, work, home)
-    archived = organized(user, work, status=Item.Status.ARCHIVED)
-
-    query = f"?items={choice}" if choice else ""
-    response = api.delete(f"/api/collections/{work.id}/{query}")
-    assert response.status_code == 204
-    assert not Collection.objects.filter(id=work.id).exists()
-
-    for item in (alone, shared, archived):
-        item.refresh_from_db()
-    assert alone.status == expected
-    assert (shared.status, list(shared.collections.all())) == ("organized", [home])
-    assert archived.status == "archived"
-
-
-def test_deleting_a_collection_can_delete_items_only_in_it(api, user, work):
-    home = Collection.objects.create(owner=user, name="Home")
-    alone = organized(user, work)
-    archived = organized(user, work, status=Item.Status.ARCHIVED)
-    shared = organized(user, work, home)
-
-    assert api.delete(f"/api/collections/{work.id}/?items=delete").status_code == 204
-    assert list(Item.objects.values_list("id", flat=True)) == [shared.id]
-    assert not Item.objects.filter(id__in=[alone.id, archived.id]).exists()
-
-
-def test_deleting_a_collection_rejects_unknown_choices(api, work):
-    assert api.delete(f"/api/collections/{work.id}/?items=keep").status_code == 400
-    assert Collection.objects.filter(id=work.id).exists()
-
-
 def test_deleting_someone_elses_collection_is_not_found(api, other_user):
     theirs = Collection.objects.create(owner=other_user, name="Theirs")
     item = organized(other_user, theirs)
@@ -228,46 +189,6 @@ def test_a_collection_cant_go_inside_someone_elses(api, work, django_user_model)
         f"/api/collections/{work.id}/", {"parent": str(theirs.id)}, format="json"
     )
     assert response.status_code == 400
-
-
-def test_deleting_a_collection_moves_its_children_up_a_level(api, user, work):
-    clients = Collection.objects.create(owner=user, name="Clients", parent=work)
-    acme = Collection.objects.create(owner=user, name="Acme", parent=clients)
-    globex = Collection.objects.create(owner=user, name="Globex", parent=clients)
-    deep = Collection.objects.create(owner=user, name="Contracts", parent=acme)
-
-    assert api.delete(f"/api/collections/{clients.id}/").status_code == 204
-    for collection in (acme, globex, deep):
-        collection.refresh_from_db()
-    assert (acme.parent, globex.parent, deep.parent) == (work, work, acme)
-
-    assert api.delete(f"/api/collections/{work.id}/").status_code == 204
-    acme.refresh_from_db()
-    assert acme.parent is None
-
-
-def test_a_child_moving_up_is_numbered_if_its_name_is_there(api, user, work):
-    clients = Collection.objects.create(owner=user, name="Clients", parent=work)
-    Collection.objects.create(owner=user, name="Acme", parent=work)
-    acme = Collection.objects.create(owner=user, name="acme", parent=clients)
-    globex = Collection.objects.create(owner=user, name="Globex", parent=clients)
-
-    assert api.delete(f"/api/collections/{clients.id}/").status_code == 204
-
-    acme.refresh_from_db()
-    globex.refresh_from_db()
-    assert (acme.name, acme.parent) == ("acme 2", work)
-    assert (globex.name, globex.parent) == ("Globex", work)
-
-
-def test_a_child_named_like_its_deleted_parent_keeps_the_name(api, user, work):
-    updates = Collection.objects.create(owner=user, name="Updates", parent=work)
-    inner = Collection.objects.create(owner=user, name="Updates", parent=updates)
-
-    assert api.delete(f"/api/collections/{updates.id}/").status_code == 204
-
-    inner.refresh_from_db()
-    assert (inner.name, inner.parent) == ("Updates", work)
 
 
 def test_deleting_an_account_with_repeated_names(user, work):

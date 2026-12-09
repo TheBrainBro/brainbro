@@ -91,8 +91,9 @@ def test_status_actions(api, notes, action, status):
 
 def test_delete(api, notes):
     response = triage(api, ids=[str(notes[0].id), str(notes[1].id)], action="delete")
-    assert response.json() == {"deleted": 2}
+    assert response.json()["deleted"] == 2
     assert list(Item.objects.all()) == [notes[2]]
+    assert Item.everything.count() == 3
 
 
 def test_triage_ignores_other_users_items(api, other_user):
@@ -131,8 +132,8 @@ def test_collections_crud_with_item_counts(api, user, other_user, notes):
     assert response.json()["name"] == "Job"
 
     assert api.delete(f"/api/collections/{work_id}/").status_code == 204
-    # Deleting a collection keeps its items.
-    assert Item.objects.count() == 3
+    # Its items go to the trash with it.
+    assert Item.objects.count() == 1
 
 
 @pytest.mark.parametrize("action", ["inbox", "archive"])

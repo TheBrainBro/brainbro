@@ -117,6 +117,7 @@ def test_items_can_be_updated_and_deleted(api, user):
 
     assert api.delete(f"/api/items/{item.id}/").status_code == 204
     assert not Item.objects.exists()
+    assert Item.everything.get().trash is not None
 
 
 def test_items_cannot_be_created_bypassing_capture(api):
