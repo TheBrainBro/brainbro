@@ -580,13 +580,13 @@ export const es: Messages = {
   },
   deleteCollection: {
     title: '¿Eliminar «{name}»?',
-    toTrash: 'Va a la papelera con los elementos que solo están en ella.',
+    toTrash: 'Pasa a Eliminados con los elementos que solo están en ella.',
     toTrashWithInside: {
-      one: 'Va a la papelera con la colección que contiene y los elementos que solo están en ellas.',
-      other: 'Va a la papelera con las {count} colecciones que contiene y los elementos que solo están en ellas.',
+      one: 'Pasa a Eliminados con la colección que contiene y los elementos que solo están en ellas.',
+      other: 'Pasa a Eliminados con las {count} colecciones que contiene y los elementos que solo están en ellas.',
     },
     elsewhere:
-      'Los elementos que también están en otra colección o en un tablero se quedan allí. Puedes restaurarla desde la papelera durante 30 días.',
+      'Los elementos que también están en otra colección o en un tablero se quedan allí. Puedes restaurarla desde Eliminados durante 30 días.',
     confirm: 'Eliminar colección',
   },
   collectionDialog: {
@@ -645,7 +645,7 @@ export const es: Messages = {
     deleteOne: '¿Eliminar este elemento?',
     deleteMany: '¿Eliminar {count} elementos?',
     cantUndo: 'No se puede deshacer.',
-    toTrash: 'Se queda en la papelera 30 días, por si quieres recuperarlo.',
+    toTrash: 'Se queda en Eliminados 30 días, por si quieres recuperarlo.',
     addedToAlbum: {
       one: '{count} imagen añadida al álbum',
       other: '{count} imágenes añadidas al álbum',
@@ -673,8 +673,8 @@ export const es: Messages = {
   inbox: {
     inbox: 'Bandeja',
     archive: 'Archivo',
-    trash: 'Papelera',
-    tabs: 'Bandeja, archivo o papelera',
+    trash: 'Eliminados',
+    tabs: 'Bandeja, archivo o eliminados',
     newNote: 'Nota nueva',
     newNoteKey: 'Nota nueva (N)',
     nothingHere: 'Aquí no hay nada',
@@ -690,9 +690,9 @@ export const es: Messages = {
     capturing: 'Capturando',
   },
   trash: {
-    title: 'Papelera',
+    title: 'Eliminados',
     hint: 'Lo que tú o un asistente eliminan espera aquí 30 días; después se elimina para siempre.',
-    nothing: 'La papelera está vacía',
+    nothing: 'Nada eliminado',
     nothingHint: 'Los elementos y colecciones eliminados esperan aquí 30 días, por si quieres recuperarlos.',
     untitled: 'Sin título',
     collection: 'Colección',
@@ -707,12 +707,12 @@ export const es: Messages = {
     deleteForever: 'Eliminar para siempre',
     deleteTitle: '¿Eliminar «{name}» para siempre?',
     deleted: '{name} eliminado para siempre',
-    empty: 'Vaciar papelera',
+    empty: 'Eliminar todo para siempre',
     emptyTitle: {
-      one: '¿Eliminar para siempre {count} cosa de la papelera?',
-      other: '¿Eliminar para siempre las {count} cosas de la papelera?',
+      one: '¿Eliminar para siempre {count} cosa?',
+      other: '¿Eliminar para siempre las {count} cosas?',
     },
-    emptied: 'Papelera vaciada',
+    emptied: 'Todo eliminado para siempre',
   },
   boards: {
     title: 'Tableros',

@@ -20,7 +20,7 @@ import { EmptyState, ErrorState } from '../ui/states'
 const TAB =
   'rounded-md px-1 text-2xl font-semibold transition aria-[current=page]:text-zinc-900 dark:aria-[current=page]:text-zinc-100 text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-400'
 
-/** Inbox, archive and trash: one page each, side by side. */
+/** Inbox, archive and deleted: one page each, side by side. */
 export function InboxTabs() {
   const t = useT()
   return (
@@ -31,7 +31,7 @@ export function InboxTabs() {
       <NavLink to="/archive" className={TAB}>
         {t('inbox.archive')}
       </NavLink>
-      <NavLink to="/trash" className={TAB}>
+      <NavLink to="/deleted" className={TAB}>
         {t('inbox.trash')}
       </NavLink>
     </nav>

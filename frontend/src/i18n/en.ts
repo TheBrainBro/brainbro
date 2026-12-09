@@ -574,13 +574,13 @@ export const en = {
   },
   deleteCollection: {
     title: 'Delete “{name}”?',
-    toTrash: 'It goes to the trash with the items only in it.',
+    toTrash: 'It moves to Deleted with the items only in it.',
     toTrashWithInside: {
-      one: 'It goes to the trash with the collection inside it and the items only in them.',
-      other: 'It goes to the trash with the {count} collections inside it and the items only in them.',
+      one: 'It moves to Deleted with the collection inside it and the items only in them.',
+      other: 'It moves to Deleted with the {count} collections inside it and the items only in them.',
     },
     elsewhere:
-      'Items also in another collection or on a board stay there. You can restore it from the trash for 30 days.',
+      'Items also in another collection or on a board stay there. You can restore it from Deleted for 30 days.',
     confirm: 'Delete collection',
   },
   collectionDialog: {
@@ -639,7 +639,7 @@ export const en = {
     deleteOne: 'Delete this item?',
     deleteMany: 'Delete {count} items?',
     cantUndo: "It can't be undone.",
-    toTrash: 'It stays in the trash for 30 days, in case you want it back.',
+    toTrash: 'It stays in Deleted for 30 days, in case you want it back.',
     addedToAlbum: { one: 'Added {count} image to the album', other: 'Added {count} images to the album' },
     addToAlbum: 'Add to album',
     madeAlbum: { one: 'Made an album of {count} image', other: 'Made an album of {count} images' },
@@ -664,8 +664,8 @@ export const en = {
   inbox: {
     inbox: 'Inbox',
     archive: 'Archive',
-    trash: 'Trash',
-    tabs: 'Inbox, archive or trash',
+    trash: 'Deleted',
+    tabs: 'Inbox, archive or deleted',
     newNote: 'New note',
     newNoteKey: 'New note (N)',
     nothingHere: 'Nothing here',
@@ -681,9 +681,9 @@ export const en = {
     capturing: 'Capturing',
   },
   trash: {
-    title: 'Trash',
+    title: 'Deleted',
     hint: 'What you or an assistant delete waits here for 30 days, then it is deleted for good.',
-    nothing: 'The trash is empty',
+    nothing: 'Nothing deleted',
     nothingHint: 'Deleted items and collections wait here for 30 days, in case you want them back.',
     untitled: 'Untitled',
     collection: 'Collection',
@@ -698,12 +698,12 @@ export const en = {
     deleteForever: 'Delete forever',
     deleteTitle: 'Delete “{name}” forever?',
     deleted: 'Deleted {name} forever',
-    empty: 'Empty trash',
+    empty: 'Delete all forever',
     emptyTitle: {
-      one: 'Delete {count} thing in the trash forever?',
-      other: 'Delete the {count} things in the trash forever?',
+      one: 'Delete {count} thing forever?',
+      other: 'Delete all {count} things forever?',
     },
-    emptied: 'Emptied the trash',
+    emptied: 'Deleted everything forever',
   },
   boards: {
     title: 'Boards',
