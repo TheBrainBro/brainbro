@@ -20,6 +20,24 @@ import { EmptyState, ErrorState } from '../ui/states'
 const TAB =
   'rounded-md px-1 text-2xl font-semibold transition aria-[current=page]:text-zinc-900 dark:aria-[current=page]:text-zinc-100 text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-400'
 
+/** Inbox, archive and trash: one page each, side by side. */
+export function InboxTabs() {
+  const t = useT()
+  return (
+    <nav aria-label={t('inbox.tabs')} className="mr-auto flex items-baseline gap-3">
+      <NavLink to="/" end className={TAB}>
+        {t('inbox.inbox')}
+      </NavLink>
+      <NavLink to="/archive" className={TAB}>
+        {t('inbox.archive')}
+      </NavLink>
+      <NavLink to="/trash" className={TAB}>
+        {t('inbox.trash')}
+      </NavLink>
+    </nav>
+  )
+}
+
 /** The inbox, or with `archived` what was archived, to bring back or delete. */
 export function InboxPage({ archived = false }: { archived?: boolean }) {
   const t = useT()
@@ -61,14 +79,7 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
           <div className="mb-3 flex items-center gap-2">
             <h1 className="sr-only">{archived ? t('inbox.archive') : t('inbox.inbox')}</h1>
-            <nav aria-label={t('inbox.tabs')} className="mr-auto flex items-baseline gap-3">
-              <NavLink to="/" end className={TAB}>
-                {t('inbox.inbox')}
-              </NavLink>
-              <NavLink to="/archive" className={TAB}>
-                {t('inbox.archive')}
-              </NavLink>
-            </nav>
+            <InboxTabs />
             <OriginFilter value={origin} onChange={setOrigin} />
             <ViewModeSwitch mode={mode} onChange={setMode} />
             <Link

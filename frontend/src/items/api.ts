@@ -402,6 +402,9 @@ export type TriageAction = 'organize' | 'unorganize' | 'archive' | 'inbox' | 'de
 
 export type TriagePayload = { ids: string[]; action: TriageAction; collections?: string[] }
 
+/** What `delete` answers: how many went to the trash, and their entries there (to undo). */
+export type TrashResult = { deleted: number; trash: string[] }
+
 export function triageItems(payload: TriagePayload) {
   return api<unknown>('/items/triage/', { method: 'POST', body: JSON.stringify(payload) })
 }
@@ -410,9 +413,10 @@ export function useTriage() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: triageItems,
-    onSuccess: () => {
+    onSuccess: (_data, { action }) => {
       queryClient.invalidateQueries({ queryKey: itemsKey })
       queryClient.invalidateQueries({ queryKey: collectionsKey })
+      if (action === 'delete') queryClient.invalidateQueries({ queryKey: ['trash'] })
     },
   })
 }
@@ -496,17 +500,18 @@ export function setCollectionImage(id: string, image: Blob | null) {
   return api<Collection>(`/collections/${id}/image/`, { method: 'POST', body: form })
 }
 
-/** What happens to the items that are only in a deleted collection. */
-export type OrphanAction = 'inbox' | 'archive' | 'delete'
-
+/**
+ * Moves a collection to the trash, with the collections inside it and the
+ * items only in them.
+ */
 export function useDeleteCollection() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, items }: { id: string; items: OrphanAction }) =>
-      api<void>(`/collections/${id}/?items=${items}`, { method: 'DELETE' }),
+    mutationFn: (id: string) => api<void>(`/collections/${id}/`, { method: 'DELETE' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: collectionsKey })
       queryClient.invalidateQueries({ queryKey: itemsKey })
+      queryClient.invalidateQueries({ queryKey: ['trash'] })
     },
   })
 }

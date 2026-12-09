@@ -25,6 +25,7 @@ import {
   useSaveNoteTitle,
   useTriage,
   type Item,
+  type TrashResult,
 } from '../items/api'
 import { undoTriage, useUndoAction } from '../items/triage'
 import { ApiError } from '../lib/api'
@@ -38,6 +39,7 @@ import { NEW_NOTE, type NoteSaver, type SaverState } from '../notes/saver'
 import { useNewNoteSaver } from '../notes/useNewNoteSaver'
 import { BackLink } from '../ui/BackLink'
 import { Dropdown } from '../ui/Dropdown'
+import { useUndoDelete } from '../trash/api'
 import { useFeedback } from '../ui/feedback'
 import { EmptyState, ErrorState } from '../ui/states'
 
@@ -150,6 +152,7 @@ function NoteWorkspace({
   const triage = useTriage()
   const { toast, confirm } = useFeedback()
   const undoAction = useUndoAction()
+  const undoDelete = useUndoDelete()
   const goBack = useGoBack()
   const [organizing, setOrganizing] = useState(false)
   const [printing, setPrinting] = useState(false)
@@ -197,18 +200,19 @@ function NoteWorkspace({
     if (!noteId) return
     const confirmed = await confirm({
       title: t('note.deleteTitle'),
-      message: t('itemList.cantUndo'),
+      message: t('itemList.toTrash'),
       confirm: t('common.delete'),
       danger: true,
     })
     if (!confirmed) return
+    let trashed: TrashResult
     try {
-      await triage.mutateAsync({ ids: [noteId], action: 'delete' })
+      trashed = (await triage.mutateAsync({ ids: [noteId], action: 'delete' })) as TrashResult
     } catch (error) {
       return failed(error as Error)
     }
     forgetLiveNote(noteId)
-    toast({ message: t('note.deleted') })
+    toast({ message: t('note.deleted'), actions: undoDelete(trashed?.trash) })
     goBack()
   }
 
