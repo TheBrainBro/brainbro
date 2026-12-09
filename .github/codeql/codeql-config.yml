@@ -1,6 +1,8 @@
 name: BrainBro CodeQL config
 
-# Third-party bundles we ship as-is, and generated migrations.
+# Third-party bundles we ship as-is, generated migrations, and tests (their
+# assertions and mocks read as sanitization to CodeQL).
 paths-ignore:
   - frontend/public/draco
   - backend/apps/*/migrations
+  - backend/apps/*/tests

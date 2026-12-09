@@ -1,10 +1,12 @@
 """
 What an assistant can do in BrainBro through MCP. Everything acts as the token's
 owner, through the same code the app uses. Reading, capturing, editing notes,
-organizing, archiving, publishing notes and setting up blogs: nothing deletes.
+organizing, archiving, publishing notes, setting up blogs and deleting, which
+moves items to the trash, where the user can restore them.
 """
 
 import posixpath
+import uuid
 from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -12,7 +14,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from django.core.files.base import ContentFile
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.utils import timezone
 from rest_framework import serializers
@@ -26,7 +28,13 @@ from apps.collab.documents import body_written
 from apps.core import public_address
 from apps.history.models import Revision
 from apps.items.capture import normalize_url
-from apps.items.models import Collection, CollectionItem, Item, NoteImage
+from apps.items.models import (
+    Collection,
+    CollectionItem,
+    Item,
+    ItemPassage,
+    NoteImage,
+)
 from apps.items.note_images import MAX_PASTED_SIZE, UNUSED_GRACE
 from apps.items.notes import sync_images
 from apps.items.safe_http import FetchError, TransientFetchError, fetch
@@ -36,6 +44,7 @@ from apps.items.tasks import make_note_image_display
 from apps.items.titles import note_title
 from apps.items.uploads import UploadTooLarge, inspect_upload
 from apps.items.views import PageSerializer, capture_text, page_settings, triage
+from apps.mcp.models import CaptureKey, capture_keys_since
 from apps.public.models import Redirect, Site
 from apps.public.publishing import (
     NotPublished,
@@ -62,6 +71,8 @@ MAX_LIMIT = 100
 MAX_IDS = 500
 # Whole items are long: fewer of them per call than summaries.
 MAX_FULL_ITEMS = 50
+# About an hour of speech. Longer recordings come back cut at this length.
+MAX_TRANSCRIPT_CHARS = 60_000
 MAX_REPLACEMENTS = 50
 MAX_REDIRECTS = 200
 
@@ -105,6 +116,10 @@ class Tool:
     permission: Permission
     read_only: bool = False
     idempotent: bool = False
+    destructive: bool = False
+    # Out of reach for a connection limited to some collections: what it
+    # does is about the whole account (the inbox, boards, publishing).
+    whole_account: bool = False
     required: list = field(default_factory=list)
 
     def definition(self):
@@ -121,7 +136,7 @@ class Tool:
             "annotations": {
                 "title": self.title,
                 "readOnlyHint": self.read_only,
-                "destructiveHint": False,
+                "destructiveHint": self.destructive,
                 "idempotentHint": self.idempotent,
                 # Only the user's own BrainBro, nothing outside it.
                 "openWorldHint": False,
@@ -188,7 +203,46 @@ def item_summary(item):
     return summary
 
 
-def item_details(item):
+def timestamp(seconds):
+    minutes, seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}:{minutes:02}:{seconds:02}"
+    return f"{minutes}:{seconds:02}"
+
+
+def transcripts(items):
+    """
+    What is said in each recording, a line per passage that starts at its
+    time in the recording, by item id. Only what was transcribed from the
+    file the item has now; recordings with nothing transcribed are left out.
+    """
+    recordings = [item.pk for item in items if item.kind == Item.Kind.AUDIO]
+    if not recordings:
+        return {}
+    passages = (
+        ItemPassage.objects.filter(
+            item_id__in=recordings, item__file_index__source=F("item__file")
+        )
+        .order_by("item_id", "position")
+        .values_list("item_id", "text", "start_seconds")
+    )
+    lines = {}
+    for item_id, text, start in passages:
+        line = " ".join(text.split())
+        if start is not None:
+            line = f"[{timestamp(start)}] {line}"
+        lines.setdefault(item_id, []).append(line)
+    found = {}
+    for item_id, item_lines in lines.items():
+        text = "\n".join(item_lines)
+        found[item_id] = {"transcript": text[:MAX_TRANSCRIPT_CHARS]}
+        if len(text) > MAX_TRANSCRIPT_CHARS:
+            found[item_id]["transcript_truncated"] = True
+    return found
+
+
+def item_details(item, transcript=None):
     details = item_summary(item)
     details.pop("excerpt", None)
     details["body"] = item.body
@@ -202,13 +256,96 @@ def item_details(item):
     if item.kind == Item.Kind.ALBUM:
         images = sorted(item.album_items.all(), key=lambda image: image.album_position)
         details["images"] = [item_summary(image) for image in images]
+    if transcript:
+        details.update(transcript)
     return details
 
 
-def owned_items(user):
-    return Item.objects.filter(owner=user, is_sample=False).prefetch_related(
-        "collections"
+# Reach: a connection limited to some collections (`ApiToken.collection_ids`)
+# only finds what is in them and in the collections nested in them. Anything
+# else is "not found" for it, and the tools about the whole account (the
+# inbox, boards, publishing) are hidden. Everything goes through the
+# `owned_*` helpers below, so each tool gets it for free.
+
+
+def limited_token():
+    """The token of the request being served, if it is limited."""
+    request = current_request.get(None)
+    token = getattr(request, "auth", None)
+    return token if token is not None and token.limited else None
+
+
+def reach_roots(user):
+    """
+    The collections a limited connection was given, in the order chosen;
+    deleted ones are gone, and never widen what it reaches.
+    """
+    ids = [id for id in map(parse_id, limited_token().collection_ids) if id]
+    found = Collection.objects.filter(owner=user, id__in=ids, is_sample=False)
+    by_id = found.in_bulk()
+    return [by_id[id] for id in ids if id in by_id]
+
+
+def reach(user):
+    """
+    The ids of the collections this connection reaches, with the ones in
+    them; None when it reaches the whole account.
+    """
+    token = limited_token()
+    if token is None:
+        return None
+    request = current_request.get()
+    # Once per request: a tool asks several times.
+    if getattr(request, "mcp_reach", None) is None:
+        roots = reach_roots(user)
+        request.mcp_reach = collections_and_below(user, [c.id for c in roots])
+    return request.mcp_reach
+
+
+def parse_id(value):
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None
+
+
+def reach_hint(user):
+    """What a limited connection is told with every "not found"."""
+    if limited_token() is None:
+        return ""
+    roots = reach_roots(user)
+    if not roots:
+        return (
+            " This connection is limited to collections that were deleted, so "
+            "it reaches nothing: the user can choose others in BrainBro, in "
+            "Settings \u2192 AI assistants."
+        )
+    names = ", ".join(f"{c.name!r} (id {c.id})" for c in roots)
+    return (
+        f" This connection can only reach {names}, and the collections in "
+        "them: nothing else in the account is there for it."
     )
+
+
+def in_reach(user, items):
+    """`items`, without those out of this connection's reach."""
+    ids = reach(user)
+    if ids is None:
+        return items
+    within = CollectionItem.objects.filter(collection_id__in=ids).values("item_id")
+    # An album's images are reached through their album.
+    return items.filter(Q(pk__in=within) | Q(album__in=within))
+
+
+def owned_items(user):
+    items = Item.objects.filter(owner=user, is_sample=False)
+    return in_reach(user, items).prefetch_related("collections")
+
+
+def owned_collections_queryset(user):
+    collections = Collection.objects.filter(owner=user, is_sample=False)
+    ids = reach(user)
+    return collections if ids is None else collections.filter(id__in=ids)
 
 
 # What to do about an id that isn't there, said with every "not found".
@@ -217,33 +354,41 @@ FIND_COLLECTIONS = "list_collections gives every collection's id."
 FIND_BOARDS = "list_boards gives every board's id."
 
 
-def no_item(ids):
-    return ToolError(f"No item with id {', '.join(map(str, ids))}. {FIND_ITEMS}")
+def no_item(user, ids):
+    return ToolError(
+        f"No item with id {', '.join(map(str, ids))}. {FIND_ITEMS}{reach_hint(user)}"
+    )
+
+
+def no_collection(user, ids):
+    return ToolError(
+        f"No collection with id {', '.join(map(str, ids))}. "
+        f"{FIND_COLLECTIONS}{reach_hint(user)}"
+    )
 
 
 def owned_collection(user, collection_id):
-    collection = Collection.objects.filter(
-        owner=user, id=collection_id, is_sample=False
-    ).first()
+    collection = owned_collections_queryset(user).filter(id=collection_id).first()
     if collection is None:
-        raise ToolError(f"No collection with id {collection_id}. {FIND_COLLECTIONS}")
+        raise no_collection(user, [collection_id])
     return collection
 
 
 def owned_collections(user, ids):
-    found = list(Collection.objects.filter(owner=user, id__in=ids))
+    found = list(owned_collections_queryset(user).filter(id__in=ids))
     if len(found) != len(set(ids)):
-        missing = ", ".join(map(str, set(ids) - {c.id for c in found}))
-        raise ToolError(f"No collection with id {missing}. {FIND_COLLECTIONS}")
+        raise no_collection(user, set(ids) - {c.id for c in found})
     return found
 
 
 def owned_items_by_id(user, ids):
     """The user's items with these ids; an album's images don't count."""
-    items = Item.objects.filter(owner=user, id__in=ids, album__isnull=True)
+    items = in_reach(user, Item.objects.filter(owner=user, id__in=ids)).filter(
+        album__isnull=True
+    )
     found = set(items.values_list("id", flat=True))
     if missing := set(ids) - found:
-        raise no_item(missing)
+        raise no_item(user, missing)
     return items
 
 
@@ -252,14 +397,48 @@ def owned_items_by_id(user, ids):
 
 class SearchArguments(serializers.Serializer):
     query = serializers.CharField(max_length=500)
+    collection_id = serializers.UUIDField(required=False)
     limit = serializers.IntegerField(min_value=1, max_value=MAX_LIMIT, default=20)
+
+
+def collection_and_below(user, collection):
+    """The ids of `collection` and every collection nested in it."""
+    return collections_and_below(user, [collection.id])
+
+
+def collections_and_below(user, roots):
+    """The ids of the `roots` and every collection nested in them."""
+    children = {}
+    for id, parent in Collection.objects.filter(owner=user).values_list(
+        "id", "parent_id"
+    ):
+        children.setdefault(parent, []).append(id)
+    ids, pending = set(), list(roots)
+    while pending:
+        id = pending.pop()
+        if id not in ids:
+            ids.add(id)
+            pending.extend(children.get(id, []))
+    return ids
 
 
 def search_items(user, data):
     # Albums' images show up through their album (`get_item`).
     items = owned_items(user).filter(album__isnull=True)
+    if "collection_id" in data:
+        collection = owned_collection(user, data["collection_id"])
+        within = CollectionItem.objects.filter(
+            collection_id__in=collection_and_below(user, collection)
+        )
+        items = items.filter(pk__in=within.values("item_id"))
     matches = find(items, data["query"]).order_by("-rank", "-created_at")
-    return {"items": [item_summary(item) for item in matches[: data["limit"]]]}
+    return {
+        "items": [
+            # Rounded: two decimals are all a threshold needs.
+            {**item_summary(item), "score": round(item.score, 2)}
+            for item in matches[: data["limit"]]
+        ]
+    }
 
 
 # Get items
@@ -277,8 +456,8 @@ def get_item(user, data):
         .first()
     )
     if item is None:
-        raise no_item([data["id"]])
-    return item_details(item)
+        raise no_item(user, [data["id"]])
+    return item_details(item, transcripts([item]).get(item.pk))
 
 
 class ItemsArguments(serializers.Serializer):
@@ -291,8 +470,13 @@ def get_items(user, data):
     # In the order asked for; ids that aren't the user's are just missing.
     ids = list(dict.fromkeys(data["ids"]))
     found = owned_items(user).prefetch_related("album_items__collections").in_bulk(ids)
+    said = transcripts(found.values())
     return {
-        "items": [item_details(found[item_id]) for item_id in ids if item_id in found],
+        "items": [
+            item_details(found[item_id], said.get(item_id))
+            for item_id in ids
+            if item_id in found
+        ],
         "missing": [item_id for item_id in ids if item_id not in found],
     }
 
@@ -339,7 +523,7 @@ def collection_summary(collection, item_count):
 def list_collections(user, data):
     # In the order they were sorted by hand, as the app shows.
     collections = (
-        Collection.objects.filter(owner=user, is_sample=False)
+        owned_collections_queryset(user)
         .annotate(
             item_count=Count("items", filter=Q(items__status=Item.Status.ORGANIZED))
         )
@@ -389,6 +573,9 @@ def create_collection(user, data):
     parent = None
     if data.get("parent_id"):
         parent = owned_collection(user, data["parent_id"])
+    elif limited_token():
+        # At the top, it would be out of this connection's reach at once.
+        raise ToolError(f"Give a parent_id.{reach_hint(user)}")
     # Names are unique side by side, whatever the case.
     clash = Collection.objects.filter(
         owner=user, parent=parent, name__iexact=data["name"]
@@ -414,6 +601,7 @@ class CaptureArguments(serializers.Serializer):
     )
     title = serializers.CharField(max_length=500, required=False, allow_blank=True)
     collection_id = serializers.UUIDField(required=False)
+    idempotency_key = serializers.CharField(max_length=255, required=False)
 
     def validate_text(self, value):
         if not value.strip():
@@ -422,20 +610,68 @@ class CaptureArguments(serializers.Serializer):
 
 
 def capture(user, data):
-    collection = None
-    if "collection_id" in data:
-        collection = owned_collection(user, data["collection_id"])
     kind = data.get("kind")
     if kind == Item.Kind.LINK and not normalize_url(data["text"]):
         raise ToolError("text: A link must be one http(s) URL and nothing else.")
-    # Without a kind, one URL alone is a link and anything else a note, as
-    # when pasting in the app.
-    note = Item.Kind.NOTE if kind == Item.Kind.NOTE else None
-    item = capture_text(user, data["text"], note, collection)
-    if data.get("title"):
-        item.title = data["title"]
-        item.save(update_fields=["title"])
+    key = data.get("idempotency_key")
+    with transaction.atomic():
+        if key:
+            reserved, earlier = reserve_capture_key(key)
+            if earlier:
+                # A retry: the item as it is now, archived or edited since too.
+                item = owned_items(user).filter(id=earlier.item_id).first()
+                if item is None:
+                    raise ToolError(
+                        "A capture with this idempotency_key already saved an "
+                        "item, which this connection can't reach anymore. "
+                        f"Nothing was saved.{reach_hint(user)}"
+                    )
+                return {**item_details(item), "replayed": True}
+        collection = None
+        if "collection_id" in data:
+            collection = owned_collection(user, data["collection_id"])
+        elif limited_token():
+            collection = capture_collection(user)
+        # Without a kind, one URL alone is a link and anything else a note, as
+        # when pasting in the app.
+        note = Item.Kind.NOTE if kind == Item.Kind.NOTE else None
+        item = capture_text(user, data["text"], note, collection)
+        if data.get("title"):
+            item.title = data["title"]
+            item.save(update_fields=["title"])
+        if key:
+            reserved.item = item
+            reserved.save(update_fields=["item", "updated_at"])
     return item_details(owned_items(user).get(id=item.id))
+
+
+def capture_collection(user):
+    """
+    Where a limited connection's capture goes without a `collection_id`: an
+    inbox it can't see would lose it, so its only collection.
+    """
+    roots = reach_roots(user)
+    if len(roots) != 1:
+        raise ToolError(f"Give a collection_id.{reach_hint(user)}")
+    return roots[0]
+
+
+def reserve_capture_key(key):
+    """
+    `(reserved, None)` when this connection hasn't used `key` lately: the key
+    is now taken, for the item about to be made. `(None, earlier)` when it
+    has. A capture with the same key running at the same time waits for this
+    one to finish, then finds it as `earlier`.
+    """
+    token = current_request.get().auth
+    keys = CaptureKey.objects.filter(token=token, key=key)
+    # Forgotten, even if the daily cleanup hasn't run yet.
+    keys.filter(created_at__lt=capture_keys_since()).delete()
+    try:
+        with transaction.atomic():
+            return CaptureKey.objects.create(token=token, key=key), None
+    except IntegrityError:
+        return None, keys.get()
 
 
 # Edit a note
@@ -516,7 +752,7 @@ def edit_body(body, data):
 def edit_note(user, data):
     item = owned_items(user).select_for_update().filter(id=data["id"]).first()
     if item is None:
-        raise no_item([data["id"]])
+        raise no_item(user, [data["id"]])
     if item.kind != Item.Kind.NOTE:
         raise ToolError(
             f"Only notes can be edited, and this item is a {item.kind}. "
@@ -571,7 +807,7 @@ def revision_summary(revision):
 def list_revisions(user, data):
     note = owned_items(user).filter(id=data["id"]).first()
     if note is None:
-        raise no_item([data["id"]])
+        raise no_item(user, [data["id"]])
     if note.kind != Item.Kind.NOTE:
         raise ToolError(f"Only notes have revisions, and this item is a {note.kind}.")
     revisions = Revision.objects.filter(item=note).order_by("-created_at")
@@ -588,7 +824,7 @@ class RevisionArguments(serializers.Serializer):
 
 def get_revision(user, data):
     revision = Revision.objects.filter(
-        owner=user, id=data["revision_id"], item__isnull=False
+        owner=user, id=data["revision_id"], item__in=owned_items(user).values("pk")
     ).first()
     if revision is None:
         raise ToolError(
@@ -636,7 +872,20 @@ class ArchiveArguments(serializers.Serializer):
 def archive(user, data):
     items = owned_items_by_id(user, data["item_ids"])
     triage(items, Action.ARCHIVE)
-    return summaries(user, data["item_ids"])
+    # Not the items: out of their collections, a limited connection no
+    # longer reaches them.
+    return {"archived": data["item_ids"]}
+
+
+class DeleteArguments(ArchiveArguments):
+    pass
+
+
+def delete(user, data):
+    """Moves the items to the trash, as deleting them in the app does."""
+    items = owned_items_by_id(user, data["item_ids"])
+    triage(items, Action.DELETE)
+    return {"deleted": data["item_ids"]}
 
 
 # Boards
@@ -738,7 +987,7 @@ def add_to_board(user, data):
 def owned_note(user, note_id):
     note = owned_items(user).filter(id=note_id).first()
     if note is None:
-        raise no_item([note_id])
+        raise no_item(user, [note_id])
     if note.kind != Item.Kind.NOTE:
         raise ToolError(f"Only notes can be published, and this item is a {note.kind}.")
     return note
@@ -1217,6 +1466,11 @@ TOOLS = {
                 "have on a topic. Then get_item or get_items for the whole "
                 "text. To see what was captured lately, use list_inbox "
                 "instead.\n\n"
+                "Each result has a score from 0 to 1: 1 is every word of the "
+                "query, or something that means the same; lower scores are "
+                "partial or loose matches, and 0 only typos. With "
+                "collection_id, it searches that collection and the ones "
+                "nested in it.\n\n"
                 'Example: {"query": "sourdough starter"}'
             ),
             arguments=SearchArguments,
@@ -1224,6 +1478,13 @@ TOOLS = {
                 "query": {
                     "type": "string",
                     "description": "Distinctive words, or a short phrase.",
+                },
+                "collection_id": {
+                    **UUID,
+                    "description": (
+                        "Search only this collection and its sub-collections. "
+                        + FIND_COLLECTIONS
+                    ),
                 },
                 "limit": LIMIT,
             },
@@ -1238,7 +1499,9 @@ TOOLS = {
             title="Get an item",
             description=(
                 "One item in full: a note's whole Markdown body and its "
-                "version, a link's URL and preview, an album's images. Read a "
+                "version, a link's URL and preview, an album's images, what "
+                "is said in a recording (transcript, with the time each line "
+                f"starts, cut at {MAX_TRANSCRIPT_CHARS} characters). Read a "
                 "note with it before edit_note, and pass the version along. "
                 "For several items at once, use get_items."
             ),
@@ -1271,6 +1534,7 @@ TOOLS = {
         Tool(
             name="list_inbox",
             permission=Permission.READ,
+            whole_account=True,
             title="List the inbox",
             description=(
                 "What is waiting in the inbox to be sorted, newest first, as "
@@ -1354,6 +1618,12 @@ TOOLS = {
                 "with edit_note instead. Give notes a short title, and say in "
                 "the body where the content came from (a URL, or this "
                 "conversation).\n\n"
+                "Saving on your own and retrying after a timeout? Send an "
+                "idempotency_key: a capture with a key this connection used "
+                "in the last 24 hours saves nothing and returns the item the "
+                "first one made, as it is now, with replayed: true. The key "
+                "names the write, whatever the text: use a new one for each "
+                "new capture.\n\n"
                 'Example: {"title": "Pasta dough", "text": "3 eggs, 300 g '
                 'flour.\\n\\nFrom a chat with the user."}'
             ),
@@ -1366,6 +1636,14 @@ TOOLS = {
                 "title": {"type": "string", "description": "A short title."},
                 "kind": {"type": "string", "enum": ["note", "link"]},
                 "collection_id": UUID,
+                "idempotency_key": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "description": (
+                        "Any unique string for this write, sent again "
+                        "unchanged when retrying it."
+                    ),
+                },
             },
             required=["text"],
             run_with=capture,
@@ -1486,8 +1764,27 @@ TOOLS = {
             idempotent=True,
         ),
         Tool(
+            name="delete",
+            permission=Permission.DELETE,
+            title="Delete items",
+            description=(
+                "Moves items to the trash: they leave the inbox, collections "
+                "and boards, and search no longer finds them. The user can "
+                "restore them from the trash for 30 days, then they are gone "
+                "for good. Deleting an album takes its images with it. Only "
+                "when the user asks to delete or forget something; to only "
+                "take it out of the way, archive it."
+            ),
+            arguments=DeleteArguments,
+            schema={"item_ids": IDS},
+            required=["item_ids"],
+            run_with=delete,
+            destructive=True,
+        ),
+        Tool(
             name="list_boards",
             permission=Permission.READ,
+            whole_account=True,
             title="List boards",
             description=(
                 "Every board (a canvas where the user lays items out in "
@@ -1502,6 +1799,7 @@ TOOLS = {
         Tool(
             name="get_board",
             permission=Permission.READ,
+            whole_account=True,
             title="Get a board",
             description=(
                 "What is on a board, in reading order (top to bottom, left to "
@@ -1520,6 +1818,7 @@ TOOLS = {
         Tool(
             name="add_to_board",
             permission=Permission.EDIT,
+            whole_account=True,
             title="Add items to a board",
             description=(
                 "Puts existing items on a board, where the app puts new "
@@ -1538,6 +1837,7 @@ TOOLS = {
         Tool(
             name="publish_note",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Publish a note",
             description=(
                 "Makes a note public: anyone with its address can read it, "
@@ -1572,6 +1872,7 @@ TOOLS = {
         Tool(
             name="unpublish_note",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Unpublish a note",
             description=(
                 "Makes a public note private again: its address stops "
@@ -1587,6 +1888,7 @@ TOOLS = {
         Tool(
             name="get_page",
             permission=Permission.READ,
+            whole_account=True,
             title="Get a note's page settings",
             description=(
                 "A published note's page settings, as Page settings in the "
@@ -1606,6 +1908,7 @@ TOOLS = {
         Tool(
             name="update_page",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Update a note's page settings",
             description=(
                 "Changes some of a published note's page settings; an empty "
@@ -1639,6 +1942,7 @@ TOOLS = {
         Tool(
             name="list_blogs",
             permission=Permission.READ,
+            whole_account=True,
             title="List blogs",
             description=(
                 "The user's blogs on their own domains: each one's domain, "
@@ -1661,6 +1965,7 @@ TOOLS = {
         Tool(
             name="create_blog",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Create a blog",
             description=(
                 "Sets up a blog on a domain the user owns, showing the "
@@ -1704,6 +2009,7 @@ TOOLS = {
         Tool(
             name="update_blog",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Update a blog",
             description=(
                 "Changes some of a blog's settings: the same ones as "
@@ -1734,6 +2040,7 @@ TOOLS = {
         Tool(
             name="verify_blog",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Verify a blog's domain",
             description=(
                 "Looks up the blog's TXT record, once the user says they "
@@ -1757,6 +2064,7 @@ TOOLS = {
         Tool(
             name="list_blog_posts",
             permission=Permission.READ,
+            whole_account=True,
             title="List a blog's posts",
             description=(
                 "The notes on a blog: those filed in its collection or the "
@@ -1778,6 +2086,7 @@ TOOLS = {
         Tool(
             name="set_redirects",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Set a blog's redirects",
             description=(
                 "Sends readers of old addresses on a blog's domain to new "
@@ -1820,6 +2129,7 @@ TOOLS = {
         Tool(
             name="list_redirects",
             permission=Permission.READ,
+            whole_account=True,
             title="List a blog's redirects",
             description=(
                 "A blog's redirects, by old path: where each one sends "

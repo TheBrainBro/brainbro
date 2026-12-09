@@ -9,9 +9,18 @@ from PIL import Image
 
 from apps.accounts.models import ApiToken, OAuthClient, Permission
 from apps.boards.models import Board
-from apps.items.models import Collection, Item, NoteImage
+from apps.items.models import (
+    Collection,
+    FileIndex,
+    Item,
+    ItemPassage,
+    NoteImage,
+    TrashEntry,
+)
 from apps.items.safe_http import BlockedURL, Fetched, TransientFetchError
-from apps.mcp.tools import TOOLS
+from apps.mcp.models import CAPTURE_KEY_LIFETIME, CaptureKey
+from apps.mcp.tasks import delete_old_capture_keys
+from apps.mcp.tools import MAX_TRANSCRIPT_CHARS, TOOLS, DeleteArguments
 from apps.public.models import Redirect, Site
 from apps.public.publishing import publish
 
@@ -217,6 +226,7 @@ def test_tools_are_listed_with_their_schemas(mcp):
         "get_revision",
         "organize",
         "archive",
+        "delete",
         "list_boards",
         "get_board",
         "add_to_board",
@@ -235,7 +245,10 @@ def test_tools_are_listed_with_their_schemas(mcp):
     }
     assert tools["capture"]["inputSchema"]["required"] == ["text"]
     assert tools["get_item"]["annotations"]["readOnlyHint"] is True
-    assert not any(tool["annotations"]["destructiveHint"] for tool in tools.values())
+    destructive = {
+        name for name, tool in tools.items() if tool["annotations"]["destructiveHint"]
+    }
+    assert destructive == {"delete"}
     # Appending twice adds twice.
     assert tools["edit_note"]["annotations"]["idempotentHint"] is False
 
@@ -311,6 +324,47 @@ def test_untitled_notes_are_named_after_their_body(call, user):
     assert sorted(item["title"] for item in found) == ["Garden plan", "Seeds"]
 
 
+def test_search_results_carry_a_score(call, user):
+    note(user, "garden tomato plan")
+    note(user, "garden layout")
+
+    found = structured(call("search_items", query="garden tomato"))["items"]
+
+    assert [item["score"] for item in found][0] == 1.0
+    assert 0.5 <= found[1]["score"] < 1.0
+
+
+def test_search_within_a_collection_and_the_ones_inside_it(call, user):
+    work = Collection.objects.create(owner=user, name="Work")
+    clients = Collection.objects.create(owner=user, name="Clients", parent=work)
+    home = Collection.objects.create(owner=user, name="Home")
+    in_work, in_clients, in_home = (
+        note(user, "garden for the office"),
+        note(user, "garden for a client"),
+        note(user, "garden at home"),
+    )
+    note(user, "garden in the inbox")
+    in_work.collections.add(work)
+    in_clients.collections.add(clients)
+    in_home.collections.add(home)
+
+    found = structured(
+        call("search_items", query="garden", collection_id=str(work.id))
+    )["items"]
+
+    assert {item["id"] for item in found} == {str(in_work.id), str(in_clients.id)}
+
+
+def test_search_in_someone_else_s_collection_is_not_found(call, other_user):
+    theirs = Collection.objects.create(owner=other_user, name="Theirs")
+
+    message = failure(
+        call("search_items", query="garden", collection_id=str(theirs.id))
+    )
+
+    assert "No collection" in message
+
+
 def test_wrong_arguments_come_back_as_a_tool_error(call):
     assert "query" in failure(call("search_items"))
 
@@ -345,6 +399,59 @@ def test_get_several_items_at_once(call, user, other_user):
 
     assert [item["body"] for item in found["items"]] == ["second", "first"]
     assert found["missing"] == [str(theirs.id)]
+
+
+def recording(owner, *passages, source=None):
+    item = Item.objects.create(owner=owner, kind=Item.Kind.AUDIO, file="uploads/talk")
+    FileIndex.objects.create(item=item, source=source or item.file.name)
+    for position, (start, text) in enumerate(passages):
+        ItemPassage.objects.create(
+            item=item, position=position, text=text, start_seconds=start
+        )
+    return item
+
+
+def test_get_item_returns_what_is_said_in_a_recording(call, user):
+    item = recording(user, (75, "Welcome  to the\nshow."), (3725.5, "Goodbye."))
+
+    details = structured(call("get_item", id=str(item.id)))
+
+    assert details["transcript"] == "[1:15] Welcome to the show.\n[1:02:05] Goodbye."
+    assert "transcript_truncated" not in details
+
+
+def test_a_long_transcript_comes_back_cut(call, user):
+    item = recording(user, (0, "word " * MAX_TRANSCRIPT_CHARS))
+
+    details = structured(call("get_item", id=str(item.id)))
+
+    assert len(details["transcript"]) == MAX_TRANSCRIPT_CHARS
+    assert details["transcript_truncated"] is True
+
+
+def test_a_transcript_of_a_replaced_file_is_left_out(call, user):
+    item = recording(user, (0, "Old file."), source="uploads/older")
+
+    details = structured(call("get_item", id=str(item.id)))
+
+    assert "transcript" not in details
+
+
+def test_get_items_returns_each_recording_s_transcript(call, user):
+    first = recording(user, (0, "First."))
+    second = recording(user, (5, "Second."))
+    silent = recording(user)
+    text = note(user, "A note")
+    ids = [str(item.id) for item in (second, text, silent, first)]
+
+    found = structured(call("get_items", ids=ids))["items"]
+
+    assert [item.get("transcript") for item in found] == [
+        "[0:05] Second.",
+        None,
+        None,
+        "[0:00] First.",
+    ]
 
 
 def test_list_the_inbox(call, user):
@@ -486,6 +593,136 @@ def test_capture_into_someone_else_s_collection_fails(call, other_user):
     assert not Item.objects.exists()
 
 
+def capture_as(key, **arguments):
+    """`capture` through the connection with this key, from another client."""
+    response = Client().post(
+        "/api/mcp/",
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "capture", "arguments": arguments},
+            }
+        ),
+        content_type="application/json",
+        HTTP_AUTHORIZATION=f"Bearer {key}",
+    )
+    return response.json()["result"]
+
+
+def test_a_retried_capture_returns_the_first_item(call, user):
+    first = structured(call("capture", text="Met Ana", idempotency_key="turn-1"))
+    again = structured(call("capture", text="Met Ana", idempotency_key="turn-1"))
+
+    item = Item.objects.get(owner=user)
+    assert first["id"] == again["id"] == str(item.id)
+    assert "replayed" not in first
+    assert again["replayed"] is True
+
+
+def test_the_key_names_the_write_whatever_the_text(call, user):
+    call("capture", text="first", idempotency_key="k")
+    again = structured(call("capture", text="second", idempotency_key="k"))
+
+    assert again["body"] == "first"
+    assert Item.objects.filter(owner=user).count() == 1
+
+
+def test_different_keys_capture_twice(call, user):
+    call("capture", text="same", idempotency_key="a")
+    call("capture", text="same", idempotency_key="b")
+    call("capture", text="same")
+
+    assert Item.objects.filter(owner=user).count() == 3
+
+
+def test_capture_keys_are_per_connection(call, user):
+    other_key = ApiToken.issue(user, "Hermes")[1]
+
+    mine = structured(call("capture", text="mine", idempotency_key="k"))
+    theirs = structured(capture_as(other_key, text="theirs", idempotency_key="k"))
+
+    assert mine["id"] != theirs["id"]
+    assert "replayed" not in theirs
+    assert Item.objects.filter(owner=user).count() == 2
+
+
+def test_a_retry_returns_the_item_as_it_is_now(call, user):
+    created = structured(call("capture", text="draft", idempotency_key="k"))
+    item = Item.objects.get(id=created["id"])
+    item.body = "edited in the app"
+    item.status = Item.Status.ARCHIVED
+    item.save()
+
+    again = structured(call("capture", text="draft", idempotency_key="k"))
+
+    item.refresh_from_db()
+    assert again["id"] == created["id"]
+    assert (again["body"], again["status"]) == ("edited in the app", "archived")
+    # The retry changes nothing: still archived, still the user's text.
+    assert (item.body, item.status) == ("edited in the app", "archived")
+
+
+def test_a_key_is_forgotten_after_24_hours(call, user):
+    first = structured(call("capture", text="old", idempotency_key="k"))
+    CaptureKey.objects.update(
+        created_at=timezone.now() - CAPTURE_KEY_LIFETIME - timedelta(minutes=1)
+    )
+
+    again = structured(call("capture", text="new", idempotency_key="k"))
+
+    assert again["id"] != first["id"]
+    assert "replayed" not in again
+    assert CaptureKey.objects.get().item_id == Item.objects.get(body="new").id
+
+
+def test_a_failed_capture_does_not_keep_its_key(call, user, other_user):
+    theirs = Collection.objects.create(owner=other_user, name="Theirs")
+
+    result = call(
+        "capture", text="hi", collection_id=str(theirs.id), idempotency_key="k"
+    )
+    assert "No collection" in failure(result)
+    assert not CaptureKey.objects.exists()
+
+    created = structured(call("capture", text="hi", idempotency_key="k"))
+    assert "replayed" not in created
+    assert Item.objects.filter(owner=user).count() == 1
+
+
+def test_deleting_the_item_forgets_its_key(call, user):
+    created = structured(call("capture", text="gone", idempotency_key="k"))
+    Item.objects.filter(id=created["id"]).delete()
+
+    again = structured(call("capture", text="back", idempotency_key="k"))
+
+    assert again["id"] != created["id"]
+    assert "replayed" not in again
+
+
+def test_old_capture_keys_are_deleted(call, user):
+    call("capture", text="old", idempotency_key="old")
+    call("capture", text="new", idempotency_key="new")
+    CaptureKey.objects.filter(key="old").update(
+        created_at=timezone.now() - CAPTURE_KEY_LIFETIME - timedelta(minutes=1)
+    )
+
+    delete_old_capture_keys()
+
+    assert list(CaptureKey.objects.values_list("key", flat=True)) == ["new"]
+    # The items stay: only the keys are forgotten.
+    assert Item.objects.filter(owner=user).count() == 2
+
+
+def test_an_idempotency_key_can_t_be_blank_or_too_long(call, user):
+    assert "idempotency_key" in failure(call("capture", text="hi", idempotency_key=""))
+    assert "idempotency_key" in failure(
+        call("capture", text="hi", idempotency_key="k" * 256)
+    )
+    assert not Item.objects.exists()
+
+
 def test_edit_a_note(call, user):
     item = note(user, "old", title="Old")
 
@@ -595,20 +832,50 @@ def test_organize_and_archive(call, user):
     assert set(collection.items.values_list("status", flat=True)) == {"organized"}
     assert collection.items.count() == 2
 
-    archived = structured(call("archive", item_ids=[str(first.id)]))["items"]
+    archived = structured(call("archive", item_ids=[str(first.id)]))
 
+    assert archived == {"archived": [str(first.id)]}
     first.refresh_from_db()
     assert first.status == Item.Status.ARCHIVED
-    assert archived[0]["collections"] == []
+    assert not first.collections.exists()
 
 
 def test_someone_else_s_items_are_left_alone(call, user, other_user):
     theirs = note(other_user, "theirs")
 
     assert "No item" in failure(call("archive", item_ids=[str(theirs.id)]))
+    assert "No item" in failure(call("delete", item_ids=[str(theirs.id)]))
 
     theirs.refresh_from_db()
     assert theirs.status == Item.Status.INBOX
+
+
+def test_delete_moves_items_to_the_trash(call, user):
+    first, second, kept = note(user, "one"), note(user, "two"), note(user, "kept")
+    ids = [str(first.id), str(second.id)]
+
+    assert structured(call("delete", item_ids=ids)) == {"deleted": ids}
+
+    assert list(Item.objects.filter(owner=user)) == [kept]
+    assert TrashEntry.objects.filter(owner=user).count() == 2
+
+
+def test_what_is_deleted_can_be_restored(call, user, api):
+    item = note(user, "Remember this")
+    call("delete", item_ids=[str(item.id)])
+    entry = TrashEntry.objects.get(owner=user)
+
+    response = api.post(f"/api/trash/{entry.id}/restore/")
+
+    assert response.status_code == 200
+    assert Item.objects.get(id=item.id).body == "Remember this"
+
+
+def test_deleting_twice_says_it_is_gone(call, user):
+    item = note(user, "once")
+    call("delete", item_ids=[str(item.id)])
+
+    assert "No item" in failure(call("delete", item_ids=[str(item.id)]))
 
 
 def test_what_an_assistant_writes_is_marked_as_its(call, user):
@@ -1164,7 +1431,9 @@ def test_no_tool_deletes_a_blog(mcp):
     response = mcp({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 
     names = {tool["name"] for tool in response.json()["result"]["tools"]}
-    assert not any("delete" in name or "remove" in name for name in names)
+    # `delete` takes items, never a blog.
+    assert not any("delete" in name or "remove" in name for name in names - {"delete"})
+    assert TOOLS["delete"].arguments is DeleteArguments
 
 
 # Moving a blog in
@@ -1511,7 +1780,7 @@ def test_only_allowed_tools_are_listed(mcp, limit):
     tools = listed_tools(mcp)
 
     assert {"search_items", "get_item", "capture", "import_image"} <= tools
-    assert not tools & {"edit_note", "archive", "publish_note", "create_blog"}
+    assert not tools & {"edit_note", "archive", "delete", "publish_note", "create_blog"}
 
 
 def test_a_tool_not_allowed_fails_saying_why(call, limit, user):
@@ -1522,6 +1791,17 @@ def test_a_tool_not_allowed_fails_saying_why(call, limit, user):
     assert result["isError"] is True
     assert '"Capture" permission' in result["content"][0]["text"]
     assert not Item.objects.filter(owner=user).exists()
+
+
+def test_deleting_needs_its_own_permission(call, limit, user):
+    item = note(user, "Keep me")
+    limit("read", "capture", "edit", "publish")
+
+    result = call("delete", item_ids=[str(item.id)])
+
+    assert result["isError"] is True
+    assert '"Delete" permission' in result["content"][0]["text"]
+    assert Item.objects.filter(id=item.id).exists()
 
 
 def test_publishing_needs_its_own_permission(call, limit, user):

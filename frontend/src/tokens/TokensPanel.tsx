@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 
 import { useSession } from '../auth/session'
 import { rich, t, useT } from '../i18n/i18n'
+import { useCollections } from '../items/api'
 import { localReach, useAppOrigin } from '../lib/address'
 import { copyText } from '../lib/dom'
 import { timeAgo } from '../lib/time'
@@ -13,12 +14,14 @@ import {
   useApiTokens,
   useCreateApiToken,
   useRevokeApiToken,
-  useUpdateTokenPermissions,
+  useUpdateToken,
   type ApiToken,
   type NewApiToken,
 } from './api'
 import { AppLogo } from './AppLogo'
 import { PermissionChoices } from './PermissionChoices'
+import { reachSummary } from './reach'
+import { ReachChoices } from './ReachChoices'
 
 /**
  * AI assistants (through MCP) and scripts: how to connect each one, and the
@@ -54,6 +57,8 @@ export function TokensPanel() {
     </div>
   )
 }
+
+const TOKENS_DOCS = 'https://github.com/TheBrainBro/brainbro/blob/main/docs/mcp.md#personal-tokens'
 
 /** The MCP server's address, on the public address when there is one. */
 function useMcpUrl() {
@@ -207,6 +212,7 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
 function Connections() {
   useT()
   const { data: tokens } = useApiTokens()
+  const { data: collections } = useCollections()
   const revoke = useRevokeApiToken()
   const [confirming, setConfirming] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
@@ -237,6 +243,7 @@ function Connections() {
                   {token.last_used_at
                     ? t('tokens.lastUsed', { when: timeAgo(token.last_used_at) })
                     : t('tokens.neverUsed')}
+                  {token.collection_ids && ` · ${reachSummary(token.collection_ids, collections ?? [])}`}
                 </div>
               </div>
               {confirming === token.id ? (
@@ -257,23 +264,21 @@ function Connections() {
                 </>
               ) : (
                 <>
-                  {token.connected_app && (
-                    <button
-                      type="button"
-                      className="button-ghost"
-                      aria-expanded={editing === token.id}
-                      onClick={() => setEditing(editing === token.id ? null : token.id)}
-                    >
-                      {t('tokens.permissions')}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="button-ghost"
+                    aria-expanded={editing === token.id}
+                    onClick={() => setEditing(editing === token.id ? null : token.id)}
+                  >
+                    {t(token.connected_app ? 'tokens.permissions' : 'tokens.collections')}
+                  </button>
                   <button type="button" className="button-danger-ghost" onClick={() => setConfirming(token.id)}>
                     {token.connected_app ? t('tokens.disconnect') : t('tokens.revoke')}
                   </button>
                 </>
               )}
             </div>
-            {editing === token.id && <AppPermissions token={token} />}
+            {editing === token.id && <TokenAccess token={token} />}
           </li>
         ))}
       </ul>
@@ -286,17 +291,36 @@ function Connections() {
   )
 }
 
-/** What a connected app may do, saved on every change. */
-function AppPermissions({ token }: { token: ApiToken }) {
+/**
+ * What a connected app may do and what any token reaches, saved on every
+ * change. "Some collections" with none picked yet waits for the first one.
+ */
+function TokenAccess({ token }: { token: ApiToken }) {
   useT()
-  const update = useUpdateTokenPermissions(token.id)
+  const update = useUpdateToken(token.id)
+  const [reach, setReach] = useState(token.collection_ids)
   return (
-    <div className="space-y-2">
-      <PermissionChoices
-        value={token.permissions}
-        onChange={(permissions) => update.mutate(permissions)}
+    <div className="space-y-3">
+      {token.connected_app && (
+        <PermissionChoices
+          value={token.permissions}
+          onChange={(permissions) => update.mutate({ permissions })}
+          disabled={update.isPending}
+        />
+      )}
+      <ReachChoices
+        value={reach}
+        onChange={(collectionIds) => {
+          setReach(collectionIds)
+          if (collectionIds === null || collectionIds.length) {
+            update.mutate({ collection_ids: collectionIds })
+          }
+        }}
         disabled={update.isPending}
       />
+      {!token.connected_app && reach !== null && (
+        <p className="text-xs text-zinc-500">{t('tokens.reachMcpOnly')}</p>
+      )}
       <p className="text-xs text-zinc-500">{t('tokens.permissionsChanged')}</p>
       {update.isError && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -315,11 +339,13 @@ function NewTokenForm() {
   useT()
   const create = useCreateApiToken()
   const [name, setName] = useState('')
+  const [reach, setReach] = useState<string[] | null>(null)
   const [open, setOpen] = useState(false)
 
   function close() {
     setOpen(false)
     setName('')
+    setReach(null)
     create.reset()
   }
 
@@ -345,29 +371,49 @@ function NewTokenForm() {
         <h5 id="new-token-title" className="text-sm font-semibold">
           {t('tokens.newToken')}
         </h5>
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('tokens.personalIntro')}</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {rich('tokens.personalIntro', {
+            docs: (chunk) => <ExternalLink href={TOKENS_DOCS}>{chunk}</ExternalLink>,
+          })}
+        </p>
       </div>
       {create.data ? (
         <NewToken token={create.data} />
       ) : (
         <form
-          className="flex gap-2"
+          className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault()
-            create.mutate(name.trim(), { onSuccess: () => setName('') })
+            create.mutate(
+              { name: name.trim(), collection_ids: reach },
+              {
+                onSuccess: () => {
+                  setName('')
+                  setReach(null)
+                },
+              },
+            )
           }}
         >
-          <input
-            className="input"
-            aria-label={t('tokens.tokenName')}
-            placeholder={t('tokens.tokenPlaceholder')}
-            maxLength={100}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <button type="submit" className="button-primary shrink-0" disabled={!name.trim() || create.isPending}>
-            {t('tokens.create')}
-          </button>
+          <div className="flex gap-2">
+            <input
+              className="input"
+              aria-label={t('tokens.tokenName')}
+              placeholder={t('tokens.tokenPlaceholder')}
+              maxLength={100}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button
+              type="submit"
+              className="button-primary shrink-0"
+              disabled={!name.trim() || reach?.length === 0 || create.isPending}
+            >
+              {t('tokens.create')}
+            </button>
+          </div>
+          <ReachChoices value={reach} onChange={setReach} disabled={create.isPending} />
+          {reach !== null && <p className="text-xs text-zinc-500">{t('tokens.reachMcpOnly')}</p>}
         </form>
       )}
       {create.isError && (

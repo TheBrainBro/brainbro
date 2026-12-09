@@ -96,12 +96,13 @@ def test_ungroup_keeps_the_images(api, images):
     ) == {"organized"}
 
 
-def test_deleting_an_album_deletes_its_images(api, images):
+def test_deleting_an_album_takes_its_images_to_the_trash(api, images):
     album = make(api, images[:2]).json()
     api.post(
         "/api/items/triage/", {"ids": [album["id"]], "action": "delete"}, format="json"
     )
     assert not Item.objects.filter(id__in=ids(images[:2])).exists()
+    assert Item.everything.filter(id__in=ids(images[:2])).count() == 2
     assert Item.objects.filter(id=images[2].id).exists()
 
 

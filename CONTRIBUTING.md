@@ -13,8 +13,19 @@ English. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 ## Contributor License Agreement
 
 Every author of the commits in a pull request signs the [Contributor License Agreement](CLA.md)
-once. The CLA Assistant bot comments on your first pull request with a link to sign it with
-your GitHub account. Pull requests are not merged until it is signed.
+once. Please read it before you start: [the CLA in plain words](docs/cla-faq.md) explains
+what it says and why we ask for it. In short:
+
+- You keep the copyright in your contribution and can still use and license it as you like.
+- You give BrainBro a permanent, non-exclusive license to it, including any patents of
+  yours it needs.
+- Your contribution is always available under the license the project uses when you submit
+  it (today the AGPL v3), and BrainBro may also license it under other terms, including
+  commercial ones.
+
+The CLA Assistant bot comments on your first pull request with a link to sign it with your
+GitHub account. Pull requests are not merged until it is signed. The
+[full text](CLA.md) is what you agree to; the summaries are only a guide.
 
 ## Development setup
 
@@ -27,7 +38,7 @@ Fork the repository and clone your fork (it opens on `develop`):
 git clone git@github.com:<you>/brainbro.git
 cd brainbro
 make install       # backend and frontend dependencies, and the pre-commit hooks
-make dev           # Postgres, Redis and the embedder in Docker, migrations, Django + Celery + Vite
+make dev           # Postgres, Redis, the embedder and the extractor in Docker, migrations, Django + Celery + Vite
 make superuser     # create your user (in another terminal)
 ```
 
@@ -63,6 +74,10 @@ Open the tunnel's `https://` URL in Chrome (Android) or Safari (iOS), not in an 
 browser. `*.ngrok-free.app` and `*.trycloudflare.com` are allowed in the develop settings.
 Rebuild (`make frontend-build`) after frontend changes; the service worker picks the new
 build up on the next load.
+
+`make dev` also runs search inside files: `make services` builds and starts the extractor (the
+first build compiles the speech recognizer and takes a few minutes), and the indexer runs next
+to the worker. Turn it on or off in Settings, Server, General, as in production.
 
 ## Tests and checks
 
@@ -124,6 +139,11 @@ Git flow: `develop` is the integration branch and `main` only receives releases.
 2. Open the pull request against `develop` and fill in the template.
 3. Reference the issue as `Refs #123`, not `Closes` or `Fixes`. Issues are closed by hand
    once the change is released.
+
+Opening the pull request moves the issues it references from `status: pending` to
+`status: in-progress`, and closing an issue removes its status label
+([issue-status.yml](.github/workflows/issue-status.yml)). `status: blocked` and
+`status: merged` (all of the issue's work is on `develop`) are set by hand.
 
 Before asking for review, `make test` and `make lint` pass and you have tried the change in
 the app.

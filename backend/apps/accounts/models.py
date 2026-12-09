@@ -159,6 +159,7 @@ class Permission(models.TextChoices):
     CAPTURE = "capture", "Capture"
     EDIT = "edit", "Edit and organize"
     PUBLISH = "publish", "Publish"
+    DELETE = "delete", "Delete"
 
 
 def all_permissions():
@@ -198,6 +199,7 @@ class AuthorizationCode(OwnedModel):
     expires_at = models.DateTimeField()
     # What the user allowed; the token gets it.
     permissions = models.JSONField(default=all_permissions)
+    collection_ids = models.JSONField(null=True, blank=True)
 
 
 class ApiToken(OwnedModel):
@@ -224,6 +226,10 @@ class ApiToken(OwnedModel):
     # Which MCP tools it can use. The user picks them for a connected app; a
     # personal token has them all, as it can use the whole API anyway.
     permissions = models.JSONField(default=all_permissions)
+    # What it reaches: null is the whole account; a list, only those
+    # collections and the ones in them. Ids, not a relation: deleting a
+    # collection must never widen a limited token to the whole account.
+    collection_ids = models.JSONField(null=True, blank=True)
     # Where a connected app went back to when allowed: what its logo comes
     # from (see `logos`). Empty if that isn't known.
     redirect_host = models.CharField(max_length=255, blank=True)
@@ -248,13 +254,20 @@ class ApiToken(OwnedModel):
         return f"{TOKEN_PREFIX}{secrets.token_urlsafe(32)}"
 
     @classmethod
-    def issue(cls, owner, name, client=None):
+    def issue(cls, owner, name, client=None, collection_ids=None):
         """A new token and its key, which is never stored."""
         key = cls.new_key()
-        token = cls(owner=owner, name=name, client=client)
+        token = cls(
+            owner=owner, name=name, client=client, collection_ids=collection_ids
+        )
         token.set_key(key)
         token.save()
         return token, key
+
+    @property
+    def limited(self):
+        """Limited to some collections, rather than the whole account."""
+        return self.collection_ids is not None
 
     def set_key(self, key):
         self.prefix = key[: len(TOKEN_PREFIX) + 4]

@@ -39,6 +39,9 @@ Every page of the documentation is listed in [docs/](docs/README.md).
 
 ### Install
 
+On Umbrel, install the [Umbrel app](https://github.com/TheBrainBro/brainbro-umbrel-app). Anywhere
+else, use Docker Compose:
+
 ```bash
 mkdir brainbro && cd brainbro
 curl -fsSLO https://raw.githubusercontent.com/TheBrainBro/brainbro/main/docker-compose.production.yml
@@ -91,7 +94,7 @@ The database is backed up before any migration, and migrated on its own.
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup, tests and checks, and the
 commit and pull request conventions. External contributions need a signed
 [Contributor License Agreement](CLA.md): the CLA Assistant bot asks for it on your first
-pull request. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+pull request, and [the CLA in plain words](docs/cla-faq.md) explains it before you start. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

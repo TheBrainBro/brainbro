@@ -41,8 +41,11 @@ def is_valid_slug(slug):
 
 
 def owner_slugs(note):
-    """The slugs of its owner's other notes."""
-    return Item.objects.filter(owner_id=note.owner_id).exclude(pk=note.pk)
+    """
+    The slugs of its owner's other notes, those in the trash included: they
+    keep theirs, for when they are restored and published again.
+    """
+    return Item.everything.filter(owner_id=note.owner_id).exclude(pk=note.pk)
 
 
 def suggested_slug(note):

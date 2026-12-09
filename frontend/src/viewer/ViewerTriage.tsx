@@ -1,11 +1,18 @@
 import { Archive, FolderInput, Inbox, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
-import { useTriage, type Collection, type Item, type TriagePayload } from '../items/api'
+import {
+  useTriage,
+  type Collection,
+  type Item,
+  type TrashResult,
+  type TriagePayload,
+} from '../items/api'
 import { CollectionPicker } from '../items/CollectionPicker'
 import { OrganizeMenu } from '../items/OrganizeMenu'
 import { triageMessage, undoTriage, useUndoAction } from '../items/triage'
 import { useT } from '../i18n/i18n'
+import { useUndoDelete } from '../trash/api'
 import { useFeedback } from '../ui/feedback'
 
 /**
@@ -26,6 +33,7 @@ export function ViewerTriage({
   const triage = useTriage()
   const { toast, confirm } = useFeedback()
   const undoAction = useUndoAction()
+  const undoDelete = useUndoDelete()
   const [organizing, setOrganizing] = useState(false)
 
   function run(payload: Omit<TriagePayload, 'ids'>, message: string, undo: TriagePayload[] | null) {
@@ -68,7 +76,7 @@ export function ViewerTriage({
   async function remove() {
     const confirmed = await confirm({
       title: t('itemList.deleteOne'),
-      message: t('itemList.cantUndo'),
+      message: t('itemList.toTrash'),
       confirm: t('common.delete'),
       danger: true,
     })
@@ -76,9 +84,12 @@ export function ViewerTriage({
     triage.mutate(
       { ids: [item.id], action: 'delete' },
       {
-        onSuccess: () => {
+        onSuccess: (data) => {
           onDeleted()
-          toast({ message: triageMessage('delete', 1) })
+          toast({
+            message: triageMessage('delete', 1),
+            actions: undoDelete((data as TrashResult | undefined)?.trash),
+          })
         },
         onError: (error) => toast({ message: error.message, tone: 'error' }),
       },

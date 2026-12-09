@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import ApiToken
-from apps.items.models import Item
+from apps.items.models import Collection, Item
 
 
 @pytest.fixture
@@ -128,3 +128,61 @@ def test_a_token_cannot_manage_tokens(user):
 
     assert client.get("/api/auth/tokens/").status_code == 403
     assert client.post("/api/auth/tokens/", {"name": "More"}).status_code == 403
+
+
+def test_a_token_can_be_limited_to_some_collections(session, user):
+    memory = Collection.objects.create(owner=user, name="Hermes memory")
+
+    response = session.post(
+        "/api/auth/tokens/",
+        {"name": "Hermes", "collection_ids": [str(memory.id)]},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 201
+    assert response.json()["collection_ids"] == [str(memory.id)]
+    assert ApiToken.objects.get(owner=user).collection_ids == [str(memory.id)]
+
+
+def test_a_token_can_t_be_limited_to_someone_else_s_collection(
+    session, user, other_user
+):
+    theirs = Collection.objects.create(owner=other_user, name="Theirs")
+
+    response = session.post(
+        "/api/auth/tokens/",
+        {"name": "Hermes", "collection_ids": [str(theirs.id)]},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    assert not ApiToken.objects.filter(owner=user).exists()
+
+
+def test_a_limited_token_only_gets_mcp(user):
+    memory = Collection.objects.create(owner=user, name="Hermes memory")
+    _, key = ApiToken.issue(user, "Hermes", collection_ids=[str(memory.id)])
+
+    assert bearer(key).get("/api/items/").status_code == 403
+
+
+def test_what_a_token_reaches_can_change(session, user):
+    memory = Collection.objects.create(owner=user, name="Hermes memory")
+    token, key = ApiToken.issue(user, "Script")
+
+    limited = session.patch(
+        f"/api/auth/tokens/{token.id}/",
+        {"collection_ids": [str(memory.id)]},
+        content_type="application/json",
+    )
+    assert limited.status_code == 200
+    assert limited.json()["collection_ids"] == [str(memory.id)]
+    assert bearer(key).get("/api/items/").status_code == 403
+
+    whole = session.patch(
+        f"/api/auth/tokens/{token.id}/",
+        {"collection_ids": None},
+        content_type="application/json",
+    )
+    assert whole.json()["collection_ids"] is None
+    assert bearer(key).get("/api/items/").status_code == 200

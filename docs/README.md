@@ -38,6 +38,7 @@ API and how it is built, for whoever works on the code.
 | [Boards](boards.md) | Infinite canvases: cards, sticky notes, drawing, groups and connections |
 | [Graph](graph.md) | Everything as a graph of what ties it together |
 | [Search](search.md) | Searching by words and by meaning |
+| [Deleted](deleted.md) | What you delete, kept 30 days to restore it |
 
 **AI assistants**
 
@@ -65,6 +66,8 @@ API and how it is built, for whoever works on the code.
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md): development setup, tests and checks, commits and pull
   requests, the CLA.
+- [The CLA in plain words](cla-faq.md): what the Contributor License Agreement says and why
+  we ask for it.
 - [Maintaining](maintaining.md): the issue workflow and how a release is made.
 - The format of an export: [`backend/apps/exports/README.md`](../backend/apps/exports/README.md),
   copied into every export.

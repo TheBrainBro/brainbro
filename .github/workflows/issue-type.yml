@@ -1,0 +1,34 @@
+name: Issue type
+
+# Gives every issue a type. The issue forms set it themselves; issues opened
+# through the API or `gh issue create` come without one, so this sets it from
+# the labels: `bug` is a Bug, `enhancement` a Feature, anything else a Task.
+# An issue that already has a type is never changed.
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions: {}
+
+jobs:
+  type:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - run: |
+          # Read the issue again: the labels may have changed since the event.
+          issue=$(gh api "repos/$REPO/issues/$NUMBER")
+          if jq -e '.type != null' <<< "$issue" > /dev/null; then
+            exit 0
+          fi
+          type=$(jq -r '[.labels[].name] as $l
+            | if ($l | index("bug")) then "Bug"
+              elif ($l | index("enhancement")) then "Feature"
+              else "Task" end' <<< "$issue")
+          gh api -X PATCH "repos/$REPO/issues/$NUMBER" -f "type=$type" > /dev/null
+          echo "#$NUMBER: type $type"

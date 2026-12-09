@@ -28,8 +28,10 @@ import {
   type Collection,
   type Item,
   type MoveTarget,
+  type TrashResult,
   type TriageAction,
 } from './api'
+import { useUndoDelete } from '../trash/api'
 import { triageMessage, undoTriage, useUndoAction } from './triage'
 
 const LAYOUT: Record<ViewMode, string> = {
@@ -77,6 +79,7 @@ export function ItemList({
   const viewer = useViewer()
   const { toast, confirm } = useFeedback()
   const undoAction = useUndoAction()
+  const undoDelete = useUndoDelete()
   const tutorial = useTutorial()
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [focused, setFocused] = useState<string | null>(null)
@@ -315,7 +318,7 @@ export function ItemList({
       const confirmed = await confirm({
         title:
           ids.length === 1 ? t('itemList.deleteOne') : t('itemList.deleteMany', { count: ids.length }),
-        message: t('itemList.cantUndo'),
+        message: t('itemList.toTrash'),
         confirm: t('common.delete'),
         danger: true,
       })
@@ -329,11 +332,12 @@ export function ItemList({
     triage.mutate(
       { ids, action },
       {
-        onSuccess: () => {
+        onSuccess: (data) => {
           setSelected(new Set())
           toast({
             message: triageMessage(action, ids.length),
-            actions: undoAction(undo),
+            actions:
+              action === 'delete' ? undoDelete((data as TrashResult | undefined)?.trash) : undoAction(undo),
           })
         },
         onError: (error) => {

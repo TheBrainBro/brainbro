@@ -33,5 +33,7 @@ EMBED_URL = f"http://{EMBED_HOSTNAME}:{SITE_PORT}"
 
 # The embedder from docker-compose.yml (`make services`).
 EMBEDDER_URL = get_env_variable("EMBEDDER_URL", "http://localhost:8100")
+# The extractor from docker-compose.yml, for search inside files.
+EXTRACTOR_URL = get_env_variable("EXTRACTOR_URL", "http://localhost:8101").strip()
 
 UNFOLD["SITE_TITLE"] += " (develop)"  # noqa: F405

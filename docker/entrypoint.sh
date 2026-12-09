@@ -2,6 +2,8 @@
 # Entrypoint shared by every service built from the app image.
 #   api     - uvicorn web server (ASGI: open tabs keep a stream of changes)
 #   worker  - celery worker with the beat scheduler embedded (single instance)
+#   indexer - the file-index worker, started and stopped by the server
+#             setting for search inside files (apps/items/indexer_gate.py)
 #   migrate - one-shot: back up the database if migrations are pending, then
 #             apply them and make sure the admin user exists
 #   *       - any other command is run as-is (e.g. `python manage.py shell`)
@@ -19,10 +21,13 @@ case "$1" in
       --timeout-graceful-shutdown 5
     ;;
   worker)
-    exec celery -A config worker --beat \
+    exec celery -A config worker --beat --queues=celery \
       --concurrency "${CELERY_WORKER_CONCURRENCY:-2}" \
       --schedule /tmp/celerybeat-schedule \
       --loglevel info
+    ;;
+  indexer)
+    exec python -m apps.items.indexer_gate
     ;;
   migrate)
     if ! python manage.py migrate --check >/dev/null 2>&1; then

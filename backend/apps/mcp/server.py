@@ -12,7 +12,7 @@ import logging
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 
-from .tools import TOOLS, ToolError
+from .tools import TOOLS, ToolError, limited_token, reach_roots
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,9 @@ are canvases where items are laid out in space.
   change a public page or set up a blog only when the user asks for it or
   agrees, never on your own. Items say whether they are public
   (published_at, public_url) and listed on blogs and feeds (listed).
-- Nothing here deletes: archive keeps an item but takes it out of the way.
+- Archive keeps an item but takes it out of the way. Delete, only when the
+  user asks to delete or forget something: it moves items to the trash,
+  where the user can restore them for 30 days.
 - A failed call says what went wrong and what to do; nothing was saved."""
 
 
@@ -102,8 +104,27 @@ def initialize(user, params, allowed):
         "protocolVersion": version,
         "capabilities": {"tools": {"listChanged": False}},
         "serverInfo": {"name": "brainbro", "title": settings.APP_NAME, "version": "1"},
-        "instructions": INSTRUCTIONS,
+        "instructions": INSTRUCTIONS + reach_instructions(user),
     }
+
+
+def reach_instructions(user):
+    """For a connection limited to some collections: what that changes."""
+    if limited_token() is None:
+        return ""
+    roots = reach_roots(user)
+    names = ", ".join(f"{c.name!r} (id {c.id})" for c in roots) or "none left"
+    return (
+        "\n\nThis connection is limited to some collections, and the ones in "
+        f"them: {names}. Nothing else in the account is there for it: no inbox, "
+        "boards or publishing. What you capture goes to one of these "
+        "collections, not to the inbox."
+    )
+
+
+def available(tool):
+    """Whether this connection's reach lets it use `tool`."""
+    return not (tool.whole_account and limited_token())
 
 
 def ping(user, params, allowed):
@@ -113,7 +134,9 @@ def ping(user, params, allowed):
 def list_tools(user, params, allowed):
     return {
         "tools": [
-            tool.definition() for tool in TOOLS.values() if tool.permission in allowed
+            tool.definition()
+            for tool in TOOLS.values()
+            if tool.permission in allowed and available(tool)
         ]
     }
 
@@ -132,6 +155,12 @@ def call_tool(user, params, allowed):
                 f'This connection doesn\'t have the "{tool.permission.label}" '
                 "permission. The user can turn it on in BrainBro, in Settings "
                 "\u2192 AI assistants."
+            )
+        if not available(tool):
+            raise ToolError(
+                "This connection is limited to some collections, and "
+                f"{tool.name} is about the whole account. The user can change "
+                "what it reaches in BrainBro, in Settings \u2192 AI assistants."
             )
         result = tool.run(user, arguments)
     except ToolError as failure:

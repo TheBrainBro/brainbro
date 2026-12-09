@@ -192,48 +192,107 @@ endpoint, not the rest of the API.
 | Capture | `capture`, `import_image` |
 | Edit and organize | `edit_note`, `organize`, `archive`, `create_collection`, `add_to_board` |
 | Publish | `publish_note`, `unpublish_note`, `update_page`, `create_blog`, `update_blog`, `verify_blog`, `set_redirects` |
+| Delete | `delete` |
 
-Read, Capture and Edit start on and Publish starts off. Editing and publishing
-need Read. Change them later from *Settings* → *AI assistants*, without
+Read, Capture and Edit start on; Publish and Delete start off. Editing,
+publishing and deleting need Read. What an assistant deletes goes to
+[Deleted](deleted.md), where you can restore it for 30 days. Change them later from *Settings* → *AI assistants*, without
 reconnecting. An app only sees the tools it is allowed, and any other call
 fails with a message saying which permission is missing.
 
 They are BrainBro's own: the OAuth scope stays `brainbro` for every app.
 Personal tokens have them all, since they can use the whole API.
 
+## Limiting a connection to some collections
+
+Any connection, an app or a personal token, reaches either the whole account
+(the default) or only some collections. Choose it on the page where you allow
+an app, when creating a personal token, or later in *Settings* → *AI
+assistants* (*Permissions* for an app, *Collections* for a token). Use it to
+keep an assistant's memory apart from the rest of your notes, or to give each
+of several assistants its own space.
+
+A limited connection uses the same tools, but only finds what is in its
+collections and in the collections inside them:
+
+- Search, reading, lists and history leave everything else out. An id out of
+  reach is "not found", and the message says which collections the
+  connection reaches.
+- What it captures goes into its collection, not the inbox, where it could no
+  longer find it. With several collections it has to say which one
+  (`collection_id`).
+- It can file items it reaches into collections it reaches, and create
+  collections inside them.
+- The tools about the whole account are hidden: the inbox, boards,
+  publishing, blogs and redirects.
+- A limited personal token only works on `/api/mcp`, like an app: the rest
+  of the API doesn't know about limits.
+- If its collections are deleted, it reaches nothing (never the whole
+  account) until you choose others.
+
+The assistant is told at the start of each conversation which collections it
+reaches. Changes apply right away, though an assistant may need a new chat to
+notice them.
+
 ## Personal tokens
+
+**Sign in or use a token?** Sign in whenever the assistant offers it (Claude,
+ChatGPT, Grok, Hermes Agent, Claude Code with `/mcp`): you choose its
+permissions and what it reaches, it only gets the MCP endpoint, and
+*Disconnect* stops it. A personal token is for what can't sign in:
+
+- An assistant or MCP client that only takes a header,
+  `Authorization: Bearer <token>`: the Grok API, Claude Code with `--header`,
+  other clients without OAuth.
+- A script of yours calling the REST API, like a backup or an import.
+
+A token works until you revoke it and has every permission. Limit it to some
+collections (see above) when an assistant only needs part of your BrainBro;
+it then works on `/api/mcp` only.
 
 In *Access*, open *New personal token* and *Create token* with a name (what it's for). The token is shown once; BrainBro
 only keeps a hash of it. It never expires: *Revoke* stops it.
 
-A personal token acts as you on the whole API, `Authorization: Bearer
-<token>`, with the same access as the app (your data only). It can't create,
-list or revoke tokens: that only works signed in to the app. Scripts can use
-it too:
+A personal token acts as you, `Authorization: Bearer <token>`, with the same
+access as the app (your data only), on two things:
+
+- **The MCP endpoint**, `/api/mcp`: the [tools](#tools) below. This is the
+  stable way to work with BrainBro from outside, and what assistants use.
+- **The REST API**, `/api/...`: what the web app itself calls (items,
+  collections, boards, search, history, export, import, blogs...). It is the
+  app's internal API: there is no full reference (some feature pages describe
+  their part), and it may change from one version to the next. Scripts can
+  use it, knowing that.
 
 ```sh
 curl -H "Authorization: Bearer $BRAINBRO_TOKEN" https://brainbro.example.com/api/items/?status=inbox
 ```
 
+Some things only work signed in to the app, never with a token: creating,
+listing or revoking tokens, invitations, allowing an app (OAuth), and the
+server settings (email, public address, Telegram). A token limited to some
+collections only gets the MCP endpoint (see above).
+
 ## Tools
 
-See `apps/mcp/tools.py`. Nothing deletes.
+See `apps/mcp/tools.py`.
 
 | Tool | What it does |
 | --- | --- |
-| `search_items` | Search by words and by meaning, archived items included |
-| `get_item` | One item in full: a note's Markdown and its version |
+| `search_items` | Search by words and by meaning, archived items included; each result has a 0 to 1 score, and `collection_id` limits it to a collection and its sub-collections |
+| `get_item` | One item in full: a note's Markdown and its version, what is said in a recording |
 | `get_items` | Several items in full in one call, saying which ids weren't found |
 | `list_inbox` | What is waiting in the inbox, in the order the app shows |
-| `list_collections` | Every collection, with its parent and item count |
+| `list_collections` | Every collection (the ones it reaches, for a limited connection), with its parent and item count |
 | `list_collection_items` | A collection's items, in the order you sorted them |
 | `create_collection` | A new collection (project, area or resource), optionally inside another |
-| `capture` | A new note or link, with a title, in the inbox or straight into a collection |
+| `capture` | A new note or link, with a title, in the inbox or straight into a collection; `idempotency_key` makes retries safe |
 | `edit_note` | Changes part of a note (replace, prepend, append), or rewrites it |
 | `list_revisions` | A note's history: who saved each version, through what, and when |
 | `get_revision` | One version of a note in full, as it was then |
 | `organize` | Adds items to collections, out of the inbox |
 | `archive` | Takes items out of the way, without deleting them |
+| `delete` | Moves items to [Deleted](deleted.md), where the user can restore them for 30 days |
 | `list_boards` | Every board, with how many items are on it |
 | `get_board` | A board's items, sticky notes and groups, in reading order, without the layout |
 | `add_to_board` | Puts items on a board, where the app puts new cards |
@@ -253,6 +312,24 @@ See `apps/mcp/tools.py`. Nothing deletes.
 A note saved without a title still comes back with one, worked out from its
 body as the app shows it: its first line, shortened. It
 follows the note as it changes, and is never saved.
+
+A recording comes back from `get_item` and `get_items` with what is said in
+it, once it has been transcribed (see [audio.md](audio.md)): `transcript`
+has a line per passage, starting with its time in the recording (`[1:15]`).
+Past 60,000 characters, about an hour of speech, it is cut and comes with
+`transcript_truncated: true`.
+
+`capture` takes an optional `idempotency_key`, for assistants that save on
+their own and retry when a call times out. A second `capture` with a key the
+same connection (personal token or connected app) sent in the last 24 hours
+saves nothing: it returns the item the first one made, as it is now (archived
+or edited since included), with `replayed: true`. The key names the write, not
+its text, so a retry gets the first item even if the text differs. Keys are
+per connection, so two assistants that pick the same key each get their own
+item; revoking a connection forgets its keys, and so does deleting the item.
+A daily task (`apps.mcp.tasks.delete_old_capture_keys`) removes keys past
+their 24 hours. Two calls with the same key at the same moment still make one
+item: the second waits for the first and returns it.
 
 `edit_note` takes the version `get_item` returned: if you edited the note in
 the app since, the assistant's edit is refused and it has to read it again,

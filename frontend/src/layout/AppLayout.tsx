@@ -93,7 +93,8 @@ function AppLayoutContent() {
                 onSettings={() => setSettings(true)}
                 onAbout={() => setAbout(true)}
               />
-              <main className="min-h-0 min-w-0 flex-1 overflow-auto">
+              {/* Inbox, Archive and Deleted keep the scrollbar's space, so switching tabs doesn't shift them. */}
+              <main className="min-h-0 min-w-0 flex-1 overflow-auto has-[.keep-gutter]:[scrollbar-gutter:stable]">
                 <Outlet />
               </main>
               {!capturing && (

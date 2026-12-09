@@ -4,6 +4,7 @@ import uuid
 from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVectorField
 from django.db import models
+from django.db.models.functions import Lower
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.utils import timezone
@@ -38,6 +39,41 @@ def free_name(name, taken):
     return candidate
 
 
+class TrashEntry(OwnedModel):
+    """
+    Something deleted, kept for `trash.TRASH_DAYS` days (see `trash`): an
+    item, an album with its images, or a collection with its subcollections
+    and the items only in them. Everything it took points at it (`trash`)
+    and is hidden; restoring puts it back, deleting it deletes them for good.
+    """
+
+    # An item's kind, or "collection".
+    kind = models.CharField(max_length=16)
+    title = models.CharField(max_length=500, blank=True)
+    # Who deleted it (see `origin`): the app's name, empty for the user.
+    deleted_by = models.CharField(max_length=200, blank=True)
+    deleted_via = models.CharField(
+        max_length=16, choices=origin.Source, default=origin.Source.UNKNOWN, blank=True
+    )
+    deleted_logo = models.CharField(max_length=32, blank=True)
+    # Where things were, to put them back (see `trash.restore`).
+    state = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["owner", "-created_at"])]
+
+    def __str__(self):
+        return self.title or self.kind
+
+
+class LiveManager(models.Manager):
+    """What isn't in the trash. Everything else is out of reach (see `trash`)."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(trash__isnull=True)
+
+
 class Collection(OwnedModel):
     """
     A named group of items, following PARA: a project (a goal with an end),
@@ -70,6 +106,18 @@ class Collection(OwnedModel):
     )
     # Its place among the collections next to it; see `rank_now`.
     rank = models.FloatField(default=rank_now)
+    # Set while it is in the trash; see `TrashEntry`.
+    trash = models.ForeignKey(
+        TrashEntry,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="collections",
+    )
+
+    # The first one is the default, also for related managers.
+    objects = LiveManager()
+    everything = models.Manager()
 
     class Meta:
         ordering = ["-rank", "name"]
@@ -109,6 +157,10 @@ class ItemManager(models.Manager):
     def get_queryset(self):
         # Only searches read them, and they're as large as the item itself.
         return super().get_queryset().defer("search_text", "search_vector")
+
+
+class LiveItemManager(ItemManager, LiveManager):
+    pass
 
 
 class Item(OwnedModel):
@@ -222,8 +274,19 @@ class Item(OwnedModel):
     public_image = models.CharField(
         max_length=2048, blank=True, default="", db_default=""
     )
+    # Set while it is in the trash; see `TrashEntry`.
+    trash = models.ForeignKey(
+        TrashEntry,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
 
-    objects = ItemManager()
+    # The first one is the default, also for related managers: items in the
+    # trash are out of reach everywhere but the trash itself.
+    objects = LiveItemManager()
+    everything = ItemManager()
 
     class Meta:
         ordering = ["-created_at"]
@@ -293,6 +356,54 @@ class CollectionItem(models.Model):
         db_table = "items_item_collections"
         unique_together = [("item", "collection")]
         indexes = [models.Index(fields=["collection", "-rank"])]
+
+
+class FileIndex(models.Model):
+    """The original indexed by the worker, including files that yielded no text."""
+
+    item = models.OneToOneField(
+        Item, primary_key=True, on_delete=models.CASCADE, related_name="file_index"
+    )
+    source = models.CharField(max_length=255)
+    # While running, the lease expiry. After failure, the next retry.
+    # NULL marks a finished or permanently failed extraction.
+    retry_at = models.DateTimeField(null=True)
+    # Pages or audio seconds already committed for this source.
+    cursor = models.PositiveIntegerField(default=0, db_default=0)
+    # Consecutive attempts at this cursor. A terminal failure has attempts > 0
+    # and no retry_at. A successful checkpoint resets the failure budget.
+    attempts = models.PositiveSmallIntegerField(default=0, db_default=0)
+
+
+class ItemPassage(models.Model):
+    """Searchable text with its location in the original uploaded file."""
+
+    item = models.ForeignKey(Item, on_delete=models.CASCADE, related_name="passages")
+    position = models.PositiveIntegerField()
+    text = models.TextField()
+    search_text = models.GeneratedField(
+        expression=Lower(search.Unaccent("text")),
+        output_field=models.TextField(),
+        db_persist=True,
+    )
+    page = models.PositiveIntegerField(null=True)
+    start_seconds = models.FloatField(null=True)
+    end_seconds = models.FloatField(null=True)
+    words = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["item", "position"], name="unique_file_passage_position"
+            )
+        ]
+        indexes = [
+            GinIndex(
+                fields=["search_text"],
+                opclasses=["gin_trgm_ops"],
+                name="passage_search_text_trgm",
+            )
+        ]
 
 
 class ItemChunk(models.Model):

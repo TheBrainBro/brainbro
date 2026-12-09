@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 
 /** What a connected assistant may do. */
-export type Permission = 'read' | 'capture' | 'edit' | 'publish'
+export type Permission = 'read' | 'capture' | 'edit' | 'publish' | 'delete'
 
 /** Publishing makes notes public, so it is only ever turned on by hand. */
 export const DEFAULT_PERMISSIONS: Permission[] = ['read', 'capture', 'edit']
@@ -16,6 +16,8 @@ export type ApiToken = {
   /** An app connected by signing in (OAuth), not a token made here. */
   connected_app: boolean
   permissions: Permission[]
+  /** What it reaches: null is the whole account; otherwise these collections and the ones inside. */
+  collection_ids: string[] | null
   created_at: string
   last_used_at: string | null
 }
@@ -32,8 +34,8 @@ export function useApiTokens() {
 export function useCreateApiToken() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (name: string) =>
-      api<NewApiToken>('/auth/tokens/', { method: 'POST', body: JSON.stringify({ name }) }),
+    mutationFn: (data: { name: string; collection_ids: string[] | null }) =>
+      api<NewApiToken>('/auth/tokens/', { method: 'POST', body: JSON.stringify(data) }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: tokensKey }),
   })
 }
@@ -46,14 +48,14 @@ export function useRevokeApiToken() {
   })
 }
 
-/** Changes what a connected app may do. */
-export function useUpdateTokenPermissions(id: string) {
+/** Changes what a connected app may do, or what any token reaches. */
+export function useUpdateToken(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (permissions: Permission[]) =>
+    mutationFn: (changes: Partial<Pick<ApiToken, 'permissions' | 'collection_ids'>>) =>
       api<ApiToken>(`/auth/tokens/${id}/`, {
         method: 'PATCH',
-        body: JSON.stringify({ permissions }),
+        body: JSON.stringify(changes),
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: tokensKey }),
   })
@@ -80,7 +82,15 @@ export function useAuthorizationAsk(query: string) {
 /** Allow or cancel: the answer is where to send the browser back to the app. */
 export function useAnswerAuthorization(query: string) {
   return useMutation({
-    mutationFn: ({ allow, permissions }: { allow: boolean; permissions?: Permission[] }) =>
+    mutationFn: ({
+      allow,
+      permissions,
+      collection_ids,
+    }: {
+      allow: boolean
+      permissions?: Permission[]
+      collection_ids?: string[] | null
+    }) =>
       api<{ redirect_to: string }>('/auth/oauth/authorize/', {
         method: 'POST',
         // Last, so nothing in the app's query can stand in for the user's choice.
@@ -88,6 +98,7 @@ export function useAnswerAuthorization(query: string) {
           ...Object.fromEntries(new URLSearchParams(query)),
           allow,
           permissions,
+          collection_ids,
         }),
       }),
     onSuccess: ({ redirect_to }) => window.location.assign(redirect_to),

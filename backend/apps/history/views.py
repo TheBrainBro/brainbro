@@ -28,8 +28,11 @@ class RevisionViewSet(
     """
 
     def get_queryset(self):
-        revisions = Revision.objects.filter(owner=self.request.user).select_related(
-            "restored_from"
+        revisions = (
+            Revision.objects.filter(owner=self.request.user)
+            # A note in the trash keeps its history, out of reach until restored.
+            .exclude(item__trash__isnull=False)
+            .select_related("restored_from")
         )
         if self.action != "list":
             return revisions

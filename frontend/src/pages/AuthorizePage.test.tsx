@@ -41,6 +41,9 @@ function renderAt(
         ? jsonResponse({ client_name: name, redirect_host: host, local, logo })
         : jsonResponse({ non_field_errors: ["This app isn't registered with BrainBro."] }, 400)
     }
+    if (url.startsWith('/api/collections/')) {
+      return jsonResponse({ results: [{ id: 'c-memory', name: 'Hermes memory', parent: null }] })
+    }
     return jsonResponse({})
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -114,16 +117,17 @@ describe('AuthorizePage', () => {
     expect(await screen.findByRole('note')).toHaveTextContent("BrainBro doesn't know this app")
   })
 
-  it('leaves publishing off until the user turns it on', async () => {
+  it('leaves publishing and deleting off until the user turns them on', async () => {
     renderAt(`/oauth/authorize?${QUERY}`)
 
     expect(await screen.findByRole('checkbox', { name: /^Read/ })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Capture/ })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Edit and organize/ })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Publish/ })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /^Delete/ })).not.toBeChecked()
   })
 
-  it('takes editing and publishing away along with reading', async () => {
+  it('takes editing, publishing and deleting away along with reading', async () => {
     renderAt(`/oauth/authorize?${QUERY}`)
 
     fireEvent.click(await screen.findByRole('checkbox', { name: /^Read/ }))
@@ -131,6 +135,7 @@ describe('AuthorizePage', () => {
     expect(screen.getByRole('checkbox', { name: /^Edit and organize/ })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Edit and organize/ })).toBeDisabled()
     expect(screen.getByRole('checkbox', { name: /^Publish/ })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: /^Delete/ })).toBeDisabled()
     // Capture is what is left, and an assistant keeps at least one.
     expect(screen.getByRole('checkbox', { name: /^Capture/ })).toBeDisabled()
   })
@@ -165,6 +170,22 @@ describe('AuthorizePage', () => {
       state: 'xyz',
       allow: true,
       permissions: ['read', 'capture', 'edit'],
+      collection_ids: null,
+    })
+  })
+
+  it('limits the app to the collections the user picks', async () => {
+    vi.stubGlobal('location', { ...window.location, assign: vi.fn() })
+    const fetchMock = renderAt(`/oauth/authorize?${QUERY}`)
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Only some collections/ }))
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeDisabled()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Hermes memory' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+
+    await vi.waitFor(() => {
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
+      expect(JSON.parse(String(post[1]!.body)).collection_ids).toEqual(['c-memory'])
     })
   })
 

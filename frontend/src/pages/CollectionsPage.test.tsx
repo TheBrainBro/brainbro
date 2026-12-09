@@ -172,18 +172,17 @@ describe('CollectionPage', () => {
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({ name: 'Job' })
   })
 
-  it('deletes a collection, archiving the items only in it', async () => {
+  it('deletes a collection to the trash, after asking', async () => {
     collections = [work]
     renderCollection()
     fireEvent.click(await screen.findByRole('button', { name: 'Delete collection' }))
     const dialog = screen.getByRole('alertdialog')
-    expect(screen.getByRole('radio', { name: /Move them to the inbox/ })).toBeChecked()
-    fireEvent.click(screen.getByRole('radio', { name: /Archive them/ }))
+    expect(dialog).toHaveTextContent('It moves to Deleted with the items only in it.')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete collection' }))
 
     expect(await screen.findByText('All collections')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/collections/work/?items=archive',
+      '/api/collections/work/',
       expect.objectContaining({ method: 'DELETE' }),
     )
     expect(screen.getByRole('status')).toHaveTextContent('Deleted Work')
@@ -290,12 +289,12 @@ describe('CollectionPage', () => {
     }
   })
 
-  it('says the collections inside move up when it is deleted', async () => {
-    collections = [work, clients]
+  it('says the collections inside go to the trash with it', async () => {
+    collections = [work, clients, acme]
     renderCollection()
     fireEvent.click(await screen.findByRole('button', { name: 'Delete collection' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      'The collection inside it moves to the top.',
+      'It moves to Deleted with the 2 collections inside it and the items only in them.',
     )
   })
 })

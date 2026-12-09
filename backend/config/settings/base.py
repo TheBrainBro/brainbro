@@ -319,6 +319,7 @@ MAILGUN_REGION = get_env_variable("MAILGUN_REGION", "us").strip().lower()
 # Semantic search (apps.items.embedder): the embedder container. Without it,
 # search goes by words alone.
 EMBEDDER_URL = get_env_variable("EMBEDDER_URL", "")
+EXTRACTOR_URL = get_env_variable("EXTRACTOR_URL", "").strip()
 
 # Link previews (apps.items.tasks.fetch_link_preview). Private, loopback and
 # link-local addresses are always refused unless explicitly allowed (tests).
@@ -379,6 +380,7 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_TIME_LIMIT = 10 * 60
 CELERY_TASK_ACKS_LATE = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_TASK_ROUTES = {"apps.items.tasks.index_upload": {"queue": "file-index"}}
 CELERY_BEAT_SCHEDULE = {
     "backup-database": {
         "task": "apps.core.tasks.backup_database",
@@ -394,6 +396,10 @@ CELERY_BEAT_SCHEDULE = {
         # A run missed while the worker was busy is covered by the next one.
         "options": {"expires": 50},
     },
+    "empty-old-trash": {
+        "task": "apps.items.tasks.empty_old_trash",
+        "schedule": crontab(hour=4, minute=45),
+    },
     "delete-unused-note-images": {
         "task": "apps.items.tasks.delete_unused_note_images",
         "schedule": crontab(hour=4, minute=30),
@@ -401,6 +407,17 @@ CELERY_BEAT_SCHEDULE = {
     "delete-unused-oauth-clients": {
         "task": "apps.accounts.tasks.delete_unused_oauth_clients",
         "schedule": crontab(hour=5, minute=0),
+    },
+    "delete-old-capture-keys": {
+        "task": "apps.mcp.tasks.delete_old_capture_keys",
+        "schedule": crontab(hour=5, minute=15),
+    },
+    # Queues a sweep for the indexer only while search inside files is
+    # available and on (apps.items.file_search); otherwise it does nothing.
+    "sweep-uploads": {
+        "task": "apps.items.tasks.sweep_uploads",
+        "schedule": 15.0,
+        "options": {"expires": 15},
     },
 }
 

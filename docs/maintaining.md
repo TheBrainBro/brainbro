@@ -12,6 +12,8 @@ Every open issue has exactly one workflow label:
   ready to close.
 - `status: blocked`: work started and cannot continue until a concrete dependency or
   decision is resolved. The blocker is recorded in an issue comment.
+- `status: merged`: all of its required scope is on `develop`, waiting for a release. If
+  only part of it is merged, it stays `status: in-progress`.
 
 An assignment by itself does not mean work has started: the label changes to
 `status: in-progress` when implementation, research or validation begins.
@@ -23,6 +25,7 @@ issues instead.
 - Next work: `is:issue is:open label:"status: pending" -label:epic`
 - Active work: `is:issue is:open label:"status: in-progress"`
 - Needs unblocking: `is:issue is:open label:"status: blocked"`
+- Waiting for a release: `is:issue is:open label:"status: merged"`
 
 Pull requests reference issues with `Refs`, never `Closes` or `Fixes`, so GitHub does not
 close anything on merge. An issue is closed by hand once all of its required scope is in a
@@ -42,17 +45,49 @@ directly.
 3. Set the version in `backend/pyproject.toml`, `frontend/package.json` and
    `frontend/package-lock.json`, and commit it as `chore: release x.y.z`.
 4. Open a pull request to `main`. Its first line lists every issue included, on one line:
-   `Ref #123 #456`. The rest of the description, with the scope and any changes without an
-   issue, becomes the release notes. Check the diff and the required checks.
+   `Ref #123 #456`. Add a `## Release notes` section ([below](#release-notes)): it is the only
+   part of the description that gets published. Check the diff and the required checks.
 5. Merging it runs [`.github/workflows/release.yml`](../.github/workflows/release.yml):
    [`scripts/release.sh`](../scripts/release.sh) tags `vx.y.z` at the merge commit and
-   publishes the GitHub Release, with the titles of the issues on the `Ref` line. Then the
-   `images` job publishes `brainbro`, `brainbro-embedder` and `brainbro-caddy` to
-   `ghcr.io/thebrainbro/` for amd64 and arm64, tagged `x.y.z`, `x.y` and `latest`.
+   publishes the GitHub Release with those notes. Then the `images` job publishes `brainbro`,
+   `brainbro-embedder`, `brainbro-extractor` and `brainbro-caddy` to `ghcr.io/thebrainbro/` for amd64 and arm64,
+   tagged `x.y.z`, `x.y` and `latest`.
 6. Close the issues whose whole scope shipped; comment on the partial ones with what remains.
 
 A release deploys nothing. Each install upgrades on its own
 ([deployment.md](deployment.md#upgrading)).
+
+### Release notes
+
+They are for people who use BrainBro or run a server: what they can do now, what works again,
+and what to do when upgrading. Leave out issue status, checks and version numbers. Start with
+one sentence that sums up the release, and drop the headings you don't need:
+
+```markdown
+## Release notes
+
+Richer notes from Telegram.
+
+### New
+
+- **Feature**: what it lets you do (#123).
+
+### Improved
+
+### Fixed
+
+### Upgrading
+
+Thanks to [someone](https://github.com/someone) for the fix in #456.
+```
+
+- End a point with the issue it comes from, `(#123)`, so readers can find the details. Only
+  points people notice get one; issues about CI, the CLA or how releases are made go only on
+  the `Ref` line.
+- Thank the outside contributors of the release by their GitHub name, with the pull request
+  each one made, in a last line.
+
+Without this section, the release lists the titles of the issues on the `Ref` line.
 
 ### When something fails
 

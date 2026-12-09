@@ -212,7 +212,7 @@ def test_refresh_preview_regenerates_image_thumbnails(
     assert item.preview_image.name != first
 
 
-def test_deleting_an_upload_removes_its_files(
+def test_deleting_an_upload_for_good_removes_its_files(
     api, media, django_capture_on_commit_callbacks
 ):
     data = capture(api, "pic.png", image_bytes(), django_capture_on_commit_callbacks)
@@ -222,6 +222,8 @@ def test_deleting_an_upload_removes_its_files(
         {"ids": [data.json()["id"]], "action": "delete"},
         format="json",
     )
+    assert stored_files(media) == ["previews", "uploads"]
+    api.post("/api/trash/empty/")
     assert stored_files(media) == []
 
 

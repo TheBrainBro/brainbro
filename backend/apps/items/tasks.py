@@ -6,6 +6,8 @@ from django.core.files.storage import default_storage
 
 from apps.events.changes import changed
 
+from . import file_search
+from .content_index import index_uploads
 from .embeddings import embed_stale
 from .models import (
     Item,
@@ -18,6 +20,7 @@ from .models import (
 from .note_images import delete_unused_images
 from .previews import build_preview, download_preview_image, reencode_image
 from .safe_http import FetchError, TransientFetchError
+from .trash import purge_trash
 from .uploads import IMAGE_FORMATS, MAX_IMAGE_PIXELS, has_thumbnail, make_thumbnail
 
 logger = logging.getLogger(__name__)
@@ -167,9 +170,29 @@ def make_note_image_display(image_id):
     _store_note_image(image, data)
 
 
+@shared_task(time_limit=17 * 60)
+def index_upload(item_id=None):
+    return index_uploads(item_id)
+
+
+@shared_task
+def sweep_uploads():
+    """
+    Hands the indexer a sweep while search inside files is on. Off, the
+    indexer isn't listening: nothing is queued, so nothing piles up.
+    """
+    if file_search.enabled():
+        index_upload.apply_async(expires=15)
+
+
 @shared_task
 def embed_items():
     return embed_stale()
+
+
+@shared_task
+def empty_old_trash():
+    purge_trash()
 
 
 @shared_task
