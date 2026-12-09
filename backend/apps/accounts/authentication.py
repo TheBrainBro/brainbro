@@ -16,8 +16,10 @@ class ApiTokenAuthentication(authentication.BaseAuthentication):
     `Authorization: Bearer <token>` acts as the token's owner. No CSRF: the
     browser never sends the header on its own.
 
-    Apps connected by signing in (`ApiToken.client`) only get the MCP
-    endpoint, which uses `McpAuthentication`; personal tokens get it all.
+    Apps connected by signing in (`ApiToken.client`) and tokens limited to
+    some collections only get the MCP endpoint, which uses
+    `McpAuthentication`: the rest of the API doesn't know about limits.
+    Other personal tokens get it all.
     """
 
     keyword = "Bearer"
@@ -47,7 +49,7 @@ class ApiTokenAuthentication(authentication.BaseAuthentication):
         if (
             token is None
             or not token.owner.is_active
-            or (token.client_id and not self.connected_apps)
+            or ((token.client_id or token.limited) and not self.connected_apps)
             or (token.expires_at and token.expires_at < now)
         ):
             raise exceptions.AuthenticationFailed("Invalid token.")

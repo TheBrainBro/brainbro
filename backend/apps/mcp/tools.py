@@ -5,6 +5,7 @@ organizing, archiving, publishing notes and setting up blogs: nothing deletes.
 """
 
 import posixpath
+import uuid
 from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -106,6 +107,9 @@ class Tool:
     permission: Permission
     read_only: bool = False
     idempotent: bool = False
+    # Out of reach for a connection limited to some collections: what it
+    # does is about the whole account (the inbox, boards, publishing).
+    whole_account: bool = False
     required: list = field(default_factory=list)
 
     def definition(self):
@@ -206,10 +210,91 @@ def item_details(item):
     return details
 
 
-def owned_items(user):
-    return Item.objects.filter(owner=user, is_sample=False).prefetch_related(
-        "collections"
+# Reach: a connection limited to some collections (`ApiToken.collection_ids`)
+# only finds what is in them and in the collections nested in them. Anything
+# else is "not found" for it, and the tools about the whole account (the
+# inbox, boards, publishing) are hidden. Everything goes through the
+# `owned_*` helpers below, so each tool gets it for free.
+
+
+def limited_token():
+    """The token of the request being served, if it is limited."""
+    request = current_request.get(None)
+    token = getattr(request, "auth", None)
+    return token if token is not None and token.limited else None
+
+
+def reach_roots(user):
+    """
+    The collections a limited connection was given, in the order chosen;
+    deleted ones are gone, and never widen what it reaches.
+    """
+    ids = [id for id in map(parse_id, limited_token().collection_ids) if id]
+    found = Collection.objects.filter(owner=user, id__in=ids, is_sample=False)
+    by_id = found.in_bulk()
+    return [by_id[id] for id in ids if id in by_id]
+
+
+def reach(user):
+    """
+    The ids of the collections this connection reaches, with the ones in
+    them; None when it reaches the whole account.
+    """
+    token = limited_token()
+    if token is None:
+        return None
+    request = current_request.get()
+    # Once per request: a tool asks several times.
+    if getattr(request, "mcp_reach", None) is None:
+        roots = reach_roots(user)
+        request.mcp_reach = collections_and_below(user, [c.id for c in roots])
+    return request.mcp_reach
+
+
+def parse_id(value):
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None
+
+
+def reach_hint(user):
+    """What a limited connection is told with every "not found"."""
+    if limited_token() is None:
+        return ""
+    roots = reach_roots(user)
+    if not roots:
+        return (
+            " This connection is limited to collections that were deleted, so "
+            "it reaches nothing: the user can choose others in BrainBro, in "
+            "Settings \u2192 AI assistants."
+        )
+    names = ", ".join(f"{c.name!r} (id {c.id})" for c in roots)
+    return (
+        f" This connection can only reach {names}, and the collections in "
+        "them: nothing else in the account is there for it."
     )
+
+
+def in_reach(user, items):
+    """`items`, without those out of this connection's reach."""
+    ids = reach(user)
+    if ids is None:
+        return items
+    within = CollectionItem.objects.filter(collection_id__in=ids).values("item_id")
+    # An album's images are reached through their album.
+    return items.filter(Q(pk__in=within) | Q(album__in=within))
+
+
+def owned_items(user):
+    items = Item.objects.filter(owner=user, is_sample=False)
+    return in_reach(user, items).prefetch_related("collections")
+
+
+def owned_collections_queryset(user):
+    collections = Collection.objects.filter(owner=user, is_sample=False)
+    ids = reach(user)
+    return collections if ids is None else collections.filter(id__in=ids)
 
 
 # What to do about an id that isn't there, said with every "not found".
@@ -218,33 +303,41 @@ FIND_COLLECTIONS = "list_collections gives every collection's id."
 FIND_BOARDS = "list_boards gives every board's id."
 
 
-def no_item(ids):
-    return ToolError(f"No item with id {', '.join(map(str, ids))}. {FIND_ITEMS}")
+def no_item(user, ids):
+    return ToolError(
+        f"No item with id {', '.join(map(str, ids))}. {FIND_ITEMS}{reach_hint(user)}"
+    )
+
+
+def no_collection(user, ids):
+    return ToolError(
+        f"No collection with id {', '.join(map(str, ids))}. "
+        f"{FIND_COLLECTIONS}{reach_hint(user)}"
+    )
 
 
 def owned_collection(user, collection_id):
-    collection = Collection.objects.filter(
-        owner=user, id=collection_id, is_sample=False
-    ).first()
+    collection = owned_collections_queryset(user).filter(id=collection_id).first()
     if collection is None:
-        raise ToolError(f"No collection with id {collection_id}. {FIND_COLLECTIONS}")
+        raise no_collection(user, [collection_id])
     return collection
 
 
 def owned_collections(user, ids):
-    found = list(Collection.objects.filter(owner=user, id__in=ids))
+    found = list(owned_collections_queryset(user).filter(id__in=ids))
     if len(found) != len(set(ids)):
-        missing = ", ".join(map(str, set(ids) - {c.id for c in found}))
-        raise ToolError(f"No collection with id {missing}. {FIND_COLLECTIONS}")
+        raise no_collection(user, set(ids) - {c.id for c in found})
     return found
 
 
 def owned_items_by_id(user, ids):
     """The user's items with these ids; an album's images don't count."""
-    items = Item.objects.filter(owner=user, id__in=ids, album__isnull=True)
+    items = in_reach(user, Item.objects.filter(owner=user, id__in=ids)).filter(
+        album__isnull=True
+    )
     found = set(items.values_list("id", flat=True))
     if missing := set(ids) - found:
-        raise no_item(missing)
+        raise no_item(user, missing)
     return items
 
 
@@ -259,12 +352,17 @@ class SearchArguments(serializers.Serializer):
 
 def collection_and_below(user, collection):
     """The ids of `collection` and every collection nested in it."""
+    return collections_and_below(user, [collection.id])
+
+
+def collections_and_below(user, roots):
+    """The ids of the `roots` and every collection nested in them."""
     children = {}
     for id, parent in Collection.objects.filter(owner=user).values_list(
         "id", "parent_id"
     ):
         children.setdefault(parent, []).append(id)
-    ids, pending = set(), [collection.id]
+    ids, pending = set(), list(roots)
     while pending:
         id = pending.pop()
         if id not in ids:
@@ -307,7 +405,7 @@ def get_item(user, data):
         .first()
     )
     if item is None:
-        raise no_item([data["id"]])
+        raise no_item(user, [data["id"]])
     return item_details(item)
 
 
@@ -369,7 +467,7 @@ def collection_summary(collection, item_count):
 def list_collections(user, data):
     # In the order they were sorted by hand, as the app shows.
     collections = (
-        Collection.objects.filter(owner=user, is_sample=False)
+        owned_collections_queryset(user)
         .annotate(
             item_count=Count("items", filter=Q(items__status=Item.Status.ORGANIZED))
         )
@@ -419,6 +517,9 @@ def create_collection(user, data):
     parent = None
     if data.get("parent_id"):
         parent = owned_collection(user, data["parent_id"])
+    elif limited_token():
+        # At the top, it would be out of this connection's reach at once.
+        raise ToolError(f"Give a parent_id.{reach_hint(user)}")
     # Names are unique side by side, whatever the case.
     clash = Collection.objects.filter(
         owner=user, parent=parent, name__iexact=data["name"]
@@ -462,11 +563,19 @@ def capture(user, data):
             reserved, earlier = reserve_capture_key(key)
             if earlier:
                 # A retry: the item as it is now, archived or edited since too.
-                item = owned_items(user).get(id=earlier.item_id)
+                item = owned_items(user).filter(id=earlier.item_id).first()
+                if item is None:
+                    raise ToolError(
+                        "A capture with this idempotency_key already saved an "
+                        "item, which this connection can't reach anymore. "
+                        f"Nothing was saved.{reach_hint(user)}"
+                    )
                 return {**item_details(item), "replayed": True}
         collection = None
         if "collection_id" in data:
             collection = owned_collection(user, data["collection_id"])
+        elif limited_token():
+            collection = capture_collection(user)
         # Without a kind, one URL alone is a link and anything else a note, as
         # when pasting in the app.
         note = Item.Kind.NOTE if kind == Item.Kind.NOTE else None
@@ -478,6 +587,17 @@ def capture(user, data):
             reserved.item = item
             reserved.save(update_fields=["item", "updated_at"])
     return item_details(owned_items(user).get(id=item.id))
+
+
+def capture_collection(user):
+    """
+    Where a limited connection's capture goes without a `collection_id`: an
+    inbox it can't see would lose it, so its only collection.
+    """
+    roots = reach_roots(user)
+    if len(roots) != 1:
+        raise ToolError(f"Give a collection_id.{reach_hint(user)}")
+    return roots[0]
 
 
 def reserve_capture_key(key):
@@ -576,7 +696,7 @@ def edit_body(body, data):
 def edit_note(user, data):
     item = owned_items(user).select_for_update().filter(id=data["id"]).first()
     if item is None:
-        raise no_item([data["id"]])
+        raise no_item(user, [data["id"]])
     if item.kind != Item.Kind.NOTE:
         raise ToolError(
             f"Only notes can be edited, and this item is a {item.kind}. "
@@ -631,7 +751,7 @@ def revision_summary(revision):
 def list_revisions(user, data):
     note = owned_items(user).filter(id=data["id"]).first()
     if note is None:
-        raise no_item([data["id"]])
+        raise no_item(user, [data["id"]])
     if note.kind != Item.Kind.NOTE:
         raise ToolError(f"Only notes have revisions, and this item is a {note.kind}.")
     revisions = Revision.objects.filter(item=note).order_by("-created_at")
@@ -648,7 +768,7 @@ class RevisionArguments(serializers.Serializer):
 
 def get_revision(user, data):
     revision = Revision.objects.filter(
-        owner=user, id=data["revision_id"], item__isnull=False
+        owner=user, id=data["revision_id"], item__in=owned_items(user).values("pk")
     ).first()
     if revision is None:
         raise ToolError(
@@ -798,7 +918,7 @@ def add_to_board(user, data):
 def owned_note(user, note_id):
     note = owned_items(user).filter(id=note_id).first()
     if note is None:
-        raise no_item([note_id])
+        raise no_item(user, [note_id])
     if note.kind != Item.Kind.NOTE:
         raise ToolError(f"Only notes can be published, and this item is a {note.kind}.")
     return note
@@ -1343,6 +1463,7 @@ TOOLS = {
         Tool(
             name="list_inbox",
             permission=Permission.READ,
+            whole_account=True,
             title="List the inbox",
             description=(
                 "What is waiting in the inbox to be sorted, newest first, as "
@@ -1574,6 +1695,7 @@ TOOLS = {
         Tool(
             name="list_boards",
             permission=Permission.READ,
+            whole_account=True,
             title="List boards",
             description=(
                 "Every board (a canvas where the user lays items out in "
@@ -1588,6 +1710,7 @@ TOOLS = {
         Tool(
             name="get_board",
             permission=Permission.READ,
+            whole_account=True,
             title="Get a board",
             description=(
                 "What is on a board, in reading order (top to bottom, left to "
@@ -1606,6 +1729,7 @@ TOOLS = {
         Tool(
             name="add_to_board",
             permission=Permission.EDIT,
+            whole_account=True,
             title="Add items to a board",
             description=(
                 "Puts existing items on a board, where the app puts new "
@@ -1624,6 +1748,7 @@ TOOLS = {
         Tool(
             name="publish_note",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Publish a note",
             description=(
                 "Makes a note public: anyone with its address can read it, "
@@ -1658,6 +1783,7 @@ TOOLS = {
         Tool(
             name="unpublish_note",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Unpublish a note",
             description=(
                 "Makes a public note private again: its address stops "
@@ -1673,6 +1799,7 @@ TOOLS = {
         Tool(
             name="get_page",
             permission=Permission.READ,
+            whole_account=True,
             title="Get a note's page settings",
             description=(
                 "A published note's page settings, as Page settings in the "
@@ -1692,6 +1819,7 @@ TOOLS = {
         Tool(
             name="update_page",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Update a note's page settings",
             description=(
                 "Changes some of a published note's page settings; an empty "
@@ -1725,6 +1853,7 @@ TOOLS = {
         Tool(
             name="list_blogs",
             permission=Permission.READ,
+            whole_account=True,
             title="List blogs",
             description=(
                 "The user's blogs on their own domains: each one's domain, "
@@ -1747,6 +1876,7 @@ TOOLS = {
         Tool(
             name="create_blog",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Create a blog",
             description=(
                 "Sets up a blog on a domain the user owns, showing the "
@@ -1790,6 +1920,7 @@ TOOLS = {
         Tool(
             name="update_blog",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Update a blog",
             description=(
                 "Changes some of a blog's settings: the same ones as "
@@ -1820,6 +1951,7 @@ TOOLS = {
         Tool(
             name="verify_blog",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Verify a blog's domain",
             description=(
                 "Looks up the blog's TXT record, once the user says they "
@@ -1843,6 +1975,7 @@ TOOLS = {
         Tool(
             name="list_blog_posts",
             permission=Permission.READ,
+            whole_account=True,
             title="List a blog's posts",
             description=(
                 "The notes on a blog: those filed in its collection or the "
@@ -1864,6 +1997,7 @@ TOOLS = {
         Tool(
             name="set_redirects",
             permission=Permission.PUBLISH,
+            whole_account=True,
             title="Set a blog's redirects",
             description=(
                 "Sends readers of old addresses on a blog's domain to new "
@@ -1906,6 +2040,7 @@ TOOLS = {
         Tool(
             name="list_redirects",
             permission=Permission.READ,
+            whole_account=True,
             title="List a blog's redirects",
             description=(
                 "A blog's redirects, by old path: where each one sends "

@@ -201,13 +201,45 @@ fails with a message saying which permission is missing.
 They are BrainBro's own: the OAuth scope stays `brainbro` for every app.
 Personal tokens have them all, since they can use the whole API.
 
+## Limiting a connection to some collections
+
+Any connection, an app or a personal token, reaches either the whole account
+(the default) or only some collections. Choose it on the page where you allow
+an app, when creating a personal token, or later in *Settings* → *AI
+assistants* (*Permissions* for an app, *Collections* for a token). Use it to
+keep an assistant's memory apart from the rest of your notes, or to give each
+of several assistants its own space.
+
+A limited connection uses the same tools, but only finds what is in its
+collections and in the collections inside them:
+
+- Search, reading, lists and history leave everything else out. An id out of
+  reach is "not found", and the message says which collections the
+  connection reaches.
+- What it captures goes into its collection, not the inbox, where it could no
+  longer find it. With several collections it has to say which one
+  (`collection_id`).
+- It can file items it reaches into collections it reaches, and create
+  collections inside them.
+- The tools about the whole account are hidden: the inbox, boards,
+  publishing, blogs and redirects.
+- A limited personal token only works on `/api/mcp`, like an app: the rest
+  of the API doesn't know about limits.
+- If its collections are deleted, it reaches nothing (never the whole
+  account) until you choose others.
+
+The assistant is told at the start of each conversation which collections it
+reaches. Changes apply right away, though an assistant may need a new chat to
+notice them.
+
 ## Personal tokens
 
 In *Access*, open *New personal token* and *Create token* with a name (what it's for). The token is shown once; BrainBro
 only keeps a hash of it. It never expires: *Revoke* stops it.
 
 A personal token acts as you on the whole API, `Authorization: Bearer
-<token>`, with the same access as the app (your data only). It can't create,
+<token>`, with the same access as the app (your data only), unless it is
+limited to some collections (see above). It can't create,
 list or revoke tokens: that only works signed in to the app. Scripts can use
 it too:
 
@@ -225,7 +257,7 @@ See `apps/mcp/tools.py`. Nothing deletes.
 | `get_item` | One item in full: a note's Markdown and its version |
 | `get_items` | Several items in full in one call, saying which ids weren't found |
 | `list_inbox` | What is waiting in the inbox, in the order the app shows |
-| `list_collections` | Every collection, with its parent and item count |
+| `list_collections` | Every collection (the ones it reaches, for a limited connection), with its parent and item count |
 | `list_collection_items` | A collection's items, in the order you sorted them |
 | `create_collection` | A new collection (project, area or resource), optionally inside another |
 | `capture` | A new note or link, with a title, in the inbox or straight into a collection; `idempotency_key` makes retries safe |
