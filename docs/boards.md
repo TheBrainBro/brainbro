@@ -66,7 +66,7 @@ Saves must send the current version.
 
 ### Items that go away
 
-An item moved to the [trash](trash.md) is taken off every board it is on, with the edges
+An item moved to [Deleted](deleted.md) is taken off every board it is on, with the edges
 that pointed at it, and doesn't come back when restored. An item deleted for good some other
 way drops out of `Board.items` (cascade), and its node is filtered out when the board is
 read; the next save removes it for good, along with any edges that pointed at it.

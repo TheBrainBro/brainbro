@@ -6,7 +6,7 @@ files. It is not a backup of the app (that's the `pg_dump` in
 [backups.md](backups.md)): it's for the user, and has to make
 sense without BrainBro.
 
-What is in the [trash](trash.md) is left out.
+What is in [Deleted](deleted.md) is left out.
 
 ## The format
 

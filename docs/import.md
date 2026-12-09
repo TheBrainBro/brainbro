@@ -40,7 +40,7 @@ instead of its Markdown files, so nothing is lost on the way
 - **Ids:** everything keeps its id when no one on this server has it yet;
   otherwise it gets one made from the old id and your account, the same on
   every import. Something whose id you already have is already here (imported
-  before, never deleted, or in the [trash](trash.md)) and is left as it is,
+  before, never deleted, or in [Deleted](deleted.md)) and is left as it is,
   counted as `existing`. So importing the same export twice adds nothing, and
   importing it after deleting a few things for good brings back just those.
 - **Versions:** an export with a newer `export_version` than this server

@@ -17,7 +17,7 @@ by someone else always starts a new revision. Moving around a board (panning,
 zooming) is not a change.
 
 Revisions are kept for as long as their note or board exists, and go with it
-when it is deleted for good. While a note is in the [trash](trash.md), its history is kept
+when it is deleted for good. While a note is in [Deleted](deleted.md), its history is kept
 but out of reach. Notes and boards from before the history existed start
 with one revision: what they held then.
 
