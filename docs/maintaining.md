@@ -12,6 +12,8 @@ Every open issue has exactly one workflow label:
   ready to close.
 - `status: blocked`: work started and cannot continue until a concrete dependency or
   decision is resolved. The blocker is recorded in an issue comment.
+- `status: merged`: all of its required scope is on `develop`, waiting for a release. If
+  only part of it is merged, it stays `status: in-progress`.
 
 An assignment by itself does not mean work has started: the label changes to
 `status: in-progress` when implementation, research or validation begins.
@@ -23,6 +25,7 @@ issues instead.
 - Next work: `is:issue is:open label:"status: pending" -label:epic`
 - Active work: `is:issue is:open label:"status: in-progress"`
 - Needs unblocking: `is:issue is:open label:"status: blocked"`
+- Waiting for a release: `is:issue is:open label:"status: merged"`
 
 Pull requests reference issues with `Refs`, never `Closes` or `Fixes`, so GitHub does not
 close anything on merge. An issue is closed by hand once all of its required scope is in a

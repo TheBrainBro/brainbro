@@ -143,7 +143,8 @@ Git flow: `develop` is the integration branch and `main` only receives releases.
 
 Opening the pull request moves the issues it references from `status: pending` to
 `status: in-progress`, and closing an issue removes its status label
-([issue-status.yml](.github/workflows/issue-status.yml)). `status: blocked` is set by hand.
+([issue-status.yml](.github/workflows/issue-status.yml)). `status: blocked` and
+`status: merged` (all of the issue's work is on `develop`) are set by hand.
 
 Before asking for review, `make test` and `make lint` pass and you have tried the change in
 the app.
