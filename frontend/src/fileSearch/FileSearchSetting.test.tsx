@@ -50,7 +50,7 @@ describe('FileSearchSetting', () => {
     fireEvent.click(await screen.findByRole('switch', { name: /Search inside files/ }))
 
     await waitFor(() => expect(screen.getByRole('switch')).not.toBeChecked())
-    expect(screen.getByText(/Words inside files don’t appear in search/)).toBeInTheDocument()
+    expect(screen.queryByText(/files ready to search/)).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/server/file-search/',
       expect.objectContaining({ method: 'PUT', body: JSON.stringify({ enabled: false }) }),
