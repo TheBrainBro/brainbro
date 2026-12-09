@@ -214,7 +214,7 @@ export const es: Messages = {
     disconnectNamed: 'Desconectar {name}',
     revokeNamed: 'Revocar {name}',
     personalIntro:
-      'Para scripts y herramientas que envían un token en vez de iniciar sesión. Funciona hasta que lo revoques.',
+      'Para lo que no puede iniciar sesión en BrainBro: un asistente que solo acepta un token en una cabecera (como la API de Grok, o Claude Code con --header), o un script que usa la API. Los asistentes que inician sesión no lo necesitan. Funciona hasta que lo revoques. <docs>Cómo funcionan los tokens</docs>',
     tokenName: 'Nombre del token',
     tokenPlaceholder: 'Para qué es, como un script de copias',
     create: 'Crear token',

@@ -165,6 +165,17 @@ describe('TokensPanel', () => {
     expect(await screen.findByText('No app or token has access yet.')).toBeInTheDocument()
   })
 
+  it('says what a personal token is for, with a link to the docs', () => {
+    renderPanel([])
+    fireEvent.click(screen.getByRole('button', { name: 'New personal token' }))
+
+    expect(screen.getByText(/can't sign in to BrainBro/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'How tokens work' })).toHaveAttribute(
+      'href',
+      'https://github.com/TheBrainBro/brainbro/blob/main/docs/mcp.md#personal-tokens',
+    )
+  })
+
   it('needs a name', () => {
     renderPanel([])
     fireEvent.click(screen.getByRole('button', { name: 'New personal token' }))

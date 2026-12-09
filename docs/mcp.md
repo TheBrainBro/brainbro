@@ -234,18 +234,42 @@ notice them.
 
 ## Personal tokens
 
+**Sign in or use a token?** Sign in whenever the assistant offers it (Claude,
+ChatGPT, Grok, Hermes Agent, Claude Code with `/mcp`): you choose its
+permissions and what it reaches, it only gets the MCP endpoint, and
+*Disconnect* stops it. A personal token is for what can't sign in:
+
+- An assistant or MCP client that only takes a header,
+  `Authorization: Bearer <token>`: the Grok API, Claude Code with `--header`,
+  other clients without OAuth.
+- A script of yours calling the REST API, like a backup or an import.
+
+A token works until you revoke it and has every permission. Limit it to some
+collections (see above) when an assistant only needs part of your BrainBro;
+it then works on `/api/mcp` only.
+
 In *Access*, open *New personal token* and *Create token* with a name (what it's for). The token is shown once; BrainBro
 only keeps a hash of it. It never expires: *Revoke* stops it.
 
-A personal token acts as you on the whole API, `Authorization: Bearer
-<token>`, with the same access as the app (your data only), unless it is
-limited to some collections (see above). It can't create,
-list or revoke tokens: that only works signed in to the app. Scripts can use
-it too:
+A personal token acts as you, `Authorization: Bearer <token>`, with the same
+access as the app (your data only), on two things:
+
+- **The MCP endpoint**, `/api/mcp`: the [tools](#tools) below. This is the
+  stable way to work with BrainBro from outside, and what assistants use.
+- **The REST API**, `/api/...`: what the web app itself calls (items,
+  collections, boards, search, history, export, import, blogs...). It is the
+  app's internal API: there is no full reference (some feature pages describe
+  their part), and it may change from one version to the next. Scripts can
+  use it, knowing that.
 
 ```sh
 curl -H "Authorization: Bearer $BRAINBRO_TOKEN" https://brainbro.example.com/api/items/?status=inbox
 ```
+
+Some things only work signed in to the app, never with a token: creating,
+listing or revoking tokens, invitations, allowing an app (OAuth), and the
+server settings (email, public address, Telegram). A token limited to some
+collections only gets the MCP endpoint (see above).
 
 ## Tools
 
