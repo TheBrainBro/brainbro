@@ -39,8 +39,9 @@ disk. To free the space now, delete it forever.
 
 ## For assistants (MCP)
 
-Assistants can't delete yet. Anything they delete in the future goes to Deleted too, and
-the Deleted view names them.
+An assistant with the Delete permission can delete items with the `delete` tool. What it
+deletes goes to Deleted too, like anything deleted in the app, and can be restored for 30
+days. The permission starts off for connected apps; see [MCP](mcp.md#permissions).
 
 ## API
 
