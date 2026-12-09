@@ -4,7 +4,7 @@ name: Issue status
 # - a pull request referencing an issue (`Ref #N` in its body) moves it from
 #   `status: pending`, or no status, to `status: in-progress`;
 # - closing an issue removes its `status:` labels.
-# `status: blocked` is set by hand and never touched here.
+# `status: blocked` and `status: merged` are set by hand and never touched here.
 #
 # pull_request_target, so it can label from pull requests opened from forks.
 # It never checks out or runs the pull request's code, and reads the body only
@@ -35,9 +35,11 @@ jobs:
             | grep -oE '#[0-9]+' | tr -d '#' | sort -un || true)
           for n in $issues; do
             issue=$(gh api "repos/$REPO/issues/$n" 2>/dev/null) || continue
-            # Skip pull requests, closed issues, and issues already in progress or blocked.
+            # Skip pull requests, closed issues, and issues already in progress, blocked
+            # or merged (a release pull request references merged issues again).
             skip=$(jq -r '.pull_request != null or .state != "open"
-              or ([.labels[].name] | any(. == "status: in-progress" or . == "status: blocked"))' <<< "$issue")
+              or ([.labels[].name] | any(. == "status: in-progress" or . == "status: blocked"
+                or . == "status: merged"))' <<< "$issue")
             [ "$skip" = true ] && continue
             if jq -e '[.labels[].name] | index("status: pending")' <<< "$issue" > /dev/null; then
               gh api -X DELETE "repos/$REPO/issues/$n/labels/status:%20pending" > /dev/null
