@@ -815,19 +815,12 @@ class ArchiveArguments(serializers.Serializer):
     )
 
 
-@transaction.atomic
 def archive(user, data):
     items = owned_items_by_id(user, data["item_ids"])
-    # Membership-based reach changes during triage itself. Freeze the
-    # authorized IDs before removing their collection memberships.
-    ids = list(items.order_by("id").select_for_update().values_list("id", flat=True))
-    if missing := set(data["item_ids"]) - set(ids):
-        raise no_item(user, missing)
-    authorized = Item.objects.filter(owner=user, id__in=ids)
-    triage(authorized, Action.ARCHIVE)
-    # Scoped credentials cannot read the items after archival, but still
-    # need an explicit receipt for the IDs authorized above.
-    return {**summaries(user, ids), "archived_ids": ids}
+    triage(items, Action.ARCHIVE)
+    # Not the items: out of their collections, a limited connection no
+    # longer reaches them.
+    return {"archived": data["item_ids"]}
 
 
 class DeleteArguments(ArchiveArguments):

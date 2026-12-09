@@ -230,6 +230,9 @@ def triage(items, action, collections=()):
     Returns the trash entries `delete` made, to undo it.
     """
     Action = TriageSerializer.Action
+    # Fixed ids: `items` may be filtered through the collections this takes
+    # them out of, and would match nothing by the time their status changes.
+    items = Item.objects.filter(pk__in=list(items.values_list("pk", flat=True)))
     items_changed(items)
     if action == Action.DELETE:
         return trash_items(items)
