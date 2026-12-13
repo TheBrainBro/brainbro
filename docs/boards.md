@@ -71,7 +71,8 @@ that pointed at it, and doesn't come back when restored. An item deleted for goo
 way drops out of `Board.items` (cascade), and its node is filtered out when the board is
 read; the next save removes it for good, along with any edges that pointed at it.
 Archived items keep their node. The first time an inbox item is placed on a board it becomes
-`organized`; taking it off a board doesn't send it back to the inbox.
+`organized`. Taken off a board, an organized item goes back to the top of the inbox if it is on
+no other board and in no collection; see [Inbox and collections](inbox-and-collections.md#where-an-item-is).
 
 ## API
 
