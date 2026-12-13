@@ -14,7 +14,8 @@ A self-hosted second brain: capture links, notes, images and files with zero fri
 - **Notes** in Markdown, linked to each other with `[[Title]]` ([wikilinks.md](docs/wikilinks.md)),
   edited live from several devices at once, with their version history.
 - **Boards:** infinite canvases where items are laid out in space ([boards.md](docs/boards.md)).
-  **Collections** that nest, and a **graph** of how everything ties together.
+  **Collections** that nest ([inbox-and-collections.md](docs/inbox-and-collections.md)), and a
+  **graph** of how everything ties together.
 - **Search** by words and by meaning, with a model that runs on your server
   ([search.md](docs/search.md)).
 - **AI assistants** (Claude, ChatGPT and others) read from and write to it through MCP

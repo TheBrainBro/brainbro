@@ -14,6 +14,12 @@ API and how it is built, for whoever works on the code.
 
 ## Using BrainBro
 
+**Start here**
+
+| Page | What it covers |
+|---|---|
+| [Inbox and collections](inbox-and-collections.md) | Capturing, sorting it later, the archive, and when to use a collection or a board |
+
 **Capture and view**
 
 | Page | What it covers |
