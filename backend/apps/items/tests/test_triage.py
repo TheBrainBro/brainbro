@@ -1,5 +1,6 @@
 import pytest
 
+from apps.boards.models import Board
 from apps.items.models import Collection, Item
 
 
@@ -65,6 +66,27 @@ def test_unorganize_from_the_last_collection_goes_back_to_the_inbox_on_top(
     assert not notes[0].collections.exists()
     top = Item.objects.filter(status="inbox").order_by("-inbox_rank").first()
     assert top == notes[0]
+
+
+def test_unorganize_from_the_last_collection_stays_organized_on_a_board(
+    api, user, notes
+):
+    work = Collection.objects.create(owner=user, name="Work")
+    board = Board.objects.create(owner=user, title="Ideas")
+    notes[0].collections.add(work)
+    board.items.add(notes[0])
+    Item.objects.filter(id=notes[0].id).update(status="organized")
+
+    response = triage(
+        api, ids=[str(notes[0].id)], action="unorganize", collections=[str(work.id)]
+    )
+
+    assert response.status_code == 200
+    assert response.json()[0]["status"] == "organized"
+    notes[0].refresh_from_db()
+    assert notes[0].status == "organized"
+    assert not notes[0].collections.exists()
+    assert list(notes[0].boards.all()) == [board]
 
 
 def test_unorganize_requires_a_collection(api, notes):
