@@ -241,8 +241,13 @@ def triage(items, action, collections=()):
         CollectionItem.objects.filter(
             item__in=items, collection__in=collections
         ).delete()
-        # Out of its last collection, it goes back to the inbox, on top.
-        items.filter(status=Item.Status.ORGANIZED, collections__isnull=True).update(
+        # Out of its last collection and on no board, it goes back to the
+        # inbox, on top.
+        items.filter(
+            status=Item.Status.ORGANIZED,
+            collections__isnull=True,
+            boards__isnull=True,
+        ).update(
             status=Item.Status.INBOX,
             inbox_rank=rank_now(),
             updated_at=timezone.now(),
