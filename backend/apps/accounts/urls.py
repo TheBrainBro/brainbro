@@ -29,4 +29,5 @@ urlpatterns = [
     path("oauth/register/", oauth.RegisterView.as_view(), name="oauth-register"),
     path("oauth/authorize/", oauth.AuthorizeView.as_view(), name="oauth-authorize"),
     path("oauth/token/", oauth.TokenView.as_view(), name="oauth-token"),
+    path("oauth/revoke/", oauth.RevokeView.as_view(), name="oauth-revoke"),
 ]

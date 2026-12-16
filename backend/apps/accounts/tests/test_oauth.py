@@ -136,7 +136,13 @@ def test_the_authorization_server_lists_its_endpoints(anonymous):
     assert metadata["issuer"] == "http://testserver"
     assert metadata["authorization_endpoint"] == "http://testserver/oauth/authorize"
     assert metadata["code_challenge_methods_supported"] == ["S256"]
-    for endpoint in ("token_endpoint", "registration_endpoint"):
+    assert metadata["revocation_endpoint"] == "http://testserver/api/auth/oauth/revoke/"
+    assert metadata["revocation_endpoint_auth_methods_supported"] == [
+        "none",
+        "client_secret_post",
+        "client_secret_basic",
+    ]
+    for endpoint in ("token_endpoint", "registration_endpoint", "revocation_endpoint"):
         # There, and answering in OAuth terms.
         path = urlsplit(metadata[endpoint]).path
         assert "error" in anonymous.post(path, {}).json()
@@ -381,6 +387,153 @@ def test_revoking_a_connected_app_disconnects_it(anonymous, browser):
         },
     )
     assert refreshed.json()["error"] == "invalid_grant"
+
+
+# Revocation (RFC 7009)
+
+
+def revoke(client, client_id, token, headers=None, **extra):
+    return client.post(
+        "/api/auth/oauth/revoke/",
+        {"token": token, "client_id": client_id} | extra,
+        headers=headers,
+    )
+
+
+def refresh(client, client_id, refresh_token, **extra):
+    return client.post(
+        "/api/auth/oauth/token/",
+        {
+            "grant_type": "refresh_token",
+            "refresh_token": refresh_token,
+            "client_id": client_id,
+        }
+        | extra,
+    )
+
+
+def connect_with_secret(anonymous, browser):
+    registered = register(
+        anonymous, token_endpoint_auth_method="client_secret_post"
+    ).json()
+    client_id, secret = registered["client_id"], registered["client_secret"]
+    code = allow(browser, client_id)["code"]
+    response = swap(anonymous, client_id, code, client_secret=secret)
+    assert response.status_code == 200, response.json()
+    return client_id, secret, response.json()
+
+
+def assert_disconnected(anonymous, browser, client_id, tokens, **auth):
+    assert browser.get("/api/auth/tokens/").json() == []
+    assert mcp(tokens["access_token"]).status_code == 401
+    refreshed = refresh(anonymous, client_id, tokens["refresh_token"], **auth)
+    assert refreshed.json()["error"] == "invalid_grant"
+
+
+@pytest.mark.parametrize(
+    ("kind", "hint"),
+    [
+        ("refresh_token", "refresh_token"),
+        ("access_token", "access_token"),
+        ("refresh_token", None),
+        # A wrong hint doesn't stop it.
+        ("access_token", "refresh_token"),
+    ],
+)
+def test_an_app_disconnects_itself(anonymous, browser, kind, hint):
+    client_id, tokens = connect(anonymous, browser)
+    extra = {"token_type_hint": hint} if hint else {}
+
+    response = revoke(anonymous, client_id, tokens[kind], **extra)
+
+    assert response.status_code == 200
+    assert response["Cache-Control"] == "no-store"
+    assert_disconnected(anonymous, browser, client_id, tokens)
+
+
+@pytest.mark.parametrize("kind", ["refresh_token", "access_token"])
+def test_an_app_with_a_secret_disconnects_itself(anonymous, browser, kind):
+    client_id, secret, tokens = connect_with_secret(anonymous, browser)
+
+    response = revoke(anonymous, client_id, tokens[kind], client_secret=secret)
+
+    assert response.status_code == 200
+    assert_disconnected(anonymous, browser, client_id, tokens, client_secret=secret)
+
+
+def test_an_app_can_send_its_secret_as_basic_auth_to_revoke(anonymous, browser):
+    client_id, secret, tokens = connect_with_secret(anonymous, browser)
+    basic = base64.b64encode(f"{client_id}:{secret}".encode()).decode()
+
+    response = revoke(
+        anonymous,
+        "",
+        tokens["refresh_token"],
+        headers={"Authorization": f"Basic {basic}"},
+    )
+
+    assert response.status_code == 200
+    assert ApiToken.objects.count() == 0
+
+
+@pytest.mark.parametrize("secret", [None, "wrong"])
+def test_revoking_needs_the_app_s_secret(anonymous, browser, secret):
+    client_id, _, tokens = connect_with_secret(anonymous, browser)
+    extra = {"client_secret": secret} if secret else {}
+
+    response = revoke(anonymous, client_id, tokens["refresh_token"], **extra)
+
+    assert response.status_code == 401
+    assert response.json()["error"] == "invalid_client"
+    assert mcp(tokens["access_token"]).status_code == 200
+
+
+def test_an_unknown_app_can_t_revoke(anonymous, browser):
+    _, tokens = connect(anonymous, browser)
+
+    response = revoke(anonymous, "not-a-client", tokens["refresh_token"])
+
+    assert response.status_code == 401
+    assert ApiToken.objects.count() == 1
+
+
+def test_an_app_can_t_revoke_another_app_s_token(anonymous, browser):
+    _, tokens = connect(anonymous, browser)
+    other = registered(anonymous)
+
+    for kind in ("refresh_token", "access_token"):
+        response = revoke(anonymous, other, tokens[kind])
+        assert response.status_code == 200
+
+    assert mcp(tokens["access_token"]).status_code == 200
+    assert len(browser.get("/api/auth/tokens/").json()) == 1
+
+
+def test_an_unknown_or_revoked_token_changes_nothing(anonymous, browser):
+    client_id, tokens = connect(anonymous, browser)
+    assert revoke(anonymous, client_id, tokens["refresh_token"]).status_code == 200
+    _, others = connect(anonymous, browser)
+
+    for token in ("not-a-token", tokens["refresh_token"], tokens["access_token"]):
+        assert revoke(anonymous, client_id, token).status_code == 200
+
+    assert mcp(others["access_token"]).status_code == 200
+
+
+def test_an_app_can_t_revoke_a_personal_token(anonymous, user):
+    client_id = registered(anonymous)
+    _, key = ApiToken.issue(user, "Laptop")
+
+    assert revoke(anonymous, client_id, key).status_code == 200
+    assert ApiToken.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_revoking_needs_a_token(anonymous):
+    response = revoke(anonymous, registered(anonymous), "")
+
+    assert response.status_code == 400
+    assert response.json()["error"] == "invalid_request"
 
 
 # Permissions

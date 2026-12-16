@@ -179,6 +179,10 @@ MCP authorization spec describes:
 4. It swaps the one-time code (PKCE, S256) for a token at
    `/api/auth/oauth/token/`. Tokens last an hour and come with a refresh
    token; refreshing replaces both.
+5. To disconnect, the app revokes either of its tokens at
+   `/api/auth/oauth/revoke/` (token revocation, RFC 7009), authenticating as
+   it does for tokens. That ends the whole connection: both tokens stop
+   working and the app leaves your list.
 
 A connected app shows up in the list with your tokens; *Disconnect* stops it
 and its refresh token right away. Connected apps can only use the MCP
