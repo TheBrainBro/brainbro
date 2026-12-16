@@ -33,7 +33,7 @@ An item is in one of three places:
 |---|---|
 | Organize it into a collection | Organized. It also stays in the collections it was in. |
 | Place it on a board | Organized, if it was in the inbox. |
-| Take it out of its last collection | The top of the inbox, even if it is on a board. |
+| Take it out of its last collection | The top of the inbox, if it is on no board. Otherwise it stays organized. |
 | Take it off a board, or delete the board | The top of the inbox, if it was organized and is in no collection and on no other board. Otherwise it stays where it is. |
 | Archive it | Archived. It leaves its collections. |
 | Move it to the inbox | The top of the inbox. It leaves its collections. |
