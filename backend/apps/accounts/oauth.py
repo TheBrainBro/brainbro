@@ -11,6 +11,8 @@ and the metadata that lets them find all of it from the MCP URL alone.
    user, signed in, allows it (`authorize`). The app gets a one-time code.
 4. It swaps the code for a token (`token`), an `ApiToken` with an hour of
    life and a refresh token, renewed the same way.
+5. To disconnect, it revokes either token (`revoke`), which ends the whole
+   connection.
 
 Connected apps show up with the personal tokens, and revoke the same way.
 """
@@ -24,6 +26,7 @@ from urllib.parse import urlencode, urlsplit
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.authentication import SessionAuthentication
@@ -34,7 +37,7 @@ from rest_framework.views import APIView
 from apps.items.models import Collection
 
 from .discovery import AUTH_METHODS, SCOPE, base_url, same_resource
-from .limits import OAUTH_REGISTER, OAUTH_TOKEN, TOO_MANY, WINDOW
+from .limits import OAUTH_REGISTER, OAUTH_REVOKE, OAUTH_TOKEN, TOO_MANY, WINDOW
 from .logos import LOCAL_HOSTS, app_logo, is_local
 from .models import ApiToken, AuthorizationCode, OAuthClient, Permission
 
@@ -280,7 +283,7 @@ class TokenView(APIView):
 
     def _answer(self, request):
         data = request.data
-        client = self._client(request)
+        client = authenticated_client(request)
         if client is None:
             return oauth_error("invalid_client", "Unknown client.", status=401)
         grant = data.get("grant_type")
@@ -289,26 +292,6 @@ class TokenView(APIView):
         if grant == "refresh_token":
             return self._refresh(request, client)
         return oauth_error("unsupported_grant_type", "Use a code or a refresh token.")
-
-    def _client(self, request):
-        """The client, checked against its secret when it has one."""
-        client_id = request.data.get("client_id", "")
-        secret = request.data.get("client_secret", "")
-        header = request.headers.get("Authorization", "")
-        if header.startswith("Basic "):
-            try:
-                decoded = base64.b64decode(header[6:]).decode()
-            except ValueError:
-                return None
-            client_id, _, secret = decoded.partition(":")
-        client = OAuthClient.objects.filter(id=parse_uuid(client_id)).first()
-        if client is None:
-            return None
-        if client.secret_hash and not hmac.compare_digest(
-            client.secret_hash, ApiToken.hash(secret)
-        ):
-            return None
-        return client
 
     def _swap_code(self, request, client):
         data = request.data
@@ -354,6 +337,60 @@ class TokenView(APIView):
         if token is None or not token.owner.is_active:
             return oauth_error("invalid_grant", "The refresh token is invalid.")
         return issued(token)
+
+
+class RevokeView(APIView):
+    """
+    RFC 7009: an app disconnects itself. Either of its tokens ends the whole
+    connection, so it leaves *Connected apps* and both tokens stop working.
+    A token that is unknown, already revoked or another app's gets the same
+    200, so the answer says nothing about which tokens exist.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        # An app revokes once, when it disconnects: every call counts.
+        if OAUTH_REVOKE.exceeded(request):
+            return too_many_attempts()
+        client = authenticated_client(request)
+        if client is None:
+            return oauth_error("invalid_client", "Unknown client.", status=401)
+        key = request.data.get("token", "")
+        if not key:
+            return oauth_error("invalid_request", "Send the token to revoke.")
+        # `token_type_hint` only speeds up the search, which is one query
+        # here: both kinds are looked up whatever it says.
+        hashed = ApiToken.hash(key)
+        ApiToken.objects.filter(
+            Q(key_hash=hashed) | Q(refresh_hash=hashed), client=client
+        ).delete()
+        return no_store(Response(status=status.HTTP_200_OK))
+
+
+def authenticated_client(request):
+    """
+    The app calling the token or revocation endpoint, checked against its
+    secret when it has one: in the body or as HTTP Basic.
+    """
+    client_id = request.data.get("client_id", "")
+    secret = request.data.get("client_secret", "")
+    header = request.headers.get("Authorization", "")
+    if header.startswith("Basic "):
+        try:
+            decoded = base64.b64decode(header[6:]).decode()
+        except ValueError:
+            return None
+        client_id, _, secret = decoded.partition(":")
+    client = OAuthClient.objects.filter(id=parse_uuid(client_id)).first()
+    if client is None:
+        return None
+    if client.secret_hash and not hmac.compare_digest(
+        client.secret_hash, ApiToken.hash(secret)
+    ):
+        return None
+    return client
 
 
 def issued(token):
