@@ -81,6 +81,7 @@ describe('InboxPage', () => {
     renderInbox({ archived: true })
 
     expect(await screen.findByText('Old idea')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Archive' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Archive' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Inbox' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: 'To inbox' })).toBeInTheDocument()
