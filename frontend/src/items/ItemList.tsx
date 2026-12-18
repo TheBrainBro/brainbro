@@ -32,6 +32,7 @@ import {
   type TriageAction,
 } from './api'
 import { useUndoDelete } from '../trash/api'
+import { startItemsDrag } from './itemDrag'
 import { triageMessage, undoTriage, useUndoAction } from './triage'
 
 const LAYOUT: Record<ViewMode, string> = {
@@ -51,7 +52,8 @@ type Departure = { item: Item; box: Box }
  * Items with triage: per-card actions, multi-select and keyboard shortcuts
  * (j/k move, Enter open a note, x select, o organize, e archive, # delete,
  * Esc clear). With `sortable`, items can be dragged to a new place in that
- * list (the others make way as it moves), or moved with Alt+↑/↓.
+ * list (the others make way as it moves), or moved with Alt+↑/↓. In a
+ * collection, they can also be dragged onto another collection on the page.
  */
 export function ItemList({
   items,
@@ -279,6 +281,12 @@ export function ItemList({
           if (!sortable || leaving) return
           setDragging(item.id)
           event.dataTransfer.effectAllowed = 'move'
+          // Out of a collection, it can be dropped on another one: the
+          // selection goes with it when it is part of it.
+          if (sortable.collection) {
+            const ids = visibleSelection.includes(item.id) ? visibleSelection : [item.id]
+            startItemsDrag(event, { ids, from: sortable.collection })
+          }
         }}
         onDragOver={(event) => !leaving && dragOver(event, item)}
         onDragEnd={() => {

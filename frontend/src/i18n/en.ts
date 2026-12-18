@@ -575,6 +575,7 @@ export const en = {
       other: 'Organized {count} items into {into}',
     },
     organized: { one: 'Organized {count} item', other: 'Organized {count} items' },
+    movedInto: { one: 'Moved {count} item to {into}', other: 'Moved {count} items to {into}' },
     tookOutOf: { one: 'Took {count} item out of {into}', other: 'Took {count} items out of {into}' },
     tookOut: {
       one: 'Took {count} item out of the collection',
