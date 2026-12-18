@@ -182,6 +182,22 @@ export function useSearch(q: string) {
   })
 }
 
+/** An item close in meaning to another, with the passage that makes it so. */
+export type RelatedItem = { item: Item; passage: string }
+
+// Its chunks are remade about a minute after it changes.
+const RELATED_POLL_MS = 60_000
+
+/** Items related to `id` by what they mean (archived included); empty without the embedder. */
+export function useRelated(id: string | null) {
+  return useQuery({
+    queryKey: [...itemKey(id ?? ''), 'related'],
+    queryFn: () => api<RelatedItem[]>(`/items/${id}/related/`),
+    enabled: Boolean(id),
+    refetchInterval: RELATED_POLL_MS,
+  })
+}
+
 /** The titles `[[Title]]` links find notes by, in the order they are tried. */
 export function useNoteTitleList() {
   return useQuery({

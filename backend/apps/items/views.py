@@ -45,6 +45,7 @@ from .notes import sync_images
 from .ordering import move_collection, move_in_collection, move_in_inbox
 from .passage_search import locations
 from .ranges import file_response
+from .related import passage, related_to
 from .search import find, normalize
 from .serializers import (
     ITEM_PREFETCH,
@@ -480,6 +481,31 @@ class ItemViewSet(
                     "matches": hits[item_id],
                 }
                 for item_id in found
+                if item_id in items
+            ]
+        )
+
+    @action(detail=True, methods=["get"])
+    def related(self, request, pk=None):
+        """
+        Other items close in meaning to this one, archived included, as
+        `[{"item", "passage"}]`: the passage is the part of the item that
+        makes it related. Empty without the embedder.
+        """
+        item = self.get_object()
+        found = related_to(item)
+        items = (
+            Item.objects.filter(owner=request.user)
+            .prefetch_related(*ITEM_PREFETCH)
+            .in_bulk([item_id for item_id, _ in found])
+        )
+        return Response(
+            [
+                {
+                    "item": self.get_serializer(items[item_id]).data,
+                    "passage": passage(text, items[item_id]),
+                }
+                for item_id, text in found
                 if item_id in items
             ]
         )

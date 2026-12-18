@@ -1113,6 +1113,7 @@ export const en = {
     saveFailedWhy: "Couldn't save: {error}",
     retry: 'Retry',
     back: 'Back',
+    related: 'Related',
   },
   editor: {
     label: 'Note',

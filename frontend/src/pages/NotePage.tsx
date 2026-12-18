@@ -32,6 +32,7 @@ import { ApiError } from '../lib/api'
 import { NoteEditor } from '../notes/NoteEditor'
 import { NotePrint } from '../notes/NotePrint'
 import { PageSettingsDialog } from '../notes/PageSettingsDialog'
+import { RelatedItems } from '../notes/RelatedItems'
 import { Peers } from '../notes/Peers'
 import { VisibilityMenu } from '../notes/VisibilityMenu'
 import { forgetLiveNote, useLiveNote, type LiveNote, type LiveStatus } from '../notes/live'
@@ -369,6 +370,7 @@ function NoteWorkspace({
       ) : (
         <EditorSkeleton />
       )}
+      {noteId && <RelatedItems noteId={noteId} />}
     </Frame>
   )
 }

@@ -1127,6 +1127,7 @@ export const es: Messages = {
     saveFailedWhy: 'No se pudo guardar: {error}',
     retry: 'Reintentar',
     back: 'Volver',
+    related: 'Relacionado',
   },
   editor: {
     label: 'Nota',

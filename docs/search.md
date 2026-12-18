@@ -67,6 +67,16 @@ in the editor instead. Esc or ⌘K closes the palette.
 
 The capture box keeps `/` to focus it; ⌘K used to focus it too.
 
+## Related items
+
+Under a note, *Related* lists up to five other items close in meaning to it, archived ones
+included, each with the passage that makes it related. A note opens in the editor, anything
+else in the viewer. The list is hidden when nothing is close enough, and without the
+embedder.
+
+It follows what the note said when its chunks were last made, about a minute after an edit,
+and checks again every minute while the note is open.
+
 ## How it works
 
 Each item has two columns that Postgres generates and keeps up to date on every save
@@ -144,6 +154,11 @@ stored with its 384-number vector in `ItemChunk` (`pgvector`; `apps/items/embedd
 - **No index on the vectors:** each search compares against every chunk of the user's
   items, which takes milliseconds at a personal scale. An HNSW index would drop matches
   filtered out after the index lookup.
+- **Related items:** a note's first 16 chunks are compared with every chunk of the user's
+  other items, using the vectors already stored: nothing is sent to the embedder. Each item
+  counts by its closest chunk, with the same 0.35 threshold as search, and that chunk
+  (without its title) is the passage shown. Sample content and album images are left out
+  (`apps/items/related.py`).
 - **Without the embedder** (`EMBEDDER_URL` empty, or the container down) search goes by
   words alone, and items wait to be embedded until it is back.
 - **Changing the model** means new vectors for everything: a migration that empties
@@ -158,6 +173,7 @@ leave both columns out (`ItemManager`): only searches read them.
 | Method | Path | |
 | --- | --- | --- |
 | `GET` | `/api/items/search/?q=<text>` | The best 20 matches as `[{"item", "album_image", "matches"}]`, archived included. `album_image` is the id of the image that matched when `item` is an album, else `null`. |
+| `GET` | `/api/items/<id>/related/` | Up to five items close in meaning to `<id>`, closest first, as `[{"item", "passage"}]`, archived included. Empty without the embedder or until the item's text has been embedded. |
 | `GET` | `/api/items/?q=<text>` | The usual list (album images left out, other filters apply), with the same matching, sorted by relevance. The board's *Add items* panel uses it. |
 
 Each entry in `matches` contains a short `text` excerpt, `page`, `start_seconds` and
