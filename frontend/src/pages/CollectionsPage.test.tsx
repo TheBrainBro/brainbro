@@ -511,3 +511,110 @@ describe('Collections grid', () => {
     )
   })
 })
+
+describe('Moving items into a collection by dragging', () => {
+  /** A drag that keeps what it carries, as a browser's does. */
+  function carrying() {
+    const data = new Map<string, string>()
+    return {
+      effectAllowed: '',
+      dropEffect: '',
+      get types() {
+        return [...data.keys()]
+      },
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) ?? '',
+    }
+  }
+
+  function triageCalls() {
+    return fetchMock.mock.calls
+      .filter(([url]) => url === '/api/items/triage/')
+      .map(([, init]) => JSON.parse(String((init as RequestInit).body)))
+  }
+
+  const entry = (text: string) => screen.getByText(text).closest('li')!
+
+  function dragOnto(from: HTMLElement, target: HTMLElement, dataTransfer = carrying()) {
+    fireEvent.dragStart(from, { dataTransfer })
+    fireEvent.dragOver(target, { dataTransfer })
+    fireEvent.drop(target, { dataTransfer })
+    fireEvent.dragEnd(from, { dataTransfer })
+  }
+
+  it('moves an item dropped on a collection inside, and undoes it', async () => {
+    collections = [work, clients]
+    collectionItems = [note('a', 'First', 'work'), note('b', 'Second', 'work')]
+    renderCollection('work')
+    await screen.findByText('First')
+    const inside = screen.getByRole('list', { name: 'Collections inside' })
+    dragOnto(entry('First'), within(inside).getByRole('link', { name: /Clients/ }))
+
+    await waitFor(() =>
+      expect(triageCalls()).toEqual([
+        { ids: ['a'], action: 'organize', collections: ['clients'] },
+        { ids: ['a'], action: 'unorganize', collections: ['work'] },
+      ]),
+    )
+    expect(await screen.findByText('Moved 1 item to Clients')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(triageCalls().slice(2)).toEqual([
+        { ids: ['a'], action: 'organize', collections: ['work'] },
+        { ids: ['a'], action: 'unorganize', collections: ['clients'] },
+      ]),
+    )
+  })
+
+  it('moves the whole selection when a selected item is dragged', async () => {
+    collections = [work, clients]
+    collectionItems = [note('a', 'First', 'work'), note('b', 'Second', 'work'), note('c', 'Third', 'work')]
+    renderCollection('work')
+    await screen.findByText('First')
+    fireEvent.click(within(entry('First')).getByRole('checkbox', { name: 'Select' }))
+    fireEvent.click(within(entry('Third')).getByRole('checkbox', { name: 'Select' }))
+    const inside = screen.getByRole('list', { name: 'Collections inside' })
+    dragOnto(entry('Third'), within(inside).getByRole('link', { name: /Clients/ }))
+
+    await waitFor(() =>
+      expect(triageCalls()[0]).toEqual({
+        ids: ['a', 'c'],
+        action: 'organize',
+        collections: ['clients'],
+      }),
+    )
+    expect(await screen.findByText('Moved 2 items to Clients')).toBeInTheDocument()
+  })
+
+  it('moves an item up to a collection in the breadcrumb, not to all collections', async () => {
+    collections = [work, clients, acme]
+    collectionItems = [note('a', 'First', 'acme')]
+    renderCollection('acme')
+    await screen.findByText('First')
+    const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' })
+
+    dragOnto(entry('First'), within(breadcrumb).getByRole('link', { name: 'Collections' }))
+    await act(async () => {})
+    expect(triageCalls()).toEqual([])
+
+    dragOnto(entry('First'), within(breadcrumb).getByRole('link', { name: 'Work' }))
+    await waitFor(() =>
+      expect(triageCalls()).toEqual([
+        { ids: ['a'], action: 'organize', collections: ['work'] },
+        { ids: ['a'], action: 'unorganize', collections: ['acme'] },
+      ]),
+    )
+  })
+
+  it('leaves drags that are not items alone', async () => {
+    collections = [work, clients]
+    renderCollection('work')
+    const inside = await screen.findByRole('list', { name: 'Collections inside' })
+    const card = within(inside).getByRole('link', { name: /Clients/ })
+    const files = { ...carrying(), types: ['Files'] }
+    fireEvent.dragOver(card, { dataTransfer: files })
+    fireEvent.drop(card, { dataTransfer: files })
+    await act(async () => {})
+    expect(triageCalls()).toEqual([])
+  })
+})
