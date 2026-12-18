@@ -17,22 +17,36 @@ import { isEditable } from '../lib/dom'
 import { MOD } from '../lib/keys'
 import { EmptyState, ErrorState } from '../ui/states'
 
-const TABS: { to: string; label: MessageKey; icon: LucideIcon }[] = [
-  { to: '/', label: 'inbox.inbox', icon: Inbox },
-  { to: '/archive', label: 'inbox.archive', icon: Archive },
-  { to: '/deleted', label: 'inbox.trash', icon: Trash2 },
+type InboxTab = 'inbox' | 'archive' | 'deleted'
+
+const TABS: { tab: InboxTab; to: string; label: MessageKey; icon: LucideIcon }[] = [
+  { tab: 'inbox', to: '/', label: 'inbox.inbox', icon: Inbox },
+  { tab: 'archive', to: '/archive', label: 'inbox.archive', icon: Archive },
+  { tab: 'deleted', to: '/deleted', label: 'inbox.trash', icon: Trash2 },
 ]
 
 /**
  * The page's name as its title, then inbox, archive and deleted as icons:
  * one page each, the current one marked.
  */
-export function InboxTabs({ title }: { title: string }) {
+export function InboxTabs({ current }: { current: InboxTab }) {
   const t = useT()
   return (
     // On a phone the title takes its own line, and what follows it wraps below.
     <div className="mr-auto flex w-full items-center gap-3 sm:w-auto">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      {/* Every name sits in the same cell, so the title is as wide as the longest
+          and the icons stay put from page to page. */}
+      <h1 className="grid text-2xl font-semibold">
+        {TABS.map(({ tab, label }) => (
+          <span
+            key={tab}
+            aria-hidden={tab !== current || undefined}
+            className={`col-start-1 row-start-1 ${tab === current ? '' : 'invisible'}`}
+          >
+            {t(label)}
+          </span>
+        ))}
+      </h1>
       <nav
         aria-label={t('inbox.tabs')}
         className="flex items-center rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-900"
@@ -94,7 +108,7 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
           <div className="mb-3 flex min-h-9 flex-wrap items-center gap-x-2 gap-y-3">
-            <InboxTabs title={archived ? t('inbox.archive') : t('inbox.inbox')} />
+            <InboxTabs current={archived ? 'archive' : 'inbox'} />
             <div className="ml-auto flex items-center gap-2">
               <OriginFilter value={origin} onChange={setOrigin} />
               <ViewModeSwitch mode={mode} onChange={setMode} />

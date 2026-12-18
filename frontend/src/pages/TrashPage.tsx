@@ -67,7 +67,7 @@ export function TrashPage() {
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
           <div className="mb-3 flex min-h-9 flex-wrap items-center gap-x-2 gap-y-3">
-            <InboxTabs title={t('trash.title')} />
+            <InboxTabs current="deleted" />
             {entries.length > 0 && (
               <button
                 type="button"
