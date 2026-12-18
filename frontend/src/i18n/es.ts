@@ -578,6 +578,10 @@ export const es: Messages = {
       other: '{count} elementos organizados en {into}',
     },
     organized: { one: '{count} elemento organizado', other: '{count} elementos organizados' },
+    movedInto: {
+      one: '{count} elemento movido a {into}',
+      other: '{count} elementos movidos a {into}',
+    },
     tookOutOf: {
       one: '{count} elemento quitado de {into}',
       other: '{count} elementos quitados de {into}',
