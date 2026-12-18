@@ -692,7 +692,6 @@ export const en = {
     capturing: 'Capturing',
   },
   trash: {
-    title: 'Deleted',
     hint: 'What you or an assistant delete waits here for 30 days, then it is deleted for good.',
     nothing: 'Nothing deleted',
     nothingHint: 'Deleted items and collections wait here for 30 days, in case you want them back.',

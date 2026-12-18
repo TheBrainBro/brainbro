@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -131,5 +131,23 @@ describe('auth routing', () => {
       RequestInit,
     ]
     expect(new Headers(init.headers).get('X-CSRFToken')).toBe('abc123')
+  })
+})
+
+describe('inbox section', () => {
+  it('keeps the inbox marked in the top bar from archive and deleted, with a way back', async () => {
+    vi.stubGlobal('fetch', vi.fn(signedIn))
+    renderAt('/archive')
+
+    expect(await screen.findByRole('heading', { name: 'Archive' })).toBeInTheDocument()
+    const topBar = screen.getByRole('banner')
+    expect(within(topBar).getByRole('link', { name: 'Inbox' })).toHaveClass('text-accent-600')
+    expect(within(topBar).getByRole('link', { name: 'Boards' })).not.toHaveClass('text-accent-600')
+
+    const main = screen.getByRole('main')
+    expect(within(main).getByRole('link', { name: 'Archive' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(within(main).getByRole('link', { name: 'Inbox' }))
+    expect(await screen.findByRole('heading', { name: 'Inbox' })).toBeInTheDocument()
+    expect(within(main).queryByRole('link', { name: 'Inbox' })).not.toBeInTheDocument()
   })
 })

@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 
 import { useLogout, useSession } from '../auth/session'
 import { useT, type MessageKey } from '../i18n/i18n'
@@ -20,10 +20,17 @@ import { Avatar } from '../settings/Avatar'
 import { combo } from '../lib/keys'
 import { Logo, Wordmark } from './Logo'
 
-type Section = { to: string; label: MessageKey; icon: LucideIcon; end?: boolean }
+type Section = {
+  to: string
+  label: MessageKey
+  icon: LucideIcon
+  end?: boolean
+  /** Other pages that belong to the section and keep it marked. */
+  within?: string[]
+}
 
 const sections: Section[] = [
-  { to: '/', label: 'layout.inbox', icon: Inbox, end: true },
+  { to: '/', label: 'layout.inbox', icon: Inbox, end: true, within: ['/archive', '/deleted'] },
   { to: '/collections', label: 'layout.collections', icon: Library },
   { to: '/boards', label: 'layout.boards', icon: LayoutDashboard },
   { to: '/graph', label: 'layout.graph', icon: Network },
@@ -82,8 +89,10 @@ export function TopBar({
   )
 }
 
-function SectionLink({ to, label, icon: Icon, end }: Section) {
+function SectionLink({ to, label, icon: Icon, end, within = [] }: Section) {
   const t = useT()
+  const { pathname } = useLocation()
+  const inside = within.some((page) => pathname === page || pathname.startsWith(`${page}/`))
   return (
     <NavLink
       to={to}
@@ -91,7 +100,7 @@ function SectionLink({ to, label, icon: Icon, end }: Section) {
       aria-label={t(label)}
       className={({ isActive }) =>
         `group/tip relative flex h-9 w-12 items-center justify-center rounded-lg transition ${
-          isActive
+          isActive || inside
             ? 'bg-white text-accent-600 shadow-sm dark:bg-zinc-800 dark:text-accent-300'
             : 'text-zinc-500 hover:bg-white/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100'
         }`

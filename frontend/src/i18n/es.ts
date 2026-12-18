@@ -701,7 +701,6 @@ export const es: Messages = {
     capturing: 'Capturando',
   },
   trash: {
-    title: 'Eliminados',
     hint: 'Lo que tú o un asistente eliminan espera aquí 30 días; después se elimina para siempre.',
     nothing: 'Nada eliminado',
     nothingHint: 'Los elementos y colecciones eliminados esperan aquí 30 días, por si quieres recuperarlos.',
