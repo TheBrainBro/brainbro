@@ -85,7 +85,7 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
             <Link
               to="/notes/new"
               aria-label={t('inbox.newNote')}
-              className="button-outline group/tip relative px-3 py-1.5"
+              className="button-primary group/tip relative flex shrink-0 items-center gap-1.5 whitespace-nowrap"
             >
               <SquarePen className="size-4" aria-hidden="true" />
               <span className="hidden sm:inline">{t('inbox.newNote')}</span>
