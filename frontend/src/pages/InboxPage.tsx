@@ -19,52 +19,61 @@ import { EmptyState, ErrorState } from '../ui/states'
 
 type InboxTab = 'inbox' | 'archive' | 'deleted'
 
-const TABS: { tab: InboxTab; to: string; label: MessageKey; icon: LucideIcon }[] = [
-  { tab: 'inbox', to: '/', label: 'inbox.inbox', icon: Inbox },
-  { tab: 'archive', to: '/archive', label: 'inbox.archive', icon: Archive },
-  { tab: 'deleted', to: '/deleted', label: 'inbox.trash', icon: Trash2 },
+const NAMES: Record<InboxTab, MessageKey> = {
+  inbox: 'inbox.inbox',
+  archive: 'inbox.archive',
+  deleted: 'inbox.trash',
+}
+
+const VIEWS: { to: string; label: MessageKey; icon: LucideIcon }[] = [
+  { to: '/archive', label: 'inbox.archive', icon: Archive },
+  { to: '/deleted', label: 'inbox.trash', icon: Trash2 },
 ]
 
-/**
- * The page's name as its title, then inbox, archive and deleted as icons:
- * one page each, the current one marked.
- */
-export function InboxTabs({ current }: { current: InboxTab }) {
+/** The page's name as its title; in archive and deleted, after a link back to the inbox. */
+export function InboxTitle({ current }: { current: InboxTab }) {
   const t = useT()
   return (
     // On a phone the title takes its own line, and what follows it wraps below.
-    <div className="mr-auto flex w-full items-center gap-3 sm:w-auto">
-      {/* Every name sits in the same cell, so the title is as wide as the longest
-          and the icons stay put from page to page. */}
-      <h1 className="grid text-2xl font-semibold">
-        {TABS.map(({ tab, label }) => (
-          <span
-            key={tab}
-            aria-hidden={tab !== current || undefined}
-            className={`col-start-1 row-start-1 ${tab === current ? '' : 'invisible'}`}
+    <div className="mr-auto flex w-full items-baseline gap-2 text-2xl font-semibold sm:w-auto">
+      {current !== 'inbox' && (
+        <>
+          <Link
+            to="/"
+            className="rounded-md text-zinc-400 transition hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200"
           >
-            {t(label)}
+            {t('inbox.inbox')}
+          </Link>
+          <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
+            /
           </span>
-        ))}
-      </h1>
-      <nav
-        aria-label={t('inbox.tabs')}
-        className="flex items-center rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-900"
-      >
-        {TABS.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end
-            aria-label={t(label)}
-            className="group/tip relative flex size-8 items-center justify-center rounded-md text-zinc-500 transition hover:text-zinc-900 aria-[current=page]:bg-white aria-[current=page]:text-accent-600 aria-[current=page]:shadow-xs dark:hover:text-zinc-100 dark:aria-[current=page]:bg-zinc-800 dark:aria-[current=page]:text-accent-300"
-          >
-            <Icon className="size-4" aria-hidden="true" />
-            <span className="tooltip top-full mt-2">{t(label)}</span>
-          </NavLink>
-        ))}
-      </nav>
+        </>
+      )}
+      <h1>{t(NAMES[current])}</h1>
     </div>
+  )
+}
+
+/** Archive and deleted as icons, the current one marked. */
+export function InboxViews() {
+  const t = useT()
+  return (
+    <nav
+      aria-label={t('inbox.tabs')}
+      className="flex items-center rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-900"
+    >
+      {VIEWS.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          aria-label={t(label)}
+          className="group/tip relative flex size-8 items-center justify-center rounded-md text-zinc-500 transition hover:text-zinc-900 aria-[current=page]:bg-white aria-[current=page]:text-accent-600 aria-[current=page]:shadow-xs dark:hover:text-zinc-100 dark:aria-[current=page]:bg-zinc-800 dark:aria-[current=page]:text-accent-300"
+        >
+          <Icon className="size-4" aria-hidden="true" />
+          <span className="tooltip top-full mt-2">{t(label)}</span>
+        </NavLink>
+      ))}
+    </nav>
   )
 }
 
@@ -108,8 +117,9 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
           <div className="mb-3 flex min-h-9 flex-wrap items-center gap-x-2 gap-y-3">
-            <InboxTabs current={archived ? 'archive' : 'inbox'} />
+            <InboxTitle current={archived ? 'archive' : 'inbox'} />
             <div className="ml-auto flex items-center gap-2">
+              <InboxViews />
               <OriginFilter value={origin} onChange={setOrigin} />
               <ViewModeSwitch mode={mode} onChange={setMode} />
               <Link
