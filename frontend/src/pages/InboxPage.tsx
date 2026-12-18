@@ -1,10 +1,10 @@
-import { Archive, Bot, Inbox, SquarePen } from 'lucide-react'
+import { Archive, Bot, Inbox, SquarePen, Trash2, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router'
 
 import { useCapturePipeline } from '../capture/context'
 import { PendingCard } from '../capture/PendingCard'
-import { rich, useT } from '../i18n/i18n'
+import { rich, useT, type MessageKey } from '../i18n/i18n'
 import { CaptureBox } from '../items/CaptureBox'
 import { ItemList } from '../items/ItemList'
 import { ItemListSkeleton } from '../items/ItemListSkeleton'
@@ -17,25 +17,40 @@ import { isEditable } from '../lib/dom'
 import { MOD } from '../lib/keys'
 import { EmptyState, ErrorState } from '../ui/states'
 
-const TAB =
-  'rounded-md px-1 text-2xl font-semibold transition aria-[current=page]:text-zinc-900 dark:aria-[current=page]:text-zinc-100 text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-400'
+const TABS: { to: string; label: MessageKey; icon: LucideIcon }[] = [
+  { to: '/', label: 'inbox.inbox', icon: Inbox },
+  { to: '/archive', label: 'inbox.archive', icon: Archive },
+  { to: '/deleted', label: 'inbox.trash', icon: Trash2 },
+]
 
-/** Inbox, archive and deleted: one page each, side by side. */
-export function InboxTabs() {
+/**
+ * The page's name as its title, then inbox, archive and deleted as icons:
+ * one page each, the current one marked.
+ */
+export function InboxTabs({ title }: { title: string }) {
   const t = useT()
   return (
-    // On a phone the tabs take their own line, and what follows them wraps below.
-    <nav aria-label={t('inbox.tabs')} className="mr-auto flex w-full items-baseline gap-3 sm:w-auto">
-      <NavLink to="/" end className={TAB}>
-        {t('inbox.inbox')}
-      </NavLink>
-      <NavLink to="/archive" className={TAB}>
-        {t('inbox.archive')}
-      </NavLink>
-      <NavLink to="/deleted" className={TAB}>
-        {t('inbox.trash')}
-      </NavLink>
-    </nav>
+    // On a phone the title takes its own line, and what follows it wraps below.
+    <div className="mr-auto flex w-full items-center gap-3 sm:w-auto">
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      <nav
+        aria-label={t('inbox.tabs')}
+        className="flex items-center rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-900"
+      >
+        {TABS.map(({ to, label, icon: Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end
+            aria-label={t(label)}
+            className="group/tip relative flex size-8 items-center justify-center rounded-md text-zinc-500 transition hover:text-zinc-900 aria-[current=page]:bg-white aria-[current=page]:text-accent-600 aria-[current=page]:shadow-xs dark:hover:text-zinc-100 dark:aria-[current=page]:bg-zinc-800 dark:aria-[current=page]:text-accent-300"
+          >
+            <Icon className="size-4" aria-hidden="true" />
+            <span className="tooltip top-full mt-2">{t(label)}</span>
+          </NavLink>
+        ))}
+      </nav>
+    </div>
   )
 }
 
@@ -79,8 +94,7 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
           <div className="mb-3 flex min-h-9 flex-wrap items-center gap-x-2 gap-y-3">
-            <h1 className="sr-only">{archived ? t('inbox.archive') : t('inbox.inbox')}</h1>
-            <InboxTabs />
+            <InboxTabs title={archived ? t('inbox.archive') : t('inbox.inbox')} />
             <div className="ml-auto flex items-center gap-2">
               <OriginFilter value={origin} onChange={setOrigin} />
               <ViewModeSwitch mode={mode} onChange={setMode} />
