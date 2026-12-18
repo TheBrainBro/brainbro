@@ -56,6 +56,8 @@ let triages: { ids: string[]; action: string }[]
 let server: FakeLiveServer
 // When set, creating a note waits for it: as a slow network would.
 let captureGate: Promise<void> | null
+// What each note is related to, by its id.
+let related: Record<string, { item: Item; passage: string }[]>
 
 function setUp() {
   items = []
@@ -63,6 +65,7 @@ function setUp() {
   captures = []
   triages = []
   captureGate = null
+  related = {}
   // Notes open live: the server builds each one's document from its body.
   server = new FakeLiveServer((id) => items.find((item) => item.id === id)?.body ?? '')
   vi.stubGlobal('WebSocket', server.WebSocket)
@@ -106,6 +109,8 @@ function setUp() {
     if (url === '/api/revisions/r1/') {
       return jsonResponse({ id: 'r1', item: 'n1', title: '', body: items[0].body, by: 'Claude', via: 'mcp' })
     }
+    const relatedTo = url.match(/^\/api\/items\/([^/]+)\/related\/$/)
+    if (relatedTo) return jsonResponse(related[relatedTo[1]] ?? [])
     const detail = url.match(/^\/api\/items\/([^/]+)\/$/)
     if (detail) {
       const item = items.find((candidate) => candidate.id === detail[1])
@@ -360,5 +365,45 @@ describe('NotePage', () => {
     expect(event.defaultPrevented).toBe(true)
     await waitFor(() => expect(print).toHaveBeenCalledOnce())
     expect(document.querySelector('.print-root')).toHaveTextContent('short note')
+  })
+})
+
+describe('NotePage related items', () => {
+  it('lists what the note is related to, with the passage that relates it', async () => {
+    const trip = makeItem({ id: 'n2', title: 'Trip budget', status: 'archived' })
+    items = [makeItem({ id: 'n1', body: 'Planning the Paris trip' }), trip]
+    related = { n1: [{ item: trip, passage: '- Hotels near the Louvre, 3 nights' }] }
+    renderAt('/notes/n1')
+
+    const section = (await screen.findByText('Related')).closest('details')!
+    expect(section).toHaveAttribute('open')
+    const row = within(section).getByRole('button', { name: /Trip budget/ })
+    expect(row).toHaveTextContent('Archived')
+    // Without the Markdown list marker.
+    expect(row).toHaveTextContent(/Archived\s*Hotels near the Louvre, 3 nights$/)
+  })
+
+  it('opens a related note, and then shows what that one is related to', async () => {
+    const trip = makeItem({ id: 'n2', title: 'Trip budget', body: 'Money' })
+    const flights = makeItem({ id: 'n3', title: 'Flights' })
+    items = [makeItem({ id: 'n1', body: 'Planning the Paris trip' }), trip, flights]
+    related = {
+      n1: [{ item: trip, passage: 'Hotels' }],
+      n2: [{ item: flights, passage: 'Booked for May' }],
+    }
+    renderAt('/notes/n1')
+
+    fireEvent.click(await screen.findByRole('button', { name: /Trip budget/ }))
+    expect(screen.getByTestId('location')).toHaveTextContent('/notes/n2')
+    expect(await screen.findByRole('button', { name: /Flights/ })).toHaveTextContent('Booked for May')
+    expect(screen.queryByRole('button', { name: /Trip budget/ })).not.toBeInTheDocument()
+  })
+
+  it('shows nothing when no item is related', async () => {
+    items = [makeItem({ id: 'n1', body: 'Planning the Paris trip' })]
+    renderAt('/notes/n1')
+    await editor()
+
+    expect(screen.queryByText('Related')).not.toBeInTheDocument()
   })
 })
