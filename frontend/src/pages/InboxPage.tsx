@@ -24,7 +24,8 @@ const TAB =
 export function InboxTabs() {
   const t = useT()
   return (
-    <nav aria-label={t('inbox.tabs')} className="mr-auto flex items-baseline gap-3">
+    // On a phone the tabs take their own line, and what follows them wraps below.
+    <nav aria-label={t('inbox.tabs')} className="mr-auto flex w-full items-baseline gap-3 sm:w-auto">
       <NavLink to="/" end className={TAB}>
         {t('inbox.inbox')}
       </NavLink>
@@ -77,20 +78,22 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
       {/* The header keeps one width; only the list below follows the view mode. */}
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
-          <div className="mb-3 flex min-h-9 items-center gap-2">
+          <div className="mb-3 flex min-h-9 flex-wrap items-center gap-x-2 gap-y-3">
             <h1 className="sr-only">{archived ? t('inbox.archive') : t('inbox.inbox')}</h1>
             <InboxTabs />
-            <OriginFilter value={origin} onChange={setOrigin} />
-            <ViewModeSwitch mode={mode} onChange={setMode} />
-            <Link
-              to="/notes/new"
-              aria-label={t('inbox.newNote')}
-              className="button-primary group/tip relative flex shrink-0 items-center gap-1.5 whitespace-nowrap"
-            >
-              <SquarePen className="size-4" aria-hidden="true" />
-              <span className="hidden sm:inline">{t('inbox.newNote')}</span>
-              <span className="tooltip top-full mt-2">{t('inbox.newNoteKey')}</span>
-            </Link>
+            <div className="ml-auto flex items-center gap-2">
+              <OriginFilter value={origin} onChange={setOrigin} />
+              <ViewModeSwitch mode={mode} onChange={setMode} />
+              <Link
+                to="/notes/new"
+                aria-label={t('inbox.newNote')}
+                className="button-primary group/tip relative flex shrink-0 items-center gap-1.5 whitespace-nowrap"
+              >
+                <SquarePen className="size-4" aria-hidden="true" />
+                <span className="hidden sm:inline">{t('inbox.newNote')}</span>
+                <span className="tooltip top-full mt-2">{t('inbox.newNoteKey')}</span>
+              </Link>
+            </div>
           </div>
           <CaptureBox />
         </div>

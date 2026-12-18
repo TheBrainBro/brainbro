@@ -66,13 +66,13 @@ export function TrashPage() {
     <div className="keep-gutter px-4 pb-8">
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
-          <div className="mb-3 flex min-h-9 items-center gap-2">
+          <div className="mb-3 flex min-h-9 flex-wrap items-center gap-x-2 gap-y-3">
             <h1 className="sr-only">{t('trash.title')}</h1>
             <InboxTabs />
             {entries.length > 0 && (
               <button
                 type="button"
-                className="button-danger-ghost px-3 py-1.5"
+                className="button-danger-ghost ml-auto px-3 py-1.5"
                 disabled={empty.isPending}
                 onClick={emptyTrash}
               >
