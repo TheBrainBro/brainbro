@@ -246,6 +246,34 @@ describe('live preview', () => {
       '/api/note-images/1/file/',
     )
   })
+
+  it("adds a PDF's first page to its card once it is ready", () => {
+    const pdf = {
+      kind: 'file' as const,
+      file_url: '/api/note-images/1/original/?v=a.pdf',
+      filename: 'Report.pdf',
+      mime: 'application/pdf',
+      size: 2048,
+    }
+    open('![Report.pdf](attachments/1.pdf)\n\nend', {
+      'attachments/1.pdf': { ...pdf, status: 'pending', url: null },
+    })
+    const card = () => view.contentDOM.querySelector('a.markdown-file')!
+    expect(card()).toHaveTextContent('Report.pdf 2 KB')
+    expect(card().querySelector('img')).toBeNull()
+
+    view.dispatch({
+      effects: setNoteImages.of({
+        'attachments/1.pdf': { ...pdf, status: 'ready', url: '/api/note-images/1/file/?v=b' },
+      }),
+    })
+    expect(card()).toHaveAttribute('href', pdf.file_url)
+    expect(card().querySelector('img.markdown-file-preview')).toHaveAttribute(
+      'src',
+      '/api/note-images/1/file/?v=b',
+    )
+    expect(card().querySelector('.markdown-file-label')).toHaveTextContent('Report.pdf 2 KB')
+  })
 })
 
 describe('livePreview link cards', () => {

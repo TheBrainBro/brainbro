@@ -344,7 +344,7 @@ PDF = b"%PDF-1.4\n%%EOF\n"
 @pytest.mark.parametrize(
     "name, content, kind, extension",
     [
-        ("doc.pdf", PDF, "file", "pdf"),
+        ("notes.txt", b"plain text", "file", "txt"),
         ("x.svg", b'<svg xmlns="http://www.w3.org/2000/svg"/>', "file", "svg"),
         ("clip.mp4", (FILES / "clip.mp4").read_bytes(), "video", "mp4"),
         ("voice.mp3", (FILES / "voice.mp3").read_bytes(), "audio", "mp3"),
@@ -360,6 +360,46 @@ def test_any_file_can_be_pasted(api, name, content, kind, extension):
     assert attachment.status == "ready" and not attachment.image
     assert attachment.metadata["filename"] == name
     assert not Item.objects.exists()
+
+
+def pdf_bytes(size=(300, 400), pages=2):
+    output = io.BytesIO()
+    first, *rest = [Image.new("RGB", size, "white") for _ in range(pages)]
+    first.save(output, format="PDF", save_all=True, append_images=rest)
+    return output.getvalue()
+
+
+def test_pasted_pdfs_show_their_first_page(api, django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        response = paste(api, "Report.pdf", pdf_bytes())
+    assert response.status_code == 201
+    attachment = NoteImage.objects.get()
+    assert (attachment.kind, attachment.status) == ("file", "ready")
+    with Image.open(attachment.image) as page:
+        assert page.format == "WEBP"
+        width, height = page.size
+        assert height > width  # portrait, like the page
+    assert response.json()["kind"] == "file"
+
+
+def test_a_pasted_pdf_waits_for_its_first_page(api):
+    paste(api, "Report.pdf", pdf_bytes())
+    attachment = NoteImage.objects.get()
+    assert (attachment.status, attachment.image.name) == ("pending", "")
+
+
+def test_unreadable_pdfs_keep_their_card_without_a_page(
+    api, user, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        src = paste(api, "doc.pdf", PDF).json()["src"]
+    attachment = NoteImage.objects.get()
+    assert (attachment.status, attachment.image.name) == ("failed", "")
+
+    data = save(api, note(user), f"![doc]({src})", django_capture_on_commit_callbacks)
+    entry = data["images"][src]
+    assert entry["url"] is None
+    assert entry["file_url"].startswith(f"/api/note-images/{attachment.id}/original/")
 
 
 def test_pasted_files_have_the_upload_size_limit(api, settings):
@@ -383,7 +423,7 @@ def test_a_note_shows_its_files_by_src(
     file_url = data["images"][src].pop("file_url")
     assert file_url.startswith(f"/api/note-images/{attachment.id}/original/?v=")
     assert data["images"][src] == {
-        "status": "ready",
+        "status": "pending",  # its first page is still to be made
         "url": None,
         "kind": "file",
         "filename": "Report 2026.pdf",
