@@ -241,7 +241,7 @@ def test_tools_are_listed_with_their_schemas(mcp):
         "list_blog_posts",
         "set_redirects",
         "list_redirects",
-        "import_image",
+        "import_file",
     }
     assert tools["capture"]["inputSchema"]["required"] == ["text"]
     assert tools["get_item"]["annotations"]["readOnlyHint"] is True
@@ -1658,7 +1658,7 @@ def web(monkeypatch, settings, tmp_path):
         answer = answers[url]
         if isinstance(answer, Exception):
             raise answer
-        return Fetched(url=url, content_type="image/png", charset=None, content=answer)
+        return Fetched(url=url, content_type="", charset=None, content=answer)
 
     monkeypatch.setattr("apps.mcp.tools.fetch", fetch)
     answers["asked"] = asked
@@ -1668,7 +1668,7 @@ def web(monkeypatch, settings, tmp_path):
 def test_import_an_image(call, user, web):
     web[PNG] = png()
 
-    result = structured(call("import_image", url=PNG))
+    result = structured(call("import_file", url=PNG))
 
     image = NoteImage.objects.get()
     assert image.owner == user
@@ -1686,7 +1686,7 @@ def test_an_image_that_doesnt_fit_is_not_imported(call, settings, web):
     settings.STORAGE_QUOTA = 0
     web[PNG] = png()
 
-    text = failure(call("import_image", url=PNG))
+    text = failure(call("import_file", url=PNG))
 
     assert text.startswith("Not enough storage left")
     assert text.endswith("Nothing was saved.")
@@ -1695,7 +1695,7 @@ def test_an_image_that_doesnt_fit_is_not_imported(call, settings, web):
 
 def test_a_note_that_links_an_imported_image_keeps_it(call, user, web):
     web[PNG] = png()
-    src = structured(call("import_image", url=PNG))["src"]
+    src = structured(call("import_file", url=PNG))["src"]
 
     item = structured(call("capture", text=f"Vienna\n\n![Ring]({src})"))
 
@@ -1707,8 +1707,8 @@ def test_a_note_that_links_an_imported_image_keeps_it(call, user, web):
 def test_the_same_url_twice_is_one_image(call, user, web):
     web[PNG] = png()
 
-    first = structured(call("import_image", url=PNG))
-    again = structured(call("import_image", url=PNG))
+    first = structured(call("import_file", url=PNG))
+    again = structured(call("import_file", url=PNG))
 
     assert first["src"] == again["src"]
     assert web["asked"] == [PNG]
@@ -1716,20 +1716,89 @@ def test_the_same_url_twice_is_one_image(call, user, web):
 
 def test_an_image_a_note_uses_is_downloaded_again(call, user, web):
     web[PNG] = png()
-    src = structured(call("import_image", url=PNG))["src"]
+    src = structured(call("import_file", url=PNG))["src"]
     call("capture", text=f"![]({src})")
 
-    again = structured(call("import_image", url=PNG))
+    again = structured(call("import_file", url=PNG))
 
     # Another note gets its own copy.
     assert again["src"] != src
     assert NoteImage.objects.count() == 2
 
 
+MP4 = "https://teletype.example/files/Vienna%20talk.mp4"
+MP3 = "https://teletype.example/files/interview.mp3"
+PDF = "https://teletype.example/files/notes%20[draft].pdf"
+
+
+def mp4():
+    # An ISO media header is enough to be told apart.
+    return b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 64
+
+
+def mp3():
+    return b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\xff\xfb\x90\x00" * 64
+
+
+def pdf():
+    return b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
+
+
+@pytest.mark.parametrize(
+    ("url", "content", "kind", "markdown"),
+    [
+        (MP4, mp4, "video", "![Vienna talk.mp4]({src})"),
+        (MP3, mp3, "audio", "![interview.mp3]({src})"),
+        (PDF, pdf, "file", "![notes \\[draft\\].pdf]({src})"),
+    ],
+)
+def test_import_any_file(call, user, web, url, content, kind, markdown):
+    web[url] = content()
+
+    result = structured(call("import_file", url=url))
+
+    attachment = NoteImage.objects.get()
+    assert attachment.kind == kind
+    assert attachment.unused_since is not None
+    assert result["kind"] == kind
+    assert result["src"] == attachment.src
+    assert result["markdown"] == markdown.format(src=attachment.src)
+    assert result["size"] == len(web[url])
+    assert "width" not in result
+    assert attachment.original.read() == web[url]
+
+
+def test_a_note_that_links_an_imported_file_keeps_it(call, user, web):
+    web[PDF] = pdf()
+    markdown = structured(call("import_file", url=PDF))["markdown"]
+
+    item = structured(call("capture", text=f"Vienna\n\n{markdown}"))
+
+    attachment = NoteImage.objects.get()
+    assert str(attachment.note_id) == item["id"]
+    assert attachment.unused_since is None
+
+
+def test_an_image_over_its_limit_is_not_imported(call, monkeypatch, web):
+    monkeypatch.setattr("apps.mcp.tools.MAX_PASTED_SIZE", 10)
+    web[PNG] = png()
+
+    assert "The image is over" in failure(call("import_file", url=PNG))
+    assert not NoteImage.objects.exists()
+
+
+def test_a_file_over_the_upload_limit_is_not_imported(call, settings, web):
+    settings.UPLOAD_MAX_SIZE = 10
+    web[PDF] = pdf()
+
+    assert "The file is over" in failure(call("import_file", url=PDF))
+    assert not NoteImage.objects.exists()
+
+
 @pytest.mark.parametrize(
     ("answer", "error"),
     [
-        (b"<html>not an image</html>", "isn't an image"),
+        (b"<!DOCTYPE html><html><body>A post</body></html>", "is a web page"),
         (BlockedURL("Refusing to connect"), "Couldn't download"),
         (TransientFetchError("timeout"), "try again"),
     ],
@@ -1737,12 +1806,12 @@ def test_an_image_a_note_uses_is_downloaded_again(call, user, web):
 def test_what_isn_t_imported(call, web, answer, error):
     web[PNG] = answer
 
-    assert error in failure(call("import_image", url=PNG))
+    assert error in failure(call("import_file", url=PNG))
     assert not NoteImage.objects.exists()
 
 
 def test_only_web_addresses_are_imported(call, web):
-    assert "url" in failure(call("import_image", url="ftp://example.com/a.png"))
+    assert "url" in failure(call("import_file", url="ftp://example.com/a.png"))
 
 
 # Permissions
@@ -1779,7 +1848,7 @@ def test_only_allowed_tools_are_listed(mcp, limit):
 
     tools = listed_tools(mcp)
 
-    assert {"search_items", "get_item", "capture", "import_image"} <= tools
+    assert {"search_items", "get_item", "capture", "import_file"} <= tools
     assert not tools & {"edit_note", "archive", "delete", "publish_note", "create_blog"}
 
 
