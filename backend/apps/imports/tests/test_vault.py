@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -8,6 +9,9 @@ from PIL import Image
 from apps.boards.models import Board
 from apps.imports.vault import VaultError, import_vault
 from apps.items.models import Collection, Item, NoteImage
+
+FILES = Path(__file__).parents[2] / "items" / "tests" / "files"
+PDF = b"%PDF-1.4\n%%EOF\n"
 
 
 @pytest.fixture(autouse=True)
@@ -119,17 +123,105 @@ def test_embedded_images_belong_to_the_note(user):
     assert not Collection.objects.filter(name="assets").exists()
 
 
-def test_other_files_and_missing_images(user):
+def test_embedded_files_belong_to_the_note(user):
+    clip = (FILES / "clip.mp4").read_bytes()
+    voice = (FILES / "voice.mp3").read_bytes()
+
     counts = import_vault(
         user,
         vault(
-            {"Read.md": "![[paper.pdf]] ![[nowhere.png]]", "paper.pdf": b"%PDF-1.4 x"}
+            {
+                "Talk.md": (
+                    "![[talk.mp4|300]] ![[voice.mp3|Intro]]\n\n"
+                    "![](Docs/paper.pdf) ![[paper.pdf#page=2|The paper]]"
+                ),
+                "media/talk.mp4": clip,
+                "media/voice.mp3": voice,
+                "Docs/paper.pdf": PDF,
+                "Docs/loose.pdf": PDF,
+            }
+        ),
+    )
+
+    note = Item.objects.get(kind="note")
+    files = {f.metadata["filename"]: f for f in NoteImage.objects.filter(note=note)}
+    assert {name: f.kind for name, f in files.items()} == {
+        "talk.mp4": "video",
+        "voice.mp3": "audio",
+        "paper.pdf": "file",
+    }
+    assert all(f.source == "pasted" and f.status == "ready" for f in files.values())
+    assert files["paper.pdf"].original.read() == PDF
+    talk, voice_src, paper = (
+        files[n].src for n in ("talk.mp4", "voice.mp3", "paper.pdf")
+    )
+    assert paper.endswith(".pdf")
+    # Without text a card shows the file's name; with it, the text.
+    assert note.body == (
+        f"![]({talk}) ![Intro]({voice_src})\n\n![]({paper}) ![The paper]({paper})"
+    )
+    # Only the file no note embeds is an item.
+    assert counts["files"] == 1
+    loose = Item.objects.get(kind="file")
+    assert loose.metadata["filename"] == "loose.pdf"
+    assert loose.collections.get().name == "Docs"
+    assert not Collection.objects.filter(name="media").exists()
+
+
+def test_embedded_notes_and_missing_files_stay_as_written(user):
+    counts = import_vault(
+        user,
+        vault(
+            {"Read.md": "![[Other]] ![[nowhere.pdf]] ![](gone.mp4)", "Other.md": "x"}
+        ),
+    )
+
+    assert counts["notes"] == 2 and not NoteImage.objects.exists()
+    assert Item.objects.get(title="Read").body == (
+        "![[Other]] ![[nowhere.pdf]] ![](gone.mp4)"
+    )
+
+
+def test_a_file_a_canvas_shows_is_also_an_item(user):
+    canvas = {
+        "nodes": [
+            {
+                "id": "n1",
+                "type": "file",
+                "file": "paper.pdf",
+                "x": 0,
+                "y": 0,
+                "width": 200,
+                "height": 100,
+            }
+        ],
+        "edges": [],
+    }
+
+    counts = import_vault(
+        user,
+        vault(
+            {
+                "Read.md": "![[paper.pdf]]",
+                "paper.pdf": PDF,
+                "Map.canvas": json.dumps(canvas),
+            }
         ),
     )
 
     assert counts["files"] == 1
-    assert Item.objects.get(kind="file").metadata["filename"] == "paper.pdf"
-    assert Item.objects.get(kind="note").body == "![[paper.pdf]] ![[nowhere.png]]"
+    assert NoteImage.objects.get().kind == "file"
+    item = Item.objects.get(kind="file")
+    assert Board.objects.get().items.get() == item
+
+
+def test_files_too_large_for_a_note_stay_items(user, settings):
+    settings.UPLOAD_MAX_SIZE = len(PDF) - 1
+
+    import_vault(user, vault({"Read.md": "![[paper.pdf]]", "paper.pdf": PDF}))
+
+    assert not NoteImage.objects.exists()
+    assert Item.objects.get(kind="note").body == "![[paper.pdf]]"
 
 
 def test_properties_become_a_code_block(user):
