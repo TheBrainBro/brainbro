@@ -64,15 +64,15 @@ describe('WhatsNew', () => {
 describe('a newer release, for admins', () => {
   const update = { version: '1.5.0', url: RELEASE.replace('1.4.0', '1.5.0') }
 
-  it('shows in Settings, Server, General', async () => {
-    renderWith({ update_available: update }, <UpdateAvailable />)
+  it('shows in Settings, Server, General, with the version running', async () => {
+    renderWith({ update_available: update }, <UpdateAvailable withCurrent />)
     expect(
       await screen.findByText('BrainBro 1.5.0 is available. This server runs 1.4.0.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: "What's new" })).toHaveAttribute('href', update.url)
   })
 
-  it('marks the account menu and adds a link to it', async () => {
+  it('marks the account menu and its About', async () => {
     const noop = () => {}
     renderWith(
       { update_available: update },
@@ -81,10 +81,7 @@ describe('a newer release, for admins', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Account (new version available)' }))
     expect(screen.getByTestId('update-dot')).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: /New version available.*1\.5\.0/ })).toHaveAttribute(
-      'href',
-      update.url,
-    )
+    expect(screen.getByRole('menuitem', { name: /^About.*New version available$/ })).toBeInTheDocument()
   })
 
   it('leaves the menu as it was without one', async () => {
@@ -95,6 +92,6 @@ describe('a newer release, for admins', () => {
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Account' }))
     expect(screen.queryByTestId('update-dot')).not.toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: /New version available/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'About' })).toBeInTheDocument()
   })
 })
