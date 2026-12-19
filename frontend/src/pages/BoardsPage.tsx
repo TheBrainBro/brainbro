@@ -1,31 +1,31 @@
-import { LayoutDashboard, Plus } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { LayoutDashboard, Plus } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
 
-import { useBoards, useMoveBoard } from '../boards/api'
-import { BoardDialog } from '../boards/BoardDialog'
-import { useT } from '../i18n/i18n'
-import { timeAgo } from '../lib/time'
-import { useFeedback } from '../ui/feedback'
-import { useSortable } from '../ui/sortable'
-import { EmptyState, ErrorState } from '../ui/states'
-import { useTutorial } from '../onboarding/tutorial'
+import { useBoards, useMoveBoard } from "../boards/api";
+import { BoardDialog } from "../boards/BoardDialog";
+import { useT } from "../i18n/i18n";
+import { timeAgo } from "../lib/time";
+import { useFeedback } from "../ui/feedback";
+import { useSortable } from "../ui/sortable";
+import { EmptyState, ErrorState } from "../ui/states";
+import { useTutorial } from "../onboarding/tutorial";
 
 export function BoardsPage() {
-  const t = useT()
-  const boards = useBoards()
-  const navigate = useNavigate()
-  const { toast } = useFeedback()
-  const [creating, setCreating] = useState(false)
-  const tutorial = useTutorial()
-  const move = useMoveBoard()
+  const t = useT();
+  const boards = useBoards();
+  const navigate = useNavigate();
+  const { toast } = useFeedback();
+  const [creating, setCreating] = useState(false);
+  const tutorial = useTutorial();
+  const move = useMoveBoard();
   const sorted = useSortable(boards.data ?? [], (id, after) =>
     move.mutate(
       { id, after },
-      { onError: (error) => toast({ message: error.message, tone: 'error' }) },
+      { onError: (error) => toast({ message: error.message, tone: "error" }) },
     ),
-  )
-  const some = boards.isSuccess && boards.data.length > 0
+  );
+  const some = boards.isSuccess && boards.data.length > 0;
 
   const newButton = (
     <button
@@ -33,41 +33,47 @@ export function BoardsPage() {
       data-tutorial="board-create"
       className="button-primary flex shrink-0 items-center gap-1.5"
       onClick={() => {
-        setCreating(true)
-        tutorial.complete('boardCreate')
+        setCreating(true);
+        tutorial.complete("boardCreate");
       }}
     >
       <Plus className="size-4" aria-hidden="true" />
-      {t('boards.new')}
+      {t("boards.new")}
     </button>
-  )
+  );
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <div className="mb-6 flex items-center gap-2">
-        <h1 className="mr-auto text-2xl font-semibold">{t('boards.title')}</h1>
+        <h1 className="mr-auto text-2xl font-semibold">{t("boards.title")}</h1>
         {some && newButton}
       </div>
 
       {boards.isPending && (
-        <div role="status" aria-label={t('boards.loading')} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          role="status"
+          aria-label={t("boards.loading")}
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+        >
           {Array.from({ length: 3 }, (_, index) => (
             <div key={index} className="skeleton h-28 rounded-xl" />
           ))}
         </div>
       )}
-      {boards.isError && <ErrorState error={boards.error} onRetry={() => boards.refetch()} />}
+      {boards.isError && (
+        <ErrorState error={boards.error} onRetry={() => boards.refetch()} />
+      )}
       {boards.isSuccess && boards.data.length === 0 && (
         <EmptyState
           icon={LayoutDashboard}
-          title={t('boards.none')}
+          title={t("boards.none")}
           action={newButton}
         >
-          {t('boards.noneHint')}
+          {t("boards.noneHint")}
         </EmptyState>
       )}
       <ul
-        aria-label={t('boards.title')}
+        aria-label={t("boards.title")}
         className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
         {...sorted.listProps}
       >
@@ -87,8 +93,9 @@ export function BoardsPage() {
                 <span className="line-clamp-2 font-medium">{board.title}</span>
               </span>
               <span className="text-xs text-zinc-500">
-                {t('counts.items', { count: board.item_count })} ·{' '}
-                {t('boards.edited', { when: timeAgo(board.updated_at) })}
+                {board.item_count > 0 &&
+                  `${t("counts.items", { count: board.item_count })} · `}
+                {t("boards.edited", { when: timeAgo(board.updated_at) })}
               </span>
             </Link>
           </li>
@@ -99,12 +106,12 @@ export function BoardsPage() {
         <BoardDialog
           onClose={() => setCreating(false)}
           onCreated={(board) => {
-            setCreating(false)
-            tutorial.complete('boardName')
-            navigate(`/boards/${board.id}`)
+            setCreating(false);
+            tutorial.complete("boardName");
+            navigate(`/boards/${board.id}`);
           }}
         />
       )}
     </div>
-  )
+  );
 }
