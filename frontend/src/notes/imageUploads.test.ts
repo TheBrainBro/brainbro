@@ -107,6 +107,30 @@ describe('files pasted or dropped into a note', () => {
     expect(view.state.doc.toString()).toBe('![a](attachments/a.png)\n![b](attachments/b.png)Text')
   })
 
+  it('takes files dropped on an image, a player or a card already in the note', async () => {
+    const upload = vi.fn(async () => ({ src: 'attachments/b.pdf', kind: 'file' as const }))
+    open('Photo:\n\n![a](attachments/a.png)\n\nEnd', { upload, onError: vi.fn() })
+    await settle()
+    vi.spyOn(view, 'posAtCoords').mockReturnValue(6)
+    const pdf = new File(['%PDF'], 'b.pdf', { type: 'application/pdf' })
+
+    const widget = view.contentDOM.querySelector('.cm-md-image')!
+    const over = new Event('dragover', { bubbles: true, cancelable: true })
+    Object.defineProperty(over, 'dataTransfer', { value: transfer([pdf]) })
+    widget.dispatchEvent(over)
+    const event = new Event('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'dataTransfer', { value: transfer([pdf]) })
+    widget.dispatchEvent(event)
+    await settle()
+
+    expect(isClaimed(over)).toBe(true)
+    expect(isClaimed(event)).toBe(true)
+    expect(upload).toHaveBeenCalledOnce()
+    expect(view.state.doc.toString()).toBe(
+      'Photo:![b.pdf](attachments/b.pdf)\n\n![a](attachments/a.png)\n\nEnd',
+    )
+  })
+
   it('reports failed uploads and links the rest', async () => {
     const upload = vi.fn(async (file: File) => {
       if (file.name === 'big.png') throw new Error('The image is too large (max 20 MB).')
