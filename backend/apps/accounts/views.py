@@ -32,7 +32,7 @@ from apps.public.handles import MAX_HANDLE, handle_taken, is_valid_handle
 from .limits import INVITATION, LOGIN, TOO_MANY, WINDOW
 from .models import ApiToken, Invitation, Profile
 from .oauth import PermissionsSerializer, ReachSerializer
-from .quota import QuotaExceeded, check_room, file_size, storage_data
+from .quota import file_size, room_error, storage_data
 
 logger = logging.getLogger(__name__)
 
@@ -383,10 +383,9 @@ def avatar_view(request):
             raise serializers.ValidationError(
                 {"file": "Use a JPEG, PNG, GIF or WebP image under 2 MB."}
             )
-        try:
-            check_room(request.user, len(data), freed=file_size(profile.avatar))
-        except QuotaExceeded as exc:
-            raise serializers.ValidationError({"file": str(exc)}) from None
+        error = room_error(request.user, len(data), freed=file_size(profile.avatar))
+        if error:
+            raise serializers.ValidationError({"file": error})
         profile.avatar.save("avatar.webp", ContentFile(data), save=False)
     else:
         profile.avatar = ""

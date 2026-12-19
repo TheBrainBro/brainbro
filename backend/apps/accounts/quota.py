@@ -40,10 +40,12 @@ class QuotaExceeded(Exception):
     def __init__(self, used, quota):
         self.used = used
         self.quota = quota
-        left = format_size(max(quota - used, 0))
-        super().__init__(
-            f"Not enough storage left: {left} free of {format_size(quota)}."
-        )
+        super().__init__(quota_message(used, quota))
+
+
+def quota_message(used, quota):
+    left = format_size(max(quota - used, 0))
+    return f"Not enough storage left: {left} free of {format_size(quota)}."
 
 
 def format_size(size):
@@ -81,17 +83,35 @@ def _size(name):
         return 0
 
 
+def _overflow(user, size, freed):
+    """(used, quota) when `size` more bytes don't fit, else None."""
+    quota = storage_quota(user)
+    if quota is None:
+        return None
+    used = storage_used(user)
+    if used - freed + size > quota:
+        return used, quota
+    return None
+
+
 def check_room(user, size, freed=0):
     """
     Raises QuotaExceeded unless `size` more bytes fit in `user`'s quota,
     after freeing `freed` (the file a new one replaces).
     """
-    quota = storage_quota(user)
-    if quota is None:
-        return
-    used = storage_used(user)
-    if used - freed + size > quota:
-        raise QuotaExceeded(used, quota)
+    overflow = _overflow(user, size, freed)
+    if overflow:
+        raise QuotaExceeded(*overflow)
+
+
+def room_error(user, size, freed=0):
+    """
+    Like `check_room`, but returns the message for the user instead of
+    raising, or None when the file fits. API views use it: CodeQL flags any
+    exception text sent in a response, even one written for the user.
+    """
+    overflow = _overflow(user, size, freed)
+    return quota_message(*overflow) if overflow else None
 
 
 def file_size(field):

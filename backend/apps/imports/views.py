@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.response import Response
 
-from apps.accounts.quota import QuotaExceeded, check_room
+from apps.accounts.quota import room_error
 
 from .brainbro import source_of
 from .models import Import
@@ -37,10 +37,9 @@ class ImportViewSet(
         markdown = payload.validated_data.get("source") == Import.Source.MARKDOWN
         # The zip itself doesn't count; what it holds is checked as it is
         # imported. With no room left at all, it isn't worth starting.
-        try:
-            check_room(request.user, 1)
-        except QuotaExceeded as exc:
-            raise serializers.ValidationError({"file": str(exc)}) from None
+        error = room_error(request.user, 1)
+        if error:
+            raise serializers.ValidationError({"file": error})
         with transaction.atomic():
             # Concurrent first imports have no job row to lock yet.
             get_user_model().objects.select_for_update(no_key=True).only("pk").get(
