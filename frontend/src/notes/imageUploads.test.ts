@@ -29,11 +29,16 @@ async function settle() {
   view.dispatch({})
 }
 
-function transfer(files: File[], text = '') {
+function transfer(files: File[], text = '', folders: string[] = []) {
   return {
     types: [...(files.length ? ['Files'] : []), ...(text ? ['text/plain'] : [])],
     files,
-    items: files.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file })),
+    items: files.map((file) => ({
+      kind: 'file',
+      type: file.type,
+      getAsFile: () => file,
+      webkitGetAsEntry: () => ({ isDirectory: folders.includes(file.name) }),
+    })),
     getData: (type: string) => (type === 'text/plain' ? text : ''),
     dropEffect: 'none',
   }
@@ -67,7 +72,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('images pasted or dropped into a note', () => {
+describe('files pasted or dropped into a note', () => {
   it('uploads a pasted image and links it where the cursor was, shown from the device', async () => {
     let finish!: (value: { src: string }) => void
     const upload = vi.fn(() => new Promise<{ src: string }>((resolve) => (finish = resolve)))
@@ -78,7 +83,7 @@ describe('images pasted or dropped into a note', () => {
     expect(event.defaultPrevented).toBe(true)
     expect(isClaimed(event)).toBe(true)
     expect(upload).toHaveBeenCalledOnce()
-    expect(view.contentDOM.textContent).toContain('Uploading image…')
+    expect(view.contentDOM.textContent).toContain('Uploading file…')
     // Typed while it uploads: the link still lands where the image was put.
     view.dispatch({ changes: { from: 0, insert: 'Hi. ' } })
 
@@ -117,16 +122,40 @@ describe('images pasted or dropped into a note', () => {
     expect(view.state.doc.toString()).toBe(`![ok](${SRC})`)
   })
 
-  it('leaves other files to the inbox, without reading them into the text', () => {
+  it('puts any other file in the note: videos and audio play, the rest is a card', async () => {
+    const kinds: Record<string, 'video' | 'file'> = { 'clip.mp4': 'video', 'logo.svg': 'file' }
+    const upload = vi.fn(async (file: File) => ({
+      src: `attachments/${file.name}`,
+      kind: kinds[file.name],
+    }))
+    open('', { upload, onError: vi.fn() })
+    const clip = new File(['v'], 'clip.mp4', { type: 'video/mp4' })
+    // SVG can carry scripts: never shown, only downloaded.
+    const svg = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' })
+
+    const event = paste(transfer([clip, svg]))
+    await settle()
+
+    expect(isClaimed(event)).toBe(true)
+    expect(view.state.doc.toString()).toBe(
+      '![clip.mp4](attachments/clip.mp4)\n![logo.svg](attachments/logo.svg)',
+    )
+    const player = view.contentDOM.querySelector('video.markdown-video')
+    expect(player).toHaveAttribute('src', 'blob:local')
+    expect(player).toHaveAttribute('controls')
+    const card = view.contentDOM.querySelector('a.markdown-file')!
+    expect(card).toHaveAttribute('href', 'blob:local')
+    expect(card).toHaveTextContent('logo.svg 6 B')
+  })
+
+  it('leaves a dropped folder to the inbox, without reading it into the text', () => {
     const upload = vi.fn()
     open('Note', { upload, onError: vi.fn() })
-    const text = new File(['secret'], 'notes.txt', { type: 'text/plain' })
+    const folder = new File([''], 'Trip', { type: '' })
 
-    const dropped = drop(transfer([png(), text]))
-    const pasted = paste(transfer([text]))
+    const event = drop(transfer([png(), folder], '', ['Trip']))
 
-    expect(isClaimed(dropped)).toBe(false)
-    expect(isClaimed(pasted)).toBe(false)
+    expect(isClaimed(event)).toBe(false)
     expect(upload).not.toHaveBeenCalled()
     expect(view.state.doc.toString()).toBe('Note')
   })
@@ -141,19 +170,16 @@ describe('images pasted or dropped into a note', () => {
     expect(upload).not.toHaveBeenCalled()
     expect(view.state.doc.toString()).toBe('a1\tb1')
   })
-
-  it('never takes SVG', () => {
-    const upload = vi.fn()
-    open('', { upload, onError: vi.fn() })
-    const svg = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' })
-    expect(isClaimed(paste(transfer([svg])))).toBe(false)
-    expect(upload).not.toHaveBeenCalled()
-  })
 })
 
 describe('altText', () => {
   it('is the file name without its extension or brackets', () => {
     expect(altText(png('[draft] plan.v2.png'))).toBe('draft plan.v2')
     expect(altText(png('.png'))).toBe('image')
+  })
+
+  it('keeps the extension of other files, as their card shows the name', () => {
+    expect(altText(new File([''], 'Report [v2].pdf', { type: 'application/pdf' }))).toBe('Report v2.pdf')
+    expect(altText(new File([''], '[]', { type: '' }))).toBe('file')
   })
 })

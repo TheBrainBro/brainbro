@@ -344,6 +344,33 @@ def test_note_images_come_back(user, other_user, tmp_path):
     assert images["remote"].image.read() == picture("blue", "WEBP")
 
 
+def test_files_in_notes_come_back(user, other_user, tmp_path):
+    note = Item.objects.create(owner=user, kind="note", title="Trip")
+    pasted = NoteImage(
+        owner=user,
+        note=note,
+        source="pasted",
+        kind="file",
+        status="ready",
+        metadata={"filename": "tickets.pdf", "mime": "application/pdf"},
+    )
+    pasted.src = f"attachments/{pasted.id}.pdf"
+    pasted.original.save("original.pdf", ContentFile(b"%PDF-1.4 x"), save=False)
+    pasted.save()
+    note.body = f"![tickets.pdf]({pasted.src})\n"
+    note.save()
+
+    with open(export(user, tmp_path), "rb") as source:
+        import_zip(other_user, source)
+
+    copy = Item.objects.get(owner=other_user)
+    attachment = copy.note_images.get()
+    assert (attachment.kind, attachment.status) == ("file", "ready")
+    assert attachment.src.endswith(".pdf")
+    assert copy.body == f"![tickets.pdf]({attachment.src})\n"
+    assert attachment.original.read() == b"%PDF-1.4 x"
+
+
 def test_a_newer_export_is_refused(user, tmp_path):
     target = export(user, tmp_path)
     with zipfile.ZipFile(target) as archive:
