@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from celery import shared_task
 from django.conf import settings
 
+from . import updates
+
 logger = logging.getLogger(__name__)
 
 
@@ -52,3 +54,8 @@ def backup_database():
 
     logger.info("Database backup written to %s", target)
     return str(target)
+
+
+@shared_task
+def check_for_updates():
+    updates.check()

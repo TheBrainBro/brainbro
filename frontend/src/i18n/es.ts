@@ -1060,6 +1060,15 @@ export const es: Messages = {
     addedBy: 'Añadido por {name}',
     editedBy: 'Editado por {name}',
   },
+  updates: {
+    whatsNew: 'Novedades',
+    updatedTo: 'BrainBro se actualizó a la {version}',
+    seeWhatsNew: 'Ver las novedades',
+    newVersion: 'Nueva versión disponible',
+    accountWithUpdate: 'Cuenta (nueva versión disponible)',
+    available: 'Ya está disponible BrainBro {version}.',
+    availableHere: 'Ya está disponible BrainBro {version}. Este servidor tiene la {current}.',
+  },
   about: {
     tagline: 'Guárdalo ahora, ordénalo después.',
     version: 'Versión',

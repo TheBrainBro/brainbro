@@ -32,7 +32,16 @@ export type Session = {
   email_enabled?: boolean
   /** Where people outside reach the server, set by an admin; empty: the browser's address. */
   public_url?: string
+  /** The version of BrainBro the server runs. */
+  version?: string
+  /** Running a version this user hasn't been told about yet. */
+  updated_to?: Release | null
+  /** Admins only: a newer release to install. */
+  update_available?: Release | null
 }
+
+/** A release of BrainBro, and its page on GitHub (what changed in it). */
+export type Release = { version: string; url: string }
 
 /** The parts of the guided tour: its first loop, then the tracks from its hub. */
 export type TutorialPart = 'loop' | 'boards' | 'graph' | 'assistant' | 'examples'

@@ -1,3 +1,4 @@
+import tomllib
 from pathlib import Path
 
 from celery.schedules import crontab
@@ -279,6 +280,21 @@ SOURCE_CODE_URL = get_env_variable(
     "SOURCE_CODE_URL", "https://github.com/TheBrainBro/brainbro"
 )
 
+# The version this server runs: the one releases write in pyproject.toml.
+APP_VERSION = tomllib.loads((BASE_DIR / "pyproject.toml").read_text())["project"][
+    "version"
+]
+
+# Whether the server asks GitHub now and then for a newer release, so admins
+# see when there is one (apps.core.updates). Off where something else handles
+# updates, like the Umbrel app. A mistyped value keeps it on.
+UPDATE_CHECK = get_env_variable("UPDATE_CHECK", "true").strip().lower() not in (
+    "false",
+    "0",
+    "no",
+    "off",
+)
+
 # Database backups (apps.core.tasks.backup_database). Must live outside
 # MEDIA_ROOT so dumps can never be served.
 BACKUP_DIR = Path(get_env_variable("BACKUP_DIR", str(BASE_DIR / "backups")))
@@ -385,6 +401,12 @@ CELERY_BEAT_SCHEDULE = {
     "backup-database": {
         "task": "apps.core.tasks.backup_database",
         "schedule": crontab(hour=4, minute=0),
+    },
+    # Skips the call unless the last check is old (apps.core.updates), so a
+    # server asks soon after it starts and then twice a day.
+    "check-for-updates": {
+        "task": "apps.core.tasks.check_for_updates",
+        "schedule": crontab(minute=10),
     },
     "delete-old-exports": {
         "task": "apps.exports.tasks.delete_old_exports",

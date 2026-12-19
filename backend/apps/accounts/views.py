@@ -24,7 +24,7 @@ from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 
 from apps.boards.models import Board
-from apps.core import mail, public_address
+from apps.core import mail, public_address, updates
 from apps.items.collection_images import make_square_image
 from apps.items.models import Collection, Item
 from apps.public.handles import MAX_HANDLE, handle_taken, is_valid_handle
@@ -107,6 +107,11 @@ def signed_in(user):
         # Where people outside reach the server: the addresses the app shows
         # start with it. "" without one: the browser's address.
         "public_url": public_address.saved(),
+        "version": settings.APP_VERSION,
+        # Running a version the user hasn't been told about: `{version, url}`.
+        "updated_to": updates.updated_to(profile) if profile else None,
+        # Admins only: a newer release to install, `{version, url}`.
+        "update_available": updates.available() if user.is_staff else None,
     }
 
 
@@ -177,6 +182,14 @@ def welcome_view(request):
     if profile.welcome_seen_at is None:
         profile.welcome_seen_at = timezone.now()
         profile.save(update_fields=["welcome_seen_at", "updated_at"])
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+def version_seen_view(request):
+    """The user was told about the version running: the app stops saying it."""
+    profile, _ = Profile.objects.get_or_create(user=request.user)
+    updates.mark_seen(profile)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

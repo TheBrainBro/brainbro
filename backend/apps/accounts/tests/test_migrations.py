@@ -20,3 +20,13 @@ def test_personal_tokens_get_delete_and_connected_apps_dont(migrate_to, user):
 
     assert tokens.get(id=personal.id).permissions == [*every, "delete"]
     assert tokens.get(id=app.id).permissions == every
+
+
+def test_existing_users_hear_about_the_next_version(migrate_to, user):
+    old = migrate_to(("accounts", "0017_personal_tokens_can_delete"))
+    old.get_model("accounts", "Profile").objects.create(user_id=user.id)
+
+    new = migrate_to(("accounts", "0018_profile_seen_version"))
+    profile = new.get_model("accounts", "Profile").objects.get(user_id=user.id)
+
+    assert profile.seen_version == "1.3.0"

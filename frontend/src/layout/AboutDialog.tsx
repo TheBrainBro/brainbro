@@ -4,12 +4,16 @@ import { useEffect, useRef } from 'react'
 import { useSession } from '../auth/session'
 import { useT } from '../i18n/i18n'
 import { appHost } from '../lib/address'
+import { UpdateAvailable } from '../updates/UpdateAvailable'
 import { Logo, Wordmark } from './Logo'
 
 const REPO = 'https://github.com/TheBrainBro/brainbro'
 const DOCS = `${REPO}/tree/main/docs`
 
-/** The logo, which version runs on which server, and where the docs and this server's code live. */
+/**
+ * The logo, which version runs on which server (and, for admins, a newer one
+ * out), and where the docs and this server's code live.
+ */
 export function AboutDialog({ onClose }: { onClose: () => void }) {
   const t = useT()
   const { data: session } = useSession()
@@ -59,6 +63,11 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               <dd className="truncate font-medium">{appHost(session)}</dd>
             </div>
           </dl>
+
+          {/* Admins only: a newer release, and what changed in it. */}
+          <div className="mt-3 text-left">
+            <UpdateAvailable />
+          </div>
 
           <div className="mt-5 grid grid-cols-2 gap-2">
             <a href={DOCS} target="_blank" rel="noreferrer" className="button-outline">

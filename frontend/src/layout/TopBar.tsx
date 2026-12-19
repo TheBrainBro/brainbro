@@ -131,6 +131,8 @@ function AccountMenu({
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const username = session?.user?.username ?? ''
+  // Admins only: a newer release to install.
+  const update = session?.update_available
 
   useEffect(() => {
     if (!open) return
@@ -154,13 +156,20 @@ function AccountMenu({
     <div ref={menu} className="relative">
       <button
         type="button"
-        aria-label={t('layout.account')}
+        aria-label={update ? t('updates.accountWithUpdate') : t('layout.account')}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex size-9 items-center justify-center rounded-full shadow-sm ring-offset-2 ring-offset-white transition hover:ring-2 hover:ring-accent-300 dark:ring-offset-zinc-950 dark:hover:ring-accent-700"
+        className="relative flex size-9 items-center justify-center rounded-full shadow-sm ring-offset-2 ring-offset-white transition hover:ring-2 hover:ring-accent-300 dark:ring-offset-zinc-950 dark:hover:ring-accent-700"
         onClick={() => setOpen((value) => !value)}
       >
         <Avatar username={username} profile={session?.profile} />
+        {update && (
+          <span
+            data-testid="update-dot"
+            className="absolute top-0 right-0 size-2.5 rounded-full bg-accent-500 ring-2 ring-white dark:ring-zinc-950"
+            aria-hidden="true"
+          />
+        )}
       </button>
       {open && (
         <div
@@ -220,8 +229,13 @@ function AccountMenu({
             }}
           >
             <CircleHelp className="size-4" aria-hidden="true" />
-            {t('layout.about')}
+            <span className="mr-auto">{t('layout.about')}</span>
+            {/* Admins only: About says which new version is out. */}
+            {update && (
+              <span role="img" className="size-2 rounded-full bg-accent-500" aria-label={t('updates.newVersion')} />
+            )}
           </button>
+
           <div className="my-1 h-px bg-zinc-200 dark:bg-zinc-800" />
           <button
             type="button"
