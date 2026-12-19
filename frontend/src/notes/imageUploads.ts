@@ -1,7 +1,7 @@
 import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } from '@codemirror/view'
 
-import { claimEvent } from '../capture/claims'
+import { claimEvent, isClaimed } from '../capture/claims'
 import { t } from '../i18n/i18n'
 import type { NoteFileKind, NoteImage } from '../items/api'
 import { imageKey } from '../lib/markdown'
@@ -153,10 +153,51 @@ const revokeLocalImages = ViewPlugin.define((view) => ({
   },
 }))
 
+function dragOver(event: DragEvent) {
+  if (isClaimed(event) || !event.dataTransfer || !draggingFiles(event.dataTransfer)) return false
+  claimEvent(event)
+  event.preventDefault()
+  event.dataTransfer.dropEffect = 'copy'
+  return false
+}
+
+function dropFiles(event: DragEvent, view: EditorView, options: ImageUploadOptions) {
+  const data = event.dataTransfer
+  if (isClaimed(event) || !data?.types.includes('Files')) return false
+  const files = noteFilesOf(data)
+  // A folder goes to the inbox; never its bytes into the text.
+  if (!files) return true
+  claimEvent(event)
+  event.preventDefault()
+  const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
+  insertImages(view, files, at ?? view.state.selection.main.head, options)
+  return true
+}
+
+/**
+ * CodeMirror leaves out events on its widgets (an image, a player, a card):
+ * files dropped on them would go to the inbox. The whole editor takes them.
+ */
+function dropsOnWidgets(options: ImageUploadOptions) {
+  return ViewPlugin.define((view) => {
+    const over = (event: DragEvent) => dragOver(event)
+    const drop = (event: DragEvent) => dropFiles(event, view, options)
+    view.dom.addEventListener('dragover', over)
+    view.dom.addEventListener('drop', drop)
+    return {
+      destroy() {
+        view.dom.removeEventListener('dragover', over)
+        view.dom.removeEventListener('drop', drop)
+      },
+    }
+  })
+}
+
 export function imageUploads(options: ImageUploadOptions): Extension {
   return [
     uploading,
     revokeLocalImages,
+    dropsOnWidgets(options),
     EditorView.domEventHandlers({
       paste(event, view) {
         const data = event.clipboardData
@@ -176,25 +217,9 @@ export function imageUploads(options: ImageUploadOptions): Extension {
         insertImages(view, files, from, options)
         return true
       },
-      dragover(event) {
-        if (!event.dataTransfer || !draggingFiles(event.dataTransfer)) return false
-        claimEvent(event)
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'copy'
-        return false
-      },
-      drop(event, view) {
-        const data = event.dataTransfer
-        if (!data?.types.includes('Files')) return false
-        const files = noteFilesOf(data)
-        // A folder goes to the inbox; never its bytes into the text.
-        if (!files) return true
-        claimEvent(event)
-        event.preventDefault()
-        const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
-        insertImages(view, files, at ?? view.state.selection.main.head, options)
-        return true
-      },
+      // In the text, before CodeMirror would read dropped files into it.
+      dragover: (event) => dragOver(event),
+      drop: (event, view) => dropFiles(event, view, options),
     }),
   ]
 }
