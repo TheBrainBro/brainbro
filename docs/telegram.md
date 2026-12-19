@@ -58,7 +58,16 @@ See `apps/telegram/messages.py`.
 - **Files, videos, audio, voice messages, GIFs** become image, audio or file
   items, detected by content like any upload. Audio and voice messages get a
   player (see [Audio](audio.md)).
-- **Can't be kept**: stickers, locations, contacts, polls and the like (👎).
+- **Stickers** become images; animated and video stickers become files.
+- **Locations** become notes with the coordinates linked to Google Maps. A
+  place (a venue on Telegram) keeps its name as the title and its address,
+  and the link opens that place.
+- **Contacts** become notes with the name as the title and the phone number.
+- **Polls** become notes with the question as the title and the options as a
+  list; in a quiz, the right answer is marked when Telegram says which it is.
+  Votes aren't kept.
+- **Checklists** become notes with the tasks as checkboxes, ticked when done.
+- **Can't be kept**: dice, games, stories and the like (👎).
   Files over 20 MB, the most a bot can download through the Bot API (👎).
 - Forwarded messages are saved like any other; who sent them first isn't
   kept.

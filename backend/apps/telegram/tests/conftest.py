@@ -61,3 +61,9 @@ def png(color="red"):
     buffer = io.BytesIO()
     Image.new("RGB", (4, 4), color).save(buffer, "PNG")
     return buffer.getvalue()
+
+
+def webp():
+    buffer = io.BytesIO()
+    Image.new("RGBA", (4, 4), "red").save(buffer, "WEBP")
+    return buffer.getvalue()

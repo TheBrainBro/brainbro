@@ -101,7 +101,7 @@ def test_a_message_is_saved_once_with_a_thumbs_up(user, fake_bot):
 def test_what_cant_be_saved_gets_a_thumbs_down_and_a_reason(user, fake_bot):
     linked(user)
 
-    handle_update(update(1, sticker={"file_id": "s"}))
+    handle_update(update(1, dice={"emoji": "🎲", "value": 3}))
 
     assert fake_bot.sent("setMessageReaction")[0]["reaction"][0]["emoji"] == "👎"
     answer = fake_bot.sent("sendMessage")[0]
