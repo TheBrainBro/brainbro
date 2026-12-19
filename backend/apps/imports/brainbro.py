@@ -46,7 +46,7 @@ from apps.items.note_images import (
     sync_note_images,
 )
 from apps.items.note_links import sync_note_links
-from apps.items.notes import EXTENSION, attachment_kind
+from apps.items.notes import EXTENSION, attachment_kind, has_display
 from apps.items.tasks import (
     fetch_link_preview,
     fetch_note_images,
@@ -420,10 +420,10 @@ class ExportImporter(Importer):
         self.take(len(data))
         image.original.save(f"original.{extension}", ContentFile(data), save=False)
         self.stored.append(image.original)
-        if kind != NoteImage.Kind.IMAGE:
+        if not has_display(image):
             image.status = Item.PreviewStatus.READY
         image.save()
-        if kind == NoteImage.Kind.IMAGE:
+        if has_display(image):
             self.after_commit.append(
                 lambda: make_note_image_display.delay(str(image.id))
             )

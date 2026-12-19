@@ -3,6 +3,7 @@ import re
 from django.db import transaction
 from django.utils import timezone
 
+from .file_types import PDF_TYPE
 from .models import Item, NoteImage
 from .note_images import sync_note_images
 from .note_links import sync_note_links
@@ -33,11 +34,23 @@ def attachment_kind(upload):
     return NoteImage.Kind.FILE
 
 
+def has_display(attachment):
+    """
+    Whether a background task makes the picture a note shows of this
+    attachment: an image's copy, or the first page of a PDF on its card.
+    """
+    return attachment.kind == NoteImage.Kind.IMAGE or (
+        attachment.kind == NoteImage.Kind.FILE
+        and attachment.metadata.get("mime") == PDF_TYPE
+    )
+
+
 def save_attachment(owner, file, upload, note=None, **metadata):
     """
     Stores `file` as one pasted into a note, `note` or none yet (unused until
     a note saves the link to it). Images get the copy the app shows made in
-    the background; other files are ready as they are.
+    the background, and PDFs a picture of their first page; other files are
+    ready as they are.
     """
     kind = attachment_kind(upload)
     extension = upload.extension if EXTENSION.fullmatch(upload.extension) else "bin"
@@ -49,11 +62,11 @@ def save_attachment(owner, file, upload, note=None, **metadata):
         metadata={**upload.metadata, **metadata},
         unused_since=None if note else timezone.now(),
     )
-    if kind != NoteImage.Kind.IMAGE:
+    if not has_display(attachment):
         attachment.status = Item.PreviewStatus.READY
     attachment.src = f"attachments/{attachment.id}.{extension}"
     attachment.original.save(f"original.{extension}", file, save=False)
     attachment.save()
-    if kind == NoteImage.Kind.IMAGE:
+    if has_display(attachment):
         transaction.on_commit(lambda: make_note_image_display.delay(str(attachment.id)))
     return attachment

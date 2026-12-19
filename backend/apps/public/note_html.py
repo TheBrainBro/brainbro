@@ -568,7 +568,10 @@ def file_size(size):
 
 
 def render_file(alt, stored):
-    """A file pasted into a note: a player for video and audio, else a card."""
+    """
+    A file pasted into a note: a player for video and audio, else a card,
+    with a picture of its first page for a PDF.
+    """
     url = escapeHtml(stored["file_url"])
     if stored["kind"] in ("video", "audio"):
         tag = stored["kind"]
@@ -577,10 +580,15 @@ def render_file(alt, stored):
     name = alt or escapeHtml(stored.get("filename") or "") or "file"
     size = stored.get("size")
     size = f' <span class="markdown-file-size">{file_size(size)}</span>' if size else ""
-    return (
-        f'<a class="markdown-file" href="{url}">'
-        f'<span class="markdown-file-name">{name}</span>{size}</a>'
-    )
+    label = f'<span class="markdown-file-name">{name}</span>{size}'
+    if stored.get("url"):  # a PDF's first page
+        preview = escapeHtml(stored["url"])
+        return (
+            f'<a class="markdown-file" href="{url}">'
+            f'<img class="markdown-file-preview" src="{preview}" alt="" loading="lazy">'
+            f'<span class="markdown-file-label">{label}</span></a>'
+        )
+    return f'<a class="markdown-file" href="{url}">{label}</a>'
 
 
 def render_image(self, tokens, idx, options, env):

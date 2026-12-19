@@ -134,7 +134,7 @@ function resolveImage(state: EditorState, src: string): NoteImage | null {
   return state.field(localImages, false)?.[src] ?? stored ?? null
 }
 
-/** A file in a note, the same as `lib/markdown` renders it: a player, or a card. */
+/** A file in a note, the same as `lib/markdown` renders it: a player, or a card (with a PDF's first page). */
 function fileElement(alt: string, image: NoteImage & { file_url: string }) {
   if (image.kind === 'video' || image.kind === 'audio') {
     const player = document.createElement(image.kind)
@@ -150,13 +150,26 @@ function fileElement(alt: string, image: NoteImage & { file_url: string }) {
   const name = document.createElement('span')
   name.className = 'markdown-file-name'
   name.textContent = alt || image.filename || 'file'
-  card.append(name)
+  const label: (Node | string)[] = [name]
   if (image.size) {
     const size = document.createElement('span')
     size.className = 'markdown-file-size'
     size.textContent = fileSize(image.size)
-    card.append(' ', size)
+    label.push(' ', size)
   }
+  if (!image.url) {
+    card.append(...label)
+    return card
+  }
+  // A PDF's first page.
+  const preview = document.createElement('img')
+  preview.className = 'markdown-file-preview'
+  preview.src = image.url
+  preview.alt = ''
+  const wrapper = document.createElement('span')
+  wrapper.className = 'markdown-file-label'
+  wrapper.append(...label)
+  card.append(preview, wrapper)
   return card
 }
 
@@ -185,8 +198,9 @@ class ImageWidget extends WidgetType {
     const file = this.image?.file_url
     if (this.image && (this.image.kind ?? 'image') !== 'image' && file) {
       const element = fileElement(this.alt, { ...this.image, file_url: file })
-      // Line heights change once a player knows its size.
+      // Line heights change once a player knows its size, or a PDF's page loads.
       element.addEventListener('loadedmetadata', () => view.requestMeasure())
+      element.addEventListener('load', () => view.requestMeasure(), true)
       return element
     }
     if (this.image?.url) {

@@ -102,7 +102,10 @@ export function fileSize(size: number) {
   return `${Math.floor(tenths / 10)}.${tenths % 10} MB`
 }
 
-/** A file pasted into a note: a player for video and audio, else a card to download. */
+/**
+ * A file pasted into a note: a player for video and audio, else a card to
+ * download, with a picture of its first page for a PDF.
+ */
 function fileHtml(alt: string, stored: StoredImage & { file_url: string }) {
   const url = md.utils.escapeHtml(stored.file_url)
   if (stored.kind === 'video' || stored.kind === 'audio') {
@@ -111,7 +114,13 @@ function fileHtml(alt: string, stored: StoredImage & { file_url: string }) {
   }
   const name = alt || md.utils.escapeHtml(stored.filename ?? '') || 'file'
   const size = stored.size ? ` <span class="markdown-file-size">${fileSize(stored.size)}</span>` : ''
-  return `<a class="markdown-file" href="${url}"><span class="markdown-file-name">${name}</span>${size}</a>`
+  const label = `<span class="markdown-file-name">${name}</span>${size}`
+  if (stored.url) {
+    // A PDF's first page.
+    const preview = `<img class="markdown-file-preview" src="${md.utils.escapeHtml(stored.url)}" alt="" loading="lazy">`
+    return `<a class="markdown-file" href="${url}">${preview}<span class="markdown-file-label">${label}</span></a>`
+  }
+  return `<a class="markdown-file" href="${url}">${label}</a>`
 }
 
 /**

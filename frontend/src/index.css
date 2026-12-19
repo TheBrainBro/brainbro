@@ -494,6 +494,16 @@ h3 {
   .markdown-file-size {
     @apply shrink-0 text-xs text-zinc-500;
   }
+  /* A PDF's card: its first page on top, name and size below. */
+  .markdown-file:has(.markdown-file-preview) {
+    @apply flex w-60 max-w-full flex-col items-stretch gap-0 overflow-hidden p-0;
+  }
+  .markdown-file-preview {
+    @apply block max-h-80 w-full border-b border-zinc-200 bg-white object-cover object-top dark:border-zinc-700;
+  }
+  .markdown-file-label {
+    @apply flex min-w-0 items-baseline gap-2 px-3 py-2;
+  }
 }
 
 /* Card and embed links in notes (lib/linkPreviews): the same in the editor and in cards. */
