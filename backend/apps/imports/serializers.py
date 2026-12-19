@@ -24,6 +24,9 @@ class ImportSerializer(serializers.ModelSerializer):
 
 class ImportUploadSerializer(serializers.Serializer):
     file = serializers.FileField(allow_empty_file=False)
+    # Only a folder of Markdown and HTML files has to say so: a vault and an
+    # export are told apart by their files.
+    source = serializers.ChoiceField(choices=Import.Source.choices, required=False)
 
     def validate_file(self, file):
         limit = settings.IMPORT_MAX_SIZE

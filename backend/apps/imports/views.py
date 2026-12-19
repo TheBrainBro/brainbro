@@ -19,7 +19,8 @@ class ImportViewSet(
 ):
     """
     Imports of the current user: an Obsidian vault or a BrainBro export,
-    told apart by its files (`source`). `POST` a zip as `file` to start one;
+    told apart by its files (`source`), or a folder of Markdown and HTML
+    files, sent with `source` `markdown`. `POST` a zip as `file` to start one;
     it's done when `status` is `ready` (with `counts`) or `failed` (with
     `error`). One runs at a time.
     """
@@ -33,6 +34,7 @@ class ImportViewSet(
         payload = ImportUploadSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         upload = payload.validated_data["file"]
+        markdown = payload.validated_data.get("source") == Import.Source.MARKDOWN
         # The zip itself doesn't count; what it holds is checked as it is
         # imported. With no room left at all, it isn't worth starting.
         try:
@@ -57,7 +59,7 @@ class ImportViewSet(
             vault_import = Import(
                 owner=request.user,
                 filename=upload.name.rsplit("/", 1)[-1][:255],
-                source=source_of(upload),
+                source=Import.Source.MARKDOWN if markdown else source_of(upload),
             )
             vault_import.file.save("vault.zip", upload, save=False)
             vault_import.save()

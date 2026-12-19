@@ -1,14 +1,18 @@
 # Import
 
-Settings, Import takes a zip of one of two kinds, told apart by what it holds:
+Settings, Import takes a zip of one of three kinds, each with its own card:
 
 - **A BrainBro export** (the zip from Settings, Export, see [export.md](export.md)),
   to take a brain from one BrainBro to another, for example from a Docker install
   to the Umbrel app. Everything comes back as it was.
 - **An Obsidian vault**, zipped. The other direction needs nothing special: the
   full export opens as a vault, boards included as `.canvas` files.
+- **A folder of Markdown, text and HTML files**, zipped: what most note apps
+  export to, and what a folder of notes on disk already is.
 
-Both are uploaded and run the same way (see [How it runs](#how-it-runs)).
+A vault and an export are told apart by what the zip holds; a folder of
+Markdown and HTML says so when it is uploaded. All of them are uploaded and run
+the same way (see [How it runs](#how-it-runs)).
 
 ## From a BrainBro export
 
@@ -93,10 +97,33 @@ instead of its Markdown files, so nothing is lost on the way
 
 A vault zipped as its folder (`My vault/…`) or from inside it both work.
 
+## From a folder of Markdown and HTML
+
+Read as an Obsidian vault is (folders, where things land, embedded files,
+other files and what is skipped all work the same,
+`apps/imports/markdown.py`), with these differences:
+
+- **Notes** are `.md`, `.markdown`, `.txt`, `.html` and `.htm` files. Markdown
+  and text files are titled with the file name.
+- **HTML pages** are turned into Markdown: headings, lists, tables, links,
+  code and quotes. The title is the page's `<title>`, or its first `<h1>`, or
+  the file name. What a reader never sees (`<head>`, scripts, styles, frames,
+  inline SVG) is dropped, and so are images written into the page itself
+  (`data:`). Images it shows from the zip become the note's own. Pages over
+  5 MB, or over 1 MB once turned into Markdown, are skipped.
+- **Links between notes by file** (`[text](Other note.md)`,
+  `<a href="other.html">`) become links by title (`[[Other note|text]]`), so
+  they keep working here (see [wikilinks.md](wikilinks.md)). The `#anchor`
+  part is dropped. Links to files that aren't notes, or to the web, stay as
+  written.
+- **No canvases:** a `.canvas` file is a file like any other.
+
 ## How it runs
 
-- `POST /api/imports/` with the zip as `file` (multipart); the import's `source`
-  (`brainbro` or `obsidian`) says what the zip was taken for. It must be a zip of
+- `POST /api/imports/` with the zip as `file` (multipart), and `source`
+  `markdown` for a folder of Markdown and HTML; without it (or with `obsidian`
+  or `brainbro`) the zip is told apart by its files. The import's `source`
+  (`brainbro`, `obsidian` or `markdown`) says what the zip was taken for. It must be a zip of
   at most `IMPORT_MAX_SIZE` (100 MB by default, Cloudflare's cap), whose files
   (hidden ones aside) add up to at most 10 times that once unzipped, so a small
   zip can't fill the disk. Answers 202

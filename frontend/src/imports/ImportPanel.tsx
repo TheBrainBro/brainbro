@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, LoaderCircle, Upload } from 'lucide-react'
+import { CircleAlert, CircleCheck, FileText, LoaderCircle, Upload } from 'lucide-react'
 import { useRef, type ComponentType } from 'react'
 
 import { t, useT } from '../i18n/i18n'
@@ -12,6 +12,7 @@ type Source = { id: ImportSource; label: string; Logo: ComponentType }
 const sources: Source[] = [
   { id: 'brainbro', label: 'BrainBro', Logo: BrainBroLogo },
   { id: 'obsidian', label: 'Obsidian', Logo: ObsidianLogo },
+  { id: 'markdown', label: 'Markdown & HTML', Logo: MarkdownLogo },
 ]
 
 /** Brings notes in from other apps: one card per app, each with its own upload. */
@@ -46,6 +47,11 @@ function BrainBroLogo() {
   return <BrainBroMark className="size-5" />
 }
 
+/** Any app that exports its notes as files: a page. */
+function MarkdownLogo() {
+  return <FileText className="size-5 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+}
+
 /** Obsidian's mark, from Simple Icons (CC0, see THIRD_PARTY_NOTICES.md), in its brand purple. */
 function ObsidianLogo() {
   return (
@@ -67,6 +73,12 @@ const texts = {
     zip: 'imports.exportZip',
     choose: 'imports.chooseExport',
     another: 'imports.anotherExport',
+  },
+  markdown: {
+    intro: 'imports.markdownIntro',
+    zip: 'imports.folderZip',
+    choose: 'imports.chooseFolder',
+    another: 'imports.another',
   },
 } as const
 
@@ -131,7 +143,7 @@ function ZipImport({ source }: { source: ImportSource }) {
             onChange={(event) => {
               const file = event.target.files?.[0]
               event.target.value = ''
-              if (file) start.mutate(file)
+              if (file) start.mutate({ file, source })
             }}
           />
           <button
