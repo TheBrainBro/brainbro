@@ -53,26 +53,32 @@ instead of its Markdown files, so nothing is lost on the way
 
 - **Folders** become collections, nested as they were. A collection is only
   made for a folder that ends up holding something (a folder with nothing but
-  images that notes embed doesn't get one). A top-level folder whose name is
+  files that notes embed doesn't get one). A top-level folder whose name is
   already taken at the top of your collections gets ` 2`, ` 3`… (collections
   side by side can't share a name).
 - **Where things land:** what sits in a folder is organized into its
   collection; what sits at the top of the vault lands in the inbox.
 - **Markdown files** become notes, titled with the file name.
-  - Images a note embeds (`![[photo.png]]`, `![[photo.png|The beach]]`,
-    `![](assets/photo.png)`) become the note's own images, as if pasted into
-    it, and the note links them as `attachments/<id>.<ext>`. `|300` sizes are
-    dropped; any other text after the bar becomes the image's alt text.
+  - Files a note embeds (`![[photo.png]]`, `![[photo.png|The beach]]`,
+    `![](assets/photo.png)`, `![[talk.mp4]]`, `![](docs/paper.pdf)`) become
+    the note's own, as if pasted into it, and the note links them as
+    `attachments/<id>.<ext>`: images show, videos and audio play, any other
+    file is a card to download. `|300` sizes and `#page` anchors are dropped;
+    any other text after the bar becomes the image's alt text or the card's
+    name (without it, an image is named after its file and a card shows the
+    file name). Only the first 50 in a note go in it, and only files up to
+    the upload limit; the rest become items of their own.
   - Properties (the YAML front matter) become a `yaml` code block at the top,
     so they stay readable. The front matter of a BrainBro export's own notes
     (with `id` and `kind`) is dropped.
-  - Wikilinks between notes (`[[Other note]]`) and embeds of anything that
-    isn't an image are kept as written.
-- **Other files** become image or file items, detected by content as any
-  upload is: images that no note embeds, PDFs, everything else.
+  - Wikilinks between notes (`[[Other note]]`), embedded notes
+    (`![[Other note]]`) and canvases, and embeds of files that aren't in the
+    vault are kept as written.
+- **Other files** become image, audio or file items, detected by content as
+  any upload is: whatever no note embeds.
 - **Canvases** (`.canvas`, [JSON Canvas](https://jsoncanvas.org/spec/1.0/))
   become boards named after the file (see `apps/boards/canvas.py`):
-  - `file` nodes are the imported items. An image a canvas shows becomes an
+  - `file` nodes are the imported items. A file a canvas shows becomes an
     item even if a note embeds it too.
   - `link` nodes become link items, placed like a file in the canvas's folder,
     with their preview fetched in the background.
