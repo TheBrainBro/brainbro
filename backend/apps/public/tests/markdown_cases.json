@@ -47,6 +47,15 @@
    "filename": "big.zip",
    "mime": "application/zip",
    "size": 1048524
+  },
+  "paper.pdf": {
+   "status": "ready",
+   "url": "/api/public/i/5?v=c.webp",
+   "kind": "file",
+   "file_url": "/api/public/f/5?v=paper.pdf",
+   "filename": "Paper.pdf",
+   "mime": "application/pdf",
+   "size": 4096
   }
  },
  "links": {
@@ -178,6 +187,11 @@
    "name": "files",
    "body": "![Clip](clip.mp4)\n\n![](talk.mp3)\n\n![](doc.pdf) ![Zip *all*](big.zip)",
    "html": "<p><video class=\"markdown-video\" src=\"/api/public/f/1?v=clip.mp4\" controls=\"\" preload=\"metadata\"></video></p>\n<p><audio class=\"markdown-audio\" src=\"/api/public/f/2?v=talk.mp3\" controls=\"\" preload=\"metadata\"></audio></p>\n<p><a class=\"markdown-file\" href=\"/api/public/f/3?v=doc.pdf\"><span class=\"markdown-file-name\">Plan &lt;v2&gt;.pdf</span> <span class=\"markdown-file-size\">1.5 MB</span></a> <a class=\"markdown-file\" href=\"/api/public/f/4?v=big.zip\"><span class=\"markdown-file-name\">Zip all</span> <span class=\"markdown-file-size\">1024 KB</span></a></p>\n"
+  },
+  {
+   "name": "pdf first page",
+   "body": "![](paper.pdf)",
+   "html": "<p><a class=\"markdown-file\" href=\"/api/public/f/5?v=paper.pdf\"><img class=\"markdown-file-preview\" src=\"/api/public/i/5?v=c.webp\" alt=\"\" loading=\"lazy\"><span class=\"markdown-file-label\"><span class=\"markdown-file-name\">Paper.pdf</span> <span class=\"markdown-file-size\">4 KB</span></span></a></p>\n"
   },
   {
    "name": "card",

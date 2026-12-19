@@ -323,6 +323,21 @@ def test_a_published_note_s_files_are_public(anyone, user):
     assert b"".join(response.streaming_content) == b"%PDF-1.4 x"
 
 
+def test_a_published_pdf_s_first_page_is_public(anyone, user):
+    item = publish(note(user, title="Plan"))
+    attachment = pasted_file(item)
+    attachment.image.save("image.webp", ContentFile(b"page"))
+
+    entry = anyone.get("/api/public/notes/author/plan/").json()["images"]
+    url = entry[attachment.src]["url"]
+
+    assert url.startswith(f"/api/public/notes/author/plan/images/{attachment.id}/")
+    response = anyone.get(url)
+    assert response.status_code == 200
+    assert response["Content-Type"] == "image/webp"
+    assert b"".join(response.streaming_content) == b"page"
+
+
 def test_files_stop_being_public_when_the_note_is_taken_down(anyone, user):
     item = publish(note(user, title="Plan"))
     attachment = pasted_file(item)

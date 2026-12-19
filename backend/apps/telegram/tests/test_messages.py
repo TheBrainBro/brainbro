@@ -319,7 +319,8 @@ def test_files_of_a_rich_message_go_in_the_note(user, fake_bot):
     assert (
         note.body == f"Read this\n\n![a 1.pdf]({pdf.src})\n\n![video.mp4]({clip.src})"
     )
-    assert pdf.unused_since is None and pdf.status == "ready"
+    # Its first page is still to be made.
+    assert pdf.unused_since is None and pdf.status == "pending"
     assert Item.objects.get(owner=user) == note
 
 

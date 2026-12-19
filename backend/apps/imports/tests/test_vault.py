@@ -150,7 +150,12 @@ def test_embedded_files_belong_to_the_note(user):
         "voice.mp3": "audio",
         "paper.pdf": "file",
     }
-    assert all(f.source == "pasted" and f.status == "ready" for f in files.values())
+    assert {name: f.status for name, f in files.items()} == {
+        "talk.mp4": "ready",
+        "voice.mp3": "ready",
+        "paper.pdf": "pending",  # its first page is still to be made
+    }
+    assert all(f.source == "pasted" for f in files.values())
     assert files["paper.pdf"].original.read() == PDF
     talk, voice_src, paper = (
         files[n].src for n in ("talk.mp4", "voice.mp3", "paper.pdf")
