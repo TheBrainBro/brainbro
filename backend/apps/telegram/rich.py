@@ -29,7 +29,7 @@ def rich_markdown(message, save):
     """
     The Markdown of a `RichMessage`. `save` keeps its media: `save.photo(sizes)`
     returns the `src` a note shows it by, and `save.file(file, fallback)` the
-    text that stands for it in the note.
+    Markdown that stands for it in the note.
     """
     return _blocks(message.get("blocks"), save)
 
@@ -75,7 +75,7 @@ def _content(block, save):
         place = block.get("location", {})
         content = f"{place.get('latitude')}, {place.get('longitude')}"
     elif kind in FILES and block.get(kind):
-        content = escape(save.file(block[kind], kind.replace("_", " ")))
+        content = save.file(block[kind], kind.replace("_", " "))
     caption = block.get("caption") or {}
     return _join(
         content,

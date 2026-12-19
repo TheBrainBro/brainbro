@@ -3,40 +3,49 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet } fr
 
 import { claimEvent } from '../capture/claims'
 import { t } from '../i18n/i18n'
+import type { NoteFileKind, NoteImage } from '../items/api'
 import { imageKey } from '../lib/markdown'
 import { addLocalImage, localImages } from './livePreview'
 
 /*
- * Images pasted or dropped into a note go into its text: each is uploaded,
- * then linked where it was put (`![name](attachments/…)`). Until then a
- * placeholder holds the spot, outside the text. Anything that isn't only
- * images (a PDF, a folder) goes to the inbox as anywhere else.
+ * Files pasted or dropped into a note go into its text: each is uploaded,
+ * then linked where it was put (`![name](attachments/…)`), written as an
+ * image whatever it is. Images show, videos and audio play, the rest is a
+ * card to download. Until then a placeholder holds the spot, outside the
+ * text. A folder goes to the inbox as anywhere else.
  */
 
 export type ImageUploadOptions = {
-  /** Uploads one image; resolves with the `src` to link it by. */
-  upload: (file: File) => Promise<{ src: string }>
+  /** Uploads one file; resolves with the `src` to link it by, and what it is. */
+  upload: (file: File) => Promise<{ src: string; kind?: NoteFileKind }>
   onError: (message: string) => void
 }
 
 // Raster types the server keeps; SVG can carry scripts and never is.
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|avif|heic|heif)$/
 
-/** The files of a paste or drop, if there are some and all are images. */
-export function imageFilesOf(data: Pick<DataTransfer, 'files'> | null): File[] | null {
+/** The files of a paste or drop, if there are some and none is a folder. */
+export function noteFilesOf(data: Pick<DataTransfer, 'files' | 'items'> | null): File[] | null {
   const files = Array.from(data?.files ?? [])
-  return files.length && files.every((file) => IMAGE_TYPES.test(file.type)) ? files : null
+  const folder = Array.from(data?.items ?? []).some(
+    (item) => item.kind === 'file' && item.webkitGetAsEntry?.()?.isDirectory,
+  )
+  return files.length && !folder ? files : null
 }
 
-/** While dragging only the type is known: whether every file is an image. */
-function draggingImages(data: DataTransfer) {
-  const files = Array.from(data.items ?? []).filter((item) => item.kind === 'file')
-  return files.length > 0 && files.every((item) => IMAGE_TYPES.test(item.type))
+/** While dragging only the kind is known: whether files are coming. */
+function draggingFiles(data: DataTransfer) {
+  return Array.from(data.items ?? []).some((item) => item.kind === 'file')
 }
 
-/** Alt text from the file name: no extension, nothing that would end it early. */
+/**
+ * Alt text from the file name, nothing that would end it early: an image
+ * loses its extension, another file keeps it, as its card shows the name.
+ */
 export function altText(file: File) {
-  return file.name.replace(/\.[^.]*$/, '').replace(/[[\]\\]/g, '').trim() || 'image'
+  const image = IMAGE_TYPES.test(file.type)
+  const name = image ? file.name.replace(/\.[^.]*$/, '') : file.name
+  return name.replace(/[[\]\\]/g, '').trim() || (image ? 'image' : 'file')
 }
 
 const startUpload = StateEffect.define<{ id: number; pos: number; count: number }>({
@@ -57,7 +66,7 @@ class UploadingWidget extends WidgetType {
     const chip = document.createElement('span')
     chip.className = 'cm-md-image'
     chip.dataset.status = 'pending'
-    chip.textContent = t('editor.uploadingImage', { count: this.count })
+    chip.textContent = t('editor.uploadingFile', { count: this.count })
     return chip
   }
 }
@@ -116,13 +125,18 @@ export async function insertImages(
     const file = files[index]
     if (result.status === 'rejected') {
       const reason = result.reason instanceof Error ? result.reason.message : t('editor.uploadFailed')
-      onError(`${file.name || t('editor.image')}: ${reason}`)
+      onError(`${file.name || t('editor.file')}: ${reason}`)
       return
     }
-    const { src } = result.value
+    const { src, kind = 'image' } = result.value
     links.push(`![${altText(file)}](${src})`)
-    // Shown from the device until the stored copy is ready.
-    effects.push(addLocalImage.of({ src: imageKey(src), url: URL.createObjectURL(file) }))
+    // Shown from the device until the note knows the stored one.
+    const url = URL.createObjectURL(file)
+    const image: NoteImage =
+      kind === 'image'
+        ? { status: 'ready', url }
+        : { status: 'ready', url: null, kind, file_url: url, filename: file.name, size: file.size }
+    effects.push(addLocalImage.of({ src: imageKey(src), image }))
   })
   view.dispatch({
     changes: links.length ? { from: at, insert: links.join('\n') } : undefined,
@@ -133,7 +147,9 @@ export async function insertImages(
 /** Local copies are only needed while the editor is open. */
 const revokeLocalImages = ViewPlugin.define((view) => ({
   destroy() {
-    for (const url of Object.values(view.state.field(localImages))) URL.revokeObjectURL(url)
+    for (const image of Object.values(view.state.field(localImages))) {
+      for (const url of [image.url, image.file_url]) if (url) URL.revokeObjectURL(url)
+    }
   },
 }))
 
@@ -151,7 +167,7 @@ export function imageUploads(options: ImageUploadOptions): Extension {
           claimEvent(event)
           return false
         }
-        const files = imageFilesOf(data)
+        const files = noteFilesOf(data)
         if (!files) return false
         claimEvent(event)
         event.preventDefault()
@@ -161,7 +177,7 @@ export function imageUploads(options: ImageUploadOptions): Extension {
         return true
       },
       dragover(event) {
-        if (!event.dataTransfer || !draggingImages(event.dataTransfer)) return false
+        if (!event.dataTransfer || !draggingFiles(event.dataTransfer)) return false
         claimEvent(event)
         event.preventDefault()
         event.dataTransfer.dropEffect = 'copy'
@@ -170,8 +186,8 @@ export function imageUploads(options: ImageUploadOptions): Extension {
       drop(event, view) {
         const data = event.dataTransfer
         if (!data?.types.includes('Files')) return false
-        const files = imageFilesOf(data)
-        // Other files go to the inbox; never their bytes into the text.
+        const files = noteFilesOf(data)
+        // A folder goes to the inbox; never its bytes into the text.
         if (!files) return true
         claimEvent(event)
         event.preventDefault()

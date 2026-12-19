@@ -83,8 +83,22 @@ export type Item = {
 /** Where an item came from; empty for items from before this was recorded. */
 export type ItemSource = '' | 'web' | 'telegram' | 'mcp' | 'api' | 'import'
 
-/** A copy the app keeps of an image in a note; `url` once it is ready. */
-export type NoteImage = { status: PreviewStatus; url: string | null }
+/** How a note shows a file pasted into it. */
+export type NoteFileKind = 'image' | 'video' | 'audio' | 'file'
+
+/**
+ * A copy the app keeps of an image in a note, `url` once it is ready; or a
+ * file pasted into it, played or downloaded from `file_url`.
+ */
+export type NoteImage = {
+  status: PreviewStatus
+  url: string | null
+  kind?: NoteFileKind
+  file_url?: string | null
+  filename?: string
+  mime?: string
+  size?: number | null
+}
 export type NoteImages = Record<string, NoteImage>
 
 /** The preview of a card or embed link in a note (see lib/linkPreviews). */
@@ -207,8 +221,14 @@ export function useItem(id: string | undefined) {
   })
 }
 
-/** An image pasted or dropped into a note: uploaded first, then linked by `src`. */
-export type UploadedNoteImage = { id: string; src: string; status: PreviewStatus; url: string | null }
+/** A file pasted or dropped into a note: uploaded first, then linked by `src`. */
+export type UploadedNoteImage = {
+  id: string
+  src: string
+  status: PreviewStatus
+  url: string | null
+  kind: NoteFileKind
+}
 
 export function uploadNoteImage(file: File) {
   const form = new FormData()

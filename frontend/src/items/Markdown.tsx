@@ -61,13 +61,14 @@ export function Markdown({
     <div
       ref={box}
       data-clipped={clipped || undefined}
-      // Images take their height once loaded: the cut may move.
+      // Images and players take their height once loaded: the cut may move.
       onLoadCapture={(event) => setClipped(isClipped(event.currentTarget))}
+      onLoadedMetadataCapture={(event) => setClipped(isClipped(event.currentTarget))}
       className={`markdown overflow-hidden break-words data-clipped:mask-b-from-60% ${fill ? 'h-full' : 'max-h-60'}`}
       onClick={(event) => {
         const target = event.target as HTMLElement
-        // Links leave the app; the click is theirs, not the card's.
-        if (target.closest('a')) event.stopPropagation()
+        // Links leave the app and players play: the click is theirs, not the card's.
+        if (target.closest('a, video, audio')) event.stopPropagation()
         const note = target.closest<HTMLAnchorElement>('a[data-note]')
         // A link to another note opens it here (Mod-click: in a new tab).
         if (note && noteTitles && !(event.metaKey || event.ctrlKey || event.shiftKey)) {

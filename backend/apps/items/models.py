@@ -438,19 +438,26 @@ def note_image_path(image, filename):
 
 class NoteImage(OwnedModel):
     """
-    An image shown in a note, looked up by its `src` as markdown-it reads it,
-    so the note's Markdown is never rewritten.
+    An image or file shown in a note, looked up by its `src` as markdown-it
+    reads it, so the note's Markdown is never rewritten.
 
     Remote images (`![](https://…)`) are a copy fetched once in the
-    background: opening the note never tells the site. Pasted images are
-    uploads the note links to as `attachments/<id>.<ext>`; they exist before
-    the note saves the link, and outlive its removal for a while, so undo
-    brings them back.
+    background: opening the note never tells the site. Pasted ones are
+    uploads the note links to as `attachments/<id>.<ext>`, written like an
+    image whatever they are: images show, videos and audio play, other files
+    are a card to download. They exist before the note saves the link, and
+    outlive its removal for a while, so undo brings them back.
     """
 
     class Source(models.TextChoices):
         REMOTE = "remote", "Remote"
         PASTED = "pasted", "Pasted"
+
+    class Kind(models.TextChoices):
+        IMAGE = "image", "Image"
+        VIDEO = "video", "Video"
+        AUDIO = "audio", "Audio"
+        FILE = "file", "File"
 
     # Null for a pasted image no note has saved yet.
     note = models.ForeignKey(
@@ -462,16 +469,18 @@ class NoteImage(OwnedModel):
         limit_choices_to={"kind": "note"},
     )
     source = models.CharField(max_length=8, choices=Source)
+    # Remote ones are always images.
+    kind = models.CharField(max_length=8, choices=Kind, default=Kind.IMAGE)
     src = models.CharField(max_length=2048)
     status = models.CharField(
         max_length=8,
         choices=Item.PreviewStatus,
         default=Item.PreviewStatus.PENDING,
     )
-    # What the app shows: a bounded WebP.
+    # Images: what the app shows, a bounded WebP.
     image = models.ImageField(upload_to=note_image_path, max_length=255, blank=True)
-    # Pasted images only: the upload as it came (filename, mime, size,
-    # dimensions in metadata).
+    # Pasted ones only: the upload as it came (filename, mime, size, and
+    # an image's dimensions in metadata).
     original = models.FileField(upload_to=note_image_path, max_length=255, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     # Pasted images: since when no note links to them. Deleted after a while.

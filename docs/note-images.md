@@ -1,4 +1,4 @@
-# Images in notes
+# Images and files in notes
 
 A note's images show inside it, in the editor and on its cards, without the app ever loading
 them from where the Markdown points: that would tell the site whenever the note or the inbox is
@@ -19,16 +19,30 @@ URL-normalized, `<a b.png>` is `a%20b.png`), by the server (`markdown-it-py`) an
   included, on that save.
 - Only the first 50 images of a note are stored; the rest show their alt text.
 
-## Pasted and dropped images
+## Pasted and dropped files
 
-Images pasted or dropped into the editor upload to `POST /api/note-images/` and are linked
-where they were put, as `![name](attachments/<id>.<ext>)`. A placeholder holds the spot while
-they upload, and the image shows from the device until the server has its display copy (a
-bounded WebP made by `make_note_image_display`). The original is kept for the export.
+Any file pasted or dropped into the editor uploads to `POST /api/note-images/` and is linked
+where it was put, as `![name](attachments/<id>.<ext>)`: written as an image whatever it is, so
+the Markdown stays plain. What it is comes from its content, as for any upload, and is kept as
+the row's `kind`:
 
-- Raster images only (`IMAGE_TYPES`, no SVG), up to 20 MB. If the paste or drop holds anything
-  else (a PDF, a folder), all of it goes to the inbox as anywhere else. Text copied together
-  with a picture of it (a spreadsheet, a document) pastes as text.
+| Kind | What shows |
+| --- | --- |
+| `image` (raster, `IMAGE_TYPES`) | The image, from a bounded WebP made by `make_note_image_display` |
+| `video` (MP4, WebM, QuickTime, Ogg) | A player |
+| `audio` (as for audio items) | A player |
+| `file` (anything else, SVG included) | A card with its name and size, to download |
+
+A placeholder holds the spot while they upload, and each shows from the device until the note
+knows the stored one. An image's alt text is its file name without the extension; other files
+keep it, as their card shows the name.
+
+- Up to `UPLOAD_MAX_SIZE` (50 MB by default), like any upload. A dropped folder goes to the
+  inbox as anywhere else. Text copied together with a picture of it (a spreadsheet, a
+  document) pastes as text.
+- The upload is kept as it came and served from `original`: only raster images inline, the
+  rest as a download (players still play it, in parts, with HTTP ranges), with `nosniff` and a
+  sandbox CSP, so nothing uploaded runs as a page.
 - They are not items: they don't show in the inbox, lists, search or boards.
 - An upload belongs to no note until a note saves the link to it. Once no note links it (taken
   out, or never saved) it is kept for 7 days, so undo brings it back, then
@@ -50,13 +64,15 @@ In the editor, the line under the cursor shows its Markdown instead, as everythi
 
 | Method | Path | |
 | --- | --- | --- |
-| `GET` | `/api/items/<id>/` | Notes carry `images`: `{"<src>": {"status", "url"}}`. |
-| `POST` | `/api/note-images/` | Multipart `file`. Returns `{id, src, status, url}`; link it as `src`. |
-| `GET` | `/api/note-images/<id>/file/` | The display copy (WebP), for its owner only. Immutable: the URL changes with the file. |
+| `GET` | `/api/items/<id>/` | Notes carry `images`: `{"<src>": {"status", "url"}}`; files add `kind`, `file_url`, `filename`, `mime` and `size`. |
+| `POST` | `/api/note-images/` | Multipart `file`. Returns `{id, src, status, url, kind}`; link it as `src`. |
+| `GET` | `/api/note-images/<id>/file/` | An image's display copy (WebP), for its owner only. Immutable: the URL changes with the file. |
+| `GET` | `/api/note-images/<id>/original/` | A pasted upload as it came, in parts if asked, for its owner only. |
 
 ## Export
 
 Copies of remote images go in `notes/images/<note>/01.webp`… in order, and the note's `.md`
-points at them; pasted ones go in `notes/attachments/`, where the note already points.
+points at them; pasted images and files go in `notes/attachments/`, where the note already
+points. Importing a BrainBro export brings them back.
 `items.json` keeps the body as written, plus `images: [{src, path}]`. See
 [export.md](export.md).

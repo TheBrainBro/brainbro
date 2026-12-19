@@ -24,7 +24,8 @@ from apps.accounts.views import AvatarSerializer
 from apps.core import public_address
 from apps.items.collection_images import make_square_image
 from apps.items.models import Collection, Item, NoteImage, NoteLink
-from apps.items.serializers import note_link_preview
+from apps.items.note_files import attachment_response
+from apps.items.serializers import note_image_entry, note_link_preview
 from apps.items.titles import linkable_titles, note_title
 
 from .handles import public_handle
@@ -76,11 +77,17 @@ def versioned(path, file):
 
 
 def public_images(note, handle):
-    """The note's stored images, by `src`, at their public addresses."""
+    """The note's stored images and files, by `src`, at their public addresses."""
     images = {}
     for image in note.note_images.all():
         url = public_image_url(note, image, handle) if image.image else None
-        images[image.src] = {"status": image.status, "url": url}
+        file_url = None
+        if image.original:
+            path = reverse(
+                "public-note-file", args=[handle, note.public_slug, image.id]
+            )
+            file_url = versioned(path, image.original)
+        images[image.src] = note_image_entry(image, url, file_url)
     return images
 
 
@@ -292,6 +299,20 @@ class PublicNoteImageView(APIView):
         note = published_note(request, handle, slug)
         image = get_object_or_404(NoteImage, id=image_id, note=note)
         return image_response(image.image)
+
+
+class PublicNoteFileView(APIView):
+    """A file pasted into a published note, as for its images."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, handle, slug, image_id):
+        note = published_note(request, handle, slug)
+        attachment = get_object_or_404(NoteImage, id=image_id, note=note)
+        response = attachment_response(request, attachment)
+        response["Cache-Control"] = f"public, max-age={IMAGE_MAX_AGE}"
+        return response
 
 
 class PublicNoteLinkImageView(APIView):

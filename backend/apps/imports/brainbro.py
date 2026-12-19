@@ -46,6 +46,7 @@ from apps.items.note_images import (
     sync_note_images,
 )
 from apps.items.note_links import sync_note_links
+from apps.items.notes import EXTENSION, attachment_kind
 from apps.items.tasks import (
     fetch_link_preview,
     fetch_note_images,
@@ -383,13 +384,15 @@ class ExportImporter(Importer):
             if src in seen:
                 continue
             seen.add(src)
-            data = self._file(image.get("path"), MAX_PASTED_SIZE)
+            remote = is_remote(src)
+            limit = MAX_PASTED_SIZE if remote else settings.UPLOAD_MAX_SIZE
+            data = self._file(image.get("path"), limit)
             upload = data and inspect(data, image["path"])
-            if not upload or upload.kind != Item.Kind.IMAGE:
+            if not upload:
                 continue
-            if is_remote(src):
+            if remote and upload.kind == Item.Kind.IMAGE:
                 self._store_note_image(note, NoteImage.Source.REMOTE, src, data)
-            elif pasted := attachment_id(src):
+            elif not remote and (pasted := attachment_id(src)):
                 renamed |= self._paste(note, src, pasted, data, upload)
         if renamed:
             note.body = replace_image_sources(note.body, renamed)
@@ -399,25 +402,31 @@ class ExportImporter(Importer):
             self.after_commit.append(lambda: fetch_note_images.delay(str(note.id)))
 
     def _paste(self, note, src, old, data, upload):
-        """A pasted image, under its id if free; {old src: new src} if not."""
+        """A pasted image or file, under its id if free; {old src: new src} if not."""
         id, exists = self._claims(NoteImage, [old])[old]
         if exists:  # the note's attachment is already here
             return {}
+        kind = attachment_kind(upload)
         image = NoteImage(
             id=id,
             owner=self.owner,
             note=note,
             source=NoteImage.Source.PASTED,
+            kind=kind,
             metadata=upload.metadata,
         )
-        image.src = f"attachments/{image.id}.{upload.extension}"
+        extension = upload.extension if EXTENSION.fullmatch(upload.extension) else "bin"
+        image.src = f"attachments/{image.id}.{extension}"
         self.take(len(data))
-        image.original.save(
-            f"original.{upload.extension}", ContentFile(data), save=False
-        )
+        image.original.save(f"original.{extension}", ContentFile(data), save=False)
         self.stored.append(image.original)
+        if kind != NoteImage.Kind.IMAGE:
+            image.status = Item.PreviewStatus.READY
         image.save()
-        self.after_commit.append(lambda: make_note_image_display.delay(str(image.id)))
+        if kind == NoteImage.Kind.IMAGE:
+            self.after_commit.append(
+                lambda: make_note_image_display.delay(str(image.id))
+            )
         return {} if image.src == src else {src: image.src}
 
     def _store_note_image(self, note, source, src, data):
