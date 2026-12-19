@@ -10,14 +10,19 @@ export function EmptyState({
   title,
   children,
   action,
+  fill = false,
 }: {
   icon: LucideIcon
   title: string
   children?: ReactNode
   action?: ReactNode
+  /** Take the free height of a flex column and sit in its middle. */
+  fill?: boolean
 }) {
   return (
-    <div className="flex flex-col items-center px-4 py-14 text-center">
+    <div
+      className={`flex flex-col items-center px-4 py-14 text-center ${fill ? 'flex-1 justify-center' : ''}`}
+    >
       <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-accent-50 text-accent-600 ring-1 ring-accent-100 dark:bg-accent-500/10 dark:text-accent-300 dark:ring-accent-500/20">
         <Icon className="size-6" strokeWidth={1.75} aria-hidden="true" />
       </div>

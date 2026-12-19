@@ -93,6 +93,8 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
   const empty = !archived && !filtered && nothing
   // Nothing captured yet, or everything sorted: the empty inbox says which.
   const hasItems = useHasItems(empty)
+  // An empty view centers its message in the space below the header.
+  const emptyShown = nothing && (archived || filtered || hasItems.isSuccess)
   const paste = (
     <>
       <kbd className="kbd">{MOD}</kbd> <kbd className="kbd">V</kbd>
@@ -112,7 +114,7 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
   }, [navigate])
 
   return (
-    <div className="keep-gutter px-4 pb-8">
+    <div className="keep-gutter flex min-h-full flex-col px-4 pb-8">
       {/* The header keeps one width; only the list below follows the view mode. */}
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
@@ -137,21 +139,23 @@ export function InboxPage({ archived = false }: { archived?: boolean }) {
         </div>
       </div>
 
-      <div className={`mx-auto ${MODE_WIDTH[mode]} transition-[max-width]`}>
+      <div
+        className={`mx-auto w-full ${MODE_WIDTH[mode]} transition-[max-width] ${emptyShown ? 'flex flex-1 flex-col' : ''}`}
+      >
         {items.isPending && <ItemListSkeleton mode={mode} />}
         {items.isError && <ErrorState error={items.error} onRetry={() => items.refetch()} />}
         {filtered && nothing && (
-          <EmptyState icon={Bot} title={t('inbox.nothingHere')}>
+          <EmptyState icon={Bot} title={t('inbox.nothingHere')} fill>
             {archived ? t('inbox.noArchivedMatch') : t('inbox.noInboxMatch')}
           </EmptyState>
         )}
         {archived && !filtered && nothing && (
-          <EmptyState icon={Archive} title={t('inbox.nothingArchived')}>
+          <EmptyState icon={Archive} title={t('inbox.nothingArchived')} fill>
             {t('inbox.archiveHint')}
           </EmptyState>
         )}
         {empty && hasItems.isSuccess && (
-          <EmptyState icon={Inbox} title={t('inbox.zero')}>
+          <EmptyState icon={Inbox} title={t('inbox.zero')} fill>
             {rich(hasItems.data ? 'inbox.sorted' : 'inbox.first', { paste })}
           </EmptyState>
         )}
