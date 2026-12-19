@@ -163,3 +163,30 @@ def test_a_vault_says_so(api, django_capture_on_commit_callbacks):
     response = start(api, zipped({"A.md": "a"}), django_capture_on_commit_callbacks)
 
     assert response.json()["source"] == "obsidian"
+
+
+def test_a_folder_of_markdown_says_what_it_is(
+    api, user, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        response = api.post(
+            "/api/imports/",
+            {"file": zipped({"Page.html": "<title>Hi</title>"}), "source": "markdown"},
+            format="multipart",
+        )
+
+    assert response.status_code == 202
+    assert response.json()["source"] == "markdown"
+    result = api.get(f"/api/imports/{response.json()['id']}/").json()
+    assert (result["status"], result["source"]) == ("ready", "markdown")
+    assert Item.objects.get(owner=user, kind="note").title == "Hi"
+
+
+def test_only_known_sources(api):
+    response = api.post(
+        "/api/imports/",
+        {"file": zipped({"A.md": "a"}), "source": "notion"},
+        format="multipart",
+    )
+
+    assert response.status_code == 400

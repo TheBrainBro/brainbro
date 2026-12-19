@@ -360,15 +360,19 @@ export const es: Messages = {
       'Sube el zip de Ajustes, Exportar de otro BrainBro. Todo vuelve como estaba, y si lo importas otra vez solo se añade lo que falta.',
     obsidianIntro:
       'Comprime la carpeta de tu bóveda en un zip y súbelo. Las carpetas se convierten en colecciones, las notas conservan las imágenes que incrustan, los demás archivos pasan a ser elementos y los canvas, tableros. Lo que está en la raíz de la bóveda llega a tu bandeja.',
+    markdownIntro:
+      'Desde cualquier app que exporte sus notas como archivos Markdown, de texto o HTML: comprime la carpeta en un zip y súbelo. Las carpetas se convierten en colecciones, cada archivo en una nota que conserva las imágenes que muestra, los enlaces entre ellas siguen funcionando y los demás archivos pasan a ser elementos. Lo que está en la raíz de la carpeta llega a tu bandeja.',
     uploading: 'Subiendo… {percent}%',
     importing: 'Importando {filename}… Puedes cerrar esto, sigue en marcha.',
     failed: 'La última importación falló.',
     vaultZip: 'Zip de la bóveda',
     exportZip: 'Zip de la exportación',
+    folderZip: 'Zip de la carpeta',
     chooseExport: 'Importar zip',
     anotherExport: 'Importar de nuevo',
     another: 'Importar de nuevo',
     choose: 'Importar bóveda',
+    chooseFolder: 'Importar carpeta',
     imported: 'Importado: {what}.',
     nothing: 'No se encontró nada que importar.',
     existing: {

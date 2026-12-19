@@ -92,6 +92,7 @@ describe('ImportPanel', () => {
     const [request] = FakeXHR.sent
     expect(request.url).toBe('/api/imports/')
     expect(request.body?.get('file')).toBe(zip)
+    expect(request.body?.get('source')).toBe('obsidian')
 
     request.respond(202, importOf({}))
 
@@ -141,6 +142,28 @@ describe('ImportPanel', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('Importing Vault.zip')
     expect(screen.getByRole('button', { name: 'Import vault' })).toBeDisabled()
+  })
+
+  it('sends a folder of Markdown and HTML as such, and shows its last import in its card', async () => {
+    renderPanel(
+      importOf({
+        status: 'ready',
+        source: 'markdown',
+        filename: 'Notes.zip',
+        counts: { notes: 4, collections: 2 },
+      }),
+    )
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Imported 4 notes, 2 collections.')
+    // The other cards have nothing of their own to show.
+    expect(screen.getByRole('button', { name: 'Import vault' })).toBeEnabled()
+    const zip = new File(['zip'], 'Notes.zip', { type: 'application/zip' })
+    fireEvent.change(screen.getByLabelText('Folder zip'), {
+      target: { files: [zip] },
+    })
+
+    await waitFor(() => expect(FakeXHR.sent).toHaveLength(1))
+    expect(FakeXHR.sent[0].body?.get('source')).toBe('markdown')
   })
 
   it('shows why an upload was refused', async () => {

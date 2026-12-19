@@ -75,6 +75,8 @@ class VaultError(ValueError):
 class _Note:
     path: str
     text: str
+    # What the note is called; its file name when None.
+    title: str | None = None
     # (embed span, vault path, alt text) for each file to make the note's own.
     files: list = field(default_factory=list)
 
@@ -193,6 +195,10 @@ class Importer:
 
 
 class VaultImporter(Importer):
+    # Files read as notes, and as boards; the rest are files.
+    note_extensions = (".md",)
+    board_extensions = (".canvas",)
+
     def __init__(self, owner, vault, stored):
         super().__init__(owner, vault, stored)
         self.collections = {}
@@ -221,7 +227,7 @@ class VaultImporter(Importer):
             if (found := self.vault.resolve(node["file"]))
         }
         for path in self.vault.files:
-            if extension(path) in (".md", ".canvas") or path in items:
+            if self._is_text(path) or path in items:
                 continue
             if path in self.attached and path not in on_canvas:
                 continue
@@ -233,15 +239,19 @@ class VaultImporter(Importer):
         self.schedule()
         return {key: self.counts[key] for key in COUNTS}
 
+    def _is_text(self, path):
+        """Whether the file is read as a note or a board, not stored as a file."""
+        return extension(path) in self.note_extensions + self.board_extensions
+
     def _read_texts(self):
         """The vault's notes, and its canvases by path, read and parsed."""
         notes = []
         canvases = {}
         for path in self.vault.files:
-            if extension(path) == ".md":
+            if extension(path) in self.note_extensions:
                 if note := self._read_note(path):
                     notes.append(note)
-            elif extension(path) == ".canvas":
+            elif extension(path) in self.board_extensions:
                 if (canvas := self._read_canvas(path)) is not None:
                     canvases[path] = canvas
         return notes, canvases
@@ -280,8 +290,11 @@ class VaultImporter(Importer):
             self.counts["skipped"] += 1
             return None
         text = self.vault.read(path).decode("utf-8-sig", errors="replace")
-        text = _front_matter_as_code(text)
-        note = _Note(path, text)
+        return self._parse_note(path, _front_matter_as_code(text))
+
+    def _parse_note(self, path, text, title=None):
+        """The note at `path` with the files it embeds found in `text`."""
+        note = _Note(path, text, title)
         folder = posixpath.dirname(path)
         # Only the first ones in a note are kept, as the app does.
         for match in WIKI_EMBED.finditer(text):
@@ -311,12 +324,13 @@ class VaultImporter(Importer):
         if not path or self.vault.size(path) > settings.UPLOAD_MAX_SIZE:
             return None
         # Notes and canvases are embedded as written.
-        if extension(path) in (".md", ".canvas"):
+        if self._is_text(path):
             return None
         return path
 
     def _create_note(self, note):
-        item = Item(owner=self.owner, kind=Item.Kind.NOTE, title=_stem(note.path)[:500])
+        title = note.title or _stem(note.path)
+        item = Item(owner=self.owner, kind=Item.Kind.NOTE, title=title[:500])
         item.save()
         self.counts["notes"] += 1
         replacements = []

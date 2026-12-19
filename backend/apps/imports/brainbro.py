@@ -56,6 +56,7 @@ from apps.items.tasks import (
 )
 from apps.items.uploads import has_thumbnail
 
+from .markdown import MarkdownImporter
 from .vault import (
     MAX_CANVAS_SIZE,
     Importer,
@@ -89,16 +90,20 @@ COUNTS = (
 class Source:
     OBSIDIAN = "obsidian"
     BRAINBRO = "brainbro"
+    MARKDOWN = "markdown"
 
 
-def import_zip(owner, source):
+def import_zip(owner, source, kind=None):
     """
-    Imports the zip `source` for `owner`, all or nothing: a BrainBro export
+    Imports the zip `source` for `owner`, all or nothing: as a folder of
+    Markdown and HTML files when `kind` says so; otherwise a BrainBro export
     from its records, anything else as an Obsidian vault. Returns where it
     came from (`Source`) and counts of what was done.
     """
     with open_zip(source) as archive:
         vault = Vault(archive)
+        if kind == Source.MARKDOWN:
+            return Source.MARKDOWN, import_files(MarkdownImporter, owner, vault)
         if is_export(vault):
             return Source.BRAINBRO, import_files(ExportImporter, owner, vault)
         return Source.OBSIDIAN, import_files(VaultImporter, owner, vault)

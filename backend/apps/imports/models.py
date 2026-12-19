@@ -14,12 +14,14 @@ def import_path(vault_import, filename):
 class Import(OwnedModel):
     """
     A zip uploaded to be imported in the background (`tasks`): an Obsidian
-    vault or a BrainBro export. The zip is deleted once it has been read.
+    vault, a BrainBro export or a folder of Markdown and HTML files. The zip
+    is deleted once it has been read.
     """
 
     class Source(models.TextChoices):
         OBSIDIAN = "obsidian", "Obsidian"
         BRAINBRO = "brainbro", "BrainBro"
+        MARKDOWN = "markdown", "Markdown and HTML"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -27,7 +29,8 @@ class Import(OwnedModel):
         FAILED = "failed", "Failed"
 
     status = models.CharField(max_length=8, choices=Status, default=Status.PENDING)
-    # What the zip holds, told by its files when uploaded.
+    # What the zip holds: a folder of Markdown and HTML files when uploaded as
+    # one; otherwise told by its files.
     source = models.CharField(max_length=8, choices=Source, default=Source.OBSIDIAN)
     filename = models.CharField(max_length=255, blank=True)
     file = models.FileField(upload_to=import_path, max_length=255, blank=True)

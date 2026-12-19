@@ -360,15 +360,19 @@ export const en = {
       "Upload the zip from Settings, Export of another BrainBro. Everything comes back as it was, and importing it again only adds what's missing.",
     obsidianIntro:
       'Zip your vault folder and upload it. Folders become collections, notes keep the images they embed, other files become items and canvases become boards. What sits at the top of the vault lands in your inbox.',
+    markdownIntro:
+      'From any app that exports its notes as Markdown, text or HTML files: zip the folder and upload it. Folders become collections, every file becomes a note that keeps the images it shows, links between them keep working and other files become items. What sits at the top of the folder lands in your inbox.',
     uploading: 'Uploading… {percent}%',
     importing: 'Importing {filename}… You can close this, it keeps going.',
     failed: 'The last import failed.',
     vaultZip: 'Vault zip',
     exportZip: 'Export zip',
+    folderZip: 'Folder zip',
     chooseExport: 'Import zip',
     anotherExport: 'Import again',
     another: 'Import again',
     choose: 'Import vault',
+    chooseFolder: 'Import folder',
     imported: 'Imported {what}.',
     nothing: 'Nothing to import was found.',
     existing: {

@@ -5,8 +5,8 @@ import { api, upload } from '../lib/api'
 
 export type ImportStatus = 'pending' | 'ready' | 'failed'
 
-/** What the zip held: an Obsidian vault or a BrainBro export. */
-export type ImportSource = 'obsidian' | 'brainbro'
+/** What the zip held: an Obsidian vault, a BrainBro export or a folder of Markdown and HTML. */
+export type ImportSource = 'obsidian' | 'brainbro' | 'markdown'
 
 export type ImportCounts = {
   notes: number
@@ -54,14 +54,19 @@ export function useLatestImport() {
   })
 }
 
-/** Uploads a zip to import, with its progress (0 to 1) while it goes up. */
+/**
+ * Uploads a zip to import, with its progress (0 to 1) while it goes up. The
+ * server tells a vault from an export by its files; a folder of Markdown and
+ * HTML has to say so.
+ */
 export function useStartImport() {
   const queryClient = useQueryClient()
   const [progress, setProgress] = useState(0)
   const mutation = useMutation({
-    mutationFn: (file: File) => {
+    mutationFn: ({ file, source }: { file: File; source: ImportSource }) => {
       const form = new FormData()
       form.append('file', file)
+      form.append('source', source)
       setProgress(0)
       return upload<VaultImport>('/imports/', form, {
         onProgress: setProgress,
