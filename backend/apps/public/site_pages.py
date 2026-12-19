@@ -6,10 +6,12 @@ chat apps read the text in the HTML, and they need no JavaScript to open.
 import json
 import re
 from pathlib import Path
+from urllib.parse import quote
 
 from django.conf import settings
 from django.http import Http404
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import dateformat, timezone, translation
 from django.utils.cache import patch_vary_headers
 from django.utils.html import escape, format_html
@@ -26,6 +28,7 @@ from .pages import (
     public_site_avatar_url,
     site_author,
     site_head_tags,
+    site_initial,
 )
 from .sites import current_site, site_categories, site_notes, site_url
 from .views import (
@@ -82,19 +85,40 @@ def page_context(request, site):
     language = visitor_language(request)
     text = MESSAGES[language]
     name = site.name or site.hostname
+    initial = site_initial(site)
+    avatar_url = public_site_avatar_url(site)
     return {
         "language": language,
         "text": text,
         "stylesheet": stylesheet_url(),
         "name": name,
-        "initial": name.lstrip("@")[:1] or "?",
-        "avatar_url": public_site_avatar_url(site),
+        "initial": initial,
+        "avatar_url": avatar_url,
+        "favicon": site_favicon(site, avatar_url, initial),
         "powered_by": (
             format_html(text["public"]["poweredBy"], brand=BRAND)
             if site.powered_by
             else ""
         ),
     }
+
+
+def site_favicon(site, avatar_url, initial):
+    """
+    What the browser tab shows for the blog: its icon, else its avatar, else
+    BrainBro's (None) or, with "Powered by BrainBro" off, its first letter.
+    """
+    if site.icon:
+        url = f"{reverse('public-site-icon')}?v={site.icon.name.rsplit('/', 1)[-1]}"
+        # iOS's home screen reads PNG only.
+        return {"url": url, "type": "image/png", "touch": True}
+    if avatar_url:
+        return {"url": avatar_url, "type": "image/webp", "touch": False}
+    if site.powered_by:
+        return None
+    # The letter is the version: the icon changes only with it.
+    url = f"{reverse('public-site-letter-icon')}?v={quote(initial.upper())}"
+    return {"url": url, "type": "image/svg+xml", "touch": False}
 
 
 def listed_cards(notes, site, language):

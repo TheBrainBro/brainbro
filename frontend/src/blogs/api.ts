@@ -24,6 +24,8 @@ export type Blog = {
   avatar_url: string | null
   /** What links to its pages with no image of their own show, or null. */
   social_image_url: string | null
+  /** What the browser tab shows for it, for its owner; null without one. */
+  icon_url: string | null
   /** Shown under the description on its index, up to 10. */
   links: { name: string; url: string }[]
   /** A small "Powered by BrainBro" line at the end of its pages. */
@@ -125,6 +127,21 @@ export function useSetBlogSocialImage(id: string) {
       if (!image) return api<Blog>(url, { method: 'DELETE' })
       const form = new FormData()
       form.append('file', image, 'social.jpg')
+      return api<Blog>(url, { method: 'POST', body: form })
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: blogsKey }),
+  })
+}
+
+/** Sets the blog's icon for the browser tab; null takes it away. */
+export function useSetBlogIcon(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (image: Blob | null) => {
+      const url = `/sites/${id}/icon/`
+      if (!image) return api<Blog>(url, { method: 'DELETE' })
+      const form = new FormData()
+      form.append('file', image, 'icon.webp')
       return api<Blog>(url, { method: 'POST', body: form })
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: blogsKey }),

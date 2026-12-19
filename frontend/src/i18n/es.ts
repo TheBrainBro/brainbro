@@ -485,6 +485,8 @@ export const es: Messages = {
     socialImage: 'Vista previa de enlaces',
     socialImageHint:
       'Se ve al compartir un enlace al blog o a un artículo sin imagen propia. Se recorta a 1200 × 630.',
+    icon: 'Icono',
+    iconHint: 'Se ve en la pestaña del navegador y en los marcadores. Cuadrado. Vacío: el avatar del blog.',
     uploadImage: 'Subir',
     changeImage: 'Cambiar',
     showAuthor: 'Mostrar el autor bajo el nombre del blog',

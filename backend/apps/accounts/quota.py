@@ -28,7 +28,7 @@ FILES = [
     (NoteImage, "owner", ["image", "original"]),
     (NoteLink, "owner", ["image"]),
     (Collection, "owner", ["image"]),
-    (Site, "owner", ["avatar", "social_image"]),
+    (Site, "owner", ["avatar", "social_image", "icon"]),
     (Profile, "user", ["avatar"]),
 ]
 

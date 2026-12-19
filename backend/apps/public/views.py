@@ -34,11 +34,13 @@ from .pages import (
     author_name,
     cover_image,
     excerpt,
+    letter_icon,
     public_avatar_url,
     public_image_url,
     public_site_avatar_url,
     site_author,
 )
+from .site_icons import make_site_icon
 from .sites import (
     current_site,
     is_app_host,
@@ -426,6 +428,38 @@ class PublicSiteSocialImageView(APIView):
         return image_response(site.social_image, content_type="image/jpeg")
 
 
+class PublicSiteIconView(APIView):
+    """The blog's icon. 404 off a blog, or when it has none."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        site = current_site(request)
+        if site is None:
+            raise Http404
+        return image_response(site.icon, content_type="image/png")
+
+
+class PublicSiteLetterIconView(APIView):
+    """
+    The blog's first letter as an icon, for the tab of a blog with no icon,
+    no avatar and "Powered by BrainBro" off. 404 off a blog.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        site = current_site(request)
+        if site is None:
+            raise Http404
+        response = HttpResponse(letter_icon(site), content_type="image/svg+xml")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = f"public, max-age={IMAGE_MAX_AGE}"
+        return response
+
+
 class SiteCheckView(APIView):
     """
     `?domain=<hostname>`: 200 if it is a verified blog's or the embed host,
@@ -474,6 +508,7 @@ class SiteSerializer(serializers.ModelSerializer):
     records = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
     social_image_url = serializers.SerializerMethodField()
+    icon_url = serializers.SerializerMethodField()
     links = serializers.ListField(
         child=SiteLinkSerializer(), max_length=MAX_SITE_LINKS, required=False
     )
@@ -491,6 +526,7 @@ class SiteSerializer(serializers.ModelSerializer):
             "show_author",
             "avatar_url",
             "social_image_url",
+            "icon_url",
             "links",
             "powered_by",
             "status",
@@ -561,6 +597,12 @@ class SiteSerializer(serializers.ModelSerializer):
         return versioned(
             reverse("site-social-image", args=[site.id]), site.social_image
         )
+
+    def get_icon_url(self, site):
+        """Its icon, for its owner; None without one."""
+        if not site.icon:
+            return None
+        return versioned(reverse("site-icon", args=[site.id]), site.icon)
 
     def get_records(self, site):
         """
@@ -677,3 +719,8 @@ class SiteViewSet(
     def social_image(self, request, pk=None):
         """What links to its pages with no image of their own show."""
         return self.own_image(request, "social_image", "image/jpeg", make_social_image)
+
+    @action(detail=True, methods=["get", "post", "delete"])
+    def icon(self, request, pk=None):
+        """What the browser tab shows for it."""
+        return self.own_image(request, "icon", "image/png", make_site_icon)

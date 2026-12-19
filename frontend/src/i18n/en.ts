@@ -485,6 +485,8 @@ export const en = {
     socialImage: 'Link preview',
     socialImageHint:
       'Shown when a link to the blog, or to a post with no image of its own, is shared. Cropped to 1200 × 630.',
+    icon: 'Icon',
+    iconHint: 'Shown in the browser tab and bookmarks. Square. Empty: the blog’s avatar.',
     uploadImage: 'Upload',
     changeImage: 'Change',
     showAuthor: 'Show the author under the blog’s name',

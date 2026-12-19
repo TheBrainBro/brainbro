@@ -126,6 +126,29 @@ def public_site_avatar_url(site):
     return public_avatar_url(Profile.objects.filter(user_id=site.owner_id).first())
 
 
+def site_initial(site):
+    """The first letter of the blog's name, its placeholder photo and icon."""
+    name = site.name or site.hostname
+    return name.lstrip("@")[:1] or "?"
+
+
+# The header's placeholder (`site_avatar.html`) as a tab icon: the accent
+# gradient (`--color-accent-400` to `-600`) behind the name's first letter.
+LETTER_ICON = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#9b80e0"/><stop offset="1" stop-color="#6339c4"/>'
+    '</linearGradient></defs><circle cx="16" cy="16" r="16" fill="url(#g)"/>'
+    '<text x="16" y="21.5" text-anchor="middle" font-family="system-ui, sans-serif" '
+    'font-size="17" font-weight="600" fill="#fff">{letter}</text></svg>'
+)
+
+
+def letter_icon(site):
+    """The blog's letter icon, as SVG text."""
+    return LETTER_ICON.format(letter=escape(site_initial(site).upper()))
+
+
 @dataclass
 class Preview:
     title: str

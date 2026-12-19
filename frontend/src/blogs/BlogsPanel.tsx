@@ -25,6 +25,7 @@ import {
   useCreateBlog,
   useDeleteBlog,
   useSetBlogAvatar,
+  useSetBlogIcon,
   useSetBlogSocialImage,
   useUpdateBlog,
   useVerifyBlog,
@@ -33,6 +34,8 @@ import {
 
 /** As many as the server takes. */
 const MAX_LINKS = 10
+// The server keeps the icon at this size, what a phone's home screen asks for.
+const ICON_SIZE = 180
 
 /**
  * Blogs on the user's own domains: a collection's published notes, served at
@@ -287,7 +290,7 @@ function BlogPhoto({ blog }: { blog: Blog }) {
       label={t('blogs.photo')}
       hint={t('blogs.photoHint')}
       url={blog.avatar_url}
-      round
+      shape="round"
       prepare={squareImage}
       mutation={setAvatar}
     />
@@ -309,22 +312,38 @@ function BlogSocialImage({ blog }: { blog: Blog }) {
   )
 }
 
+/** What the browser tab shows for the blog; without one, its avatar. */
+function BlogIcon({ blog }: { blog: Blog }) {
+  const t = useT()
+  const setIcon = useSetBlogIcon(blog.id)
+  return (
+    <ImagePicker
+      label={t('blogs.icon')}
+      hint={t('blogs.iconHint')}
+      url={blog.icon_url}
+      shape="square"
+      prepare={(file) => squareImage(file, ICON_SIZE)}
+      mutation={setIcon}
+    />
+  )
+}
+
 /**
- * One of the blog's images, laid out the same for both: its name, a preview,
+ * One of the blog's images, laid out the same for all: its name, a preview,
  * Upload (or Change) and Remove, and a hint.
  */
 function ImagePicker({
   label,
   hint,
   url,
-  round = false,
+  shape = 'wide',
   prepare,
   mutation,
 }: {
   label: string
   hint: string
   url: string | null
-  round?: boolean
+  shape?: 'round' | 'square' | 'wide'
   /** Crops the picked file to what the server takes. */
   prepare: (file: File) => Promise<Blob>
   mutation: { mutate: (image: Blob | null, options: { onError: (failure: Error) => void }) => void; isPending: boolean }
@@ -332,7 +351,11 @@ function ImagePicker({
   const t = useT()
   const [error, setError] = useState<string>()
   const fileInput = useRef<HTMLInputElement>(null)
-  const shape = round ? 'aspect-square rounded-full' : 'aspect-[1200/630] rounded-md'
+  const frame = {
+    round: 'aspect-square rounded-full',
+    square: 'aspect-square rounded-md',
+    wide: 'aspect-[1200/630] rounded-md',
+  }[shape]
 
   async function pick(file: File | undefined) {
     if (!file) return
@@ -350,11 +373,11 @@ function ImagePicker({
     <div className="space-y-2">
       <p className="text-sm font-medium">{label}</p>
       {url ? (
-        <img src={url} alt="" className={`h-20 object-cover ${shape}`} />
+        <img src={url} alt="" className={`h-20 object-cover ${frame}`} />
       ) : (
         <span
           aria-hidden="true"
-          className={`flex h-20 items-center justify-center bg-zinc-100 text-zinc-400 dark:bg-zinc-800 ${shape}`}
+          className={`flex h-20 items-center justify-center bg-zinc-100 text-zinc-400 dark:bg-zinc-800 ${frame}`}
         >
           <ImagePlus className="size-5" />
         </span>
@@ -563,6 +586,7 @@ function BlogCard({ blog, collections }: { blog: Blog; collections: Collection[]
             <div className="grid gap-6 sm:grid-cols-2">
               <BlogPhoto blog={blog} />
               <BlogSocialImage blog={blog} />
+              <BlogIcon blog={blog} />
             </div>
           </SettingsSection>
 
