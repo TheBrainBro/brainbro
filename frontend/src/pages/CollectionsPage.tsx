@@ -26,6 +26,7 @@ import {
   collectionSummary,
   withDescendants,
 } from '../items/collectionTree'
+import { useItemsDrop } from '../items/itemDrag'
 import { ItemList } from '../items/ItemList'
 import { ItemListSkeleton } from '../items/ItemListSkeleton'
 import { ItemThumb } from '../items/ItemThumb'
@@ -468,6 +469,24 @@ function TreeItems({ collection, depth }: { collection: Collection; depth: numbe
   )
 }
 
+/** A collection in the breadcrumb: opens it, and takes items dropped on it. */
+function AncestorLink({ collection }: { collection: Collection }) {
+  const drop = useItemsDrop(collection)
+  return (
+    <Link
+      to={`/collections/${collection.id}`}
+      className={`min-w-0 truncate rounded-md px-1.5 py-1 font-medium transition hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 ${
+        drop.over
+          ? 'bg-accent-100 text-accent-700 ring-2 ring-accent-500/40 dark:bg-accent-500/20 dark:text-accent-200'
+          : 'text-zinc-500 dark:text-zinc-400'
+      }`}
+      {...drop.props}
+    >
+      {collection.name}
+    </Link>
+  )
+}
+
 export function CollectionPage() {
   const t = useT()
   const { id = '' } = useParams()
@@ -510,12 +529,7 @@ export function CollectionPage() {
             {ancestors.map((ancestor) => (
               <Fragment key={ancestor.id}>
                 <ChevronRight className="size-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
-                <Link
-                  to={`/collections/${ancestor.id}`}
-                  className="min-w-0 truncate rounded-md px-1.5 py-1 font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                >
-                  {ancestor.name}
-                </Link>
+                <AncestorLink collection={ancestor} />
               </Fragment>
             ))}
           </nav>

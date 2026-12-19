@@ -81,6 +81,7 @@ describe('InboxPage', () => {
     renderInbox({ archived: true })
 
     expect(await screen.findByText('Old idea')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Archive' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Archive' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Inbox' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: 'To inbox' })).toBeInTheDocument()
@@ -263,12 +264,20 @@ describe('InboxPage origin filter', () => {
 
     await screen.findByText('Mine')
     expect(screen.getAllByText(/^Added by Claude/)).toHaveLength(2)
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Made by' }), {
-      target: { value: 'app:Claude' },
-    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Made by' }))
+    expect(screen.getByRole('menuitemradio', { name: 'Everyone' })).toBeChecked()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Claude' }))
 
     expect(await screen.findByText('From Claude')).toBeInTheDocument()
     expect(screen.queryByText('Mine')).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('app=Claude'), expect.anything())
+    // Filtering shows what it filters by, and the menu marks it.
+    const filter = screen.getByRole('button', { name: 'Made by' })
+    expect(filter).toHaveTextContent('Claude')
+    fireEvent.click(filter)
+    expect(screen.getByRole('menuitemradio', { name: 'Claude' })).toBeChecked()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Everyone' }))
+    expect(await screen.findByText('Mine')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Made by' })).not.toHaveTextContent('Claude')
   })
 })

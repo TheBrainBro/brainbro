@@ -6,11 +6,12 @@ name: Issue status
 # - closing an issue removes its `status:` labels.
 # `status: blocked` and `status: merged` are set by hand and never touched here.
 #
-# pull_request_target, so it can label from pull requests opened from forks.
-# It never checks out or runs the pull request's code, and reads the body only
-# through an environment variable.
+# pull_request, because GitHub restricts pull_request_target on public
+# repositories. A fork's pull request gets a read-only token, so it is skipped
+# and its issues are labeled by hand. It never checks out or runs the pull
+# request's code, and reads the body only through an environment variable.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, edited]
   issues:
     types: [closed]
@@ -19,7 +20,9 @@ permissions: {}
 
 jobs:
   in-progress:
-    if: github.event_name == 'pull_request_target'
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       issues: write

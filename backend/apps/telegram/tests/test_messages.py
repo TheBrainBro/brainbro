@@ -7,7 +7,7 @@ from apps.public.note_html import markdown
 from apps.telegram import bot
 from apps.telegram.messages import Unsupported, save_message
 
-from .conftest import png
+from .conftest import png, webp
 
 VOICE = (Path(__file__).parents[2] / "items/tests/files/voice.ogg").read_bytes()
 
@@ -84,9 +84,106 @@ def test_files_are_detected_by_content(user, fake_bot):
     assert voice.metadata["filename"] == "voice message.oga"
 
 
+def test_a_location_links_to_the_map(user, fake_bot):
+    note = save_message(user, {"location": {"latitude": 40.4168, "longitude": -3.7038}})
+
+    assert (note.kind, note.status, note.title) == ("note", "inbox", "Location")
+    assert note.body == (
+        "[40.4168, -3.7038](https://www.google.com/maps/search/"
+        "?api=1&query=40.4168%2C+-3.7038)"
+    )
+
+
+def test_a_venue_keeps_its_name_and_address(user, fake_bot):
+    location = {"latitude": 40.4, "longitude": -3.7}
+    venue = {
+        "location": location,
+        "title": "Café Central",
+        "address": "Plaza del Ángel 10, Madrid",
+        "google_place_id": "ChIJ123",
+    }
+
+    note = save_message(user, {"venue": venue, "location": location})
+
+    assert note.title == "Café Central"
+    assert note.body == (
+        "Plaza del Ángel 10, Madrid\n\n[Open in Google Maps]"
+        "(https://www.google.com/maps/search/?api=1&query=Caf%C3%A9+Central"
+        "%2C+Plaza+del+%C3%81ngel+10%2C+Madrid&query_place_id=ChIJ123)"
+    )
+
+
+def test_a_contact_keeps_its_name_and_phone(user, fake_bot):
+    contact = {
+        "phone_number": "+34 600 000 000",
+        "first_name": "Ana",
+        "last_name": "Ruiz",
+    }
+    unnamed = {"phone_number": "+34 611 111 111", "first_name": ""}
+
+    note = save_message(user, {"contact": contact})
+
+    assert (note.kind, note.title, note.body) == ("note", "Ana Ruiz", "+34 600 000 000")
+    assert save_message(user, {"contact": unnamed}).title == "Contact"
+
+
+def test_a_poll_keeps_its_question_and_options(user, fake_bot):
+    options = [
+        {"text": "Red", "voter_count": 3},
+        {"text": "*Blue*", "voter_count": 1},
+    ]
+    poll = {"question": "Favourite colour?", "options": options, "type": "regular"}
+    quiz = {
+        "question": "2 + 2?",
+        "options": [{"text": "3"}, {"text": "4"}],
+        "type": "quiz",
+        "correct_option_ids": [1],
+        "explanation": "Count them",
+    }
+
+    note = save_message(user, {"poll": poll})
+    quiz_note = save_message(user, {"poll": quiz})
+
+    assert (note.title, note.body) == ("Favourite colour?", "- Red\n- \\*Blue\\*")
+    assert quiz_note.body == "- 3\n- 4 (correct answer)\n\nCount them"
+
+
+def test_a_checklist_keeps_its_tasks_done_or_not(user, fake_bot):
+    checklist = {
+        "title": "Trip",
+        "tasks": [
+            {"id": 1, "text": "Passport", "completion_date": 1700000000},
+            {"id": 2, "text": "Tickets", "completion_date": 0},
+            {"id": 3, "text": "Towel"},
+        ],
+    }
+
+    note = save_message(user, {"checklist": checklist})
+
+    assert (note.kind, note.title) == ("note", "Trip")
+    assert note.body == "- [x] Passport\n- [ ] Tickets\n- [ ] Towel"
+    tokens = markdown.parse(note.body)
+    checkboxes = [
+        t for i in tokens for t in i.children or [] if t.type == "task_checkbox"
+    ]
+    assert [box.meta["checked"] for box in checkboxes] == [True, False, False]
+
+
+def test_stickers_become_images_or_files_when_animated(user, fake_bot):
+    fake_bot.files = {"static": webp(), "animated": b"\x1f\x8b gzip lottie"}
+
+    static = save_message(user, {"sticker": {"file_id": "static", "emoji": "🙂"}})
+    animated = save_message(
+        user, {"sticker": {"file_id": "animated", "is_animated": True}}
+    )
+
+    assert (static.kind, static.status) == ("image", "inbox")
+    assert (animated.kind, animated.metadata["filename"]) == ("file", "sticker.tgs")
+
+
 def test_what_cant_be_kept(user, fake_bot):
     with pytest.raises(Unsupported):
-        save_message(user, {"sticker": {"file_id": "s"}})
+        save_message(user, {"dice": {"emoji": "🎲", "value": 3}})
     with pytest.raises(bot.FileTooLarge):
         save_message(
             user, {"video": {"file_id": "v", "file_size": bot.MAX_DOWNLOAD + 1}}
@@ -208,15 +305,23 @@ def test_photos_of_a_rich_message_go_in_the_note(user, fake_bot):
     assert note.body == f"![]({image.src})\n\nThe beach"
 
 
-def test_files_of_a_rich_message_become_items_next_to_the_note(user, fake_bot):
-    fake_bot.files = {"a.pdf": b"%PDF-1.4 x", "v": b"\0\0\0\x18ftypmp42"}
+def test_files_of_a_rich_message_go_in_the_note(user, fake_bot):
+    fake_bot.files = {"a [1].pdf": b"%PDF-1.4 x", "v": b"\0\0\0\x18ftypmp42"}
     video = {"type": "video", "video": {"file_id": "v", "mime_type": "video/mp4"}}
 
-    note = save_message(user, rich(paragraph("Read this"), document("a.pdf"), video))
+    note = save_message(
+        user, rich(paragraph("Read this"), document("a [1].pdf"), video)
+    )
 
-    assert note.body == "Read this\n\na.pdf\n\nvideo.mp4"
-    files = Item.objects.filter(owner=user, kind="file", status="inbox")
-    assert {file.title for file in files} == {"a.pdf", "video.mp4"}
+    pdf, clip = (
+        NoteImage.objects.get(note=note, kind=kind) for kind in ("file", "video")
+    )
+    assert (
+        note.body == f"Read this\n\n![a 1.pdf]({pdf.src})\n\n![video.mp4]({clip.src})"
+    )
+    # Its first page is still to be made.
+    assert pdf.unused_since is None and pdf.status == "pending"
+    assert Item.objects.get(owner=user) == note
 
 
 def test_a_file_too_large_doesnt_lose_the_rest_of_a_rich_message(user, fake_bot):

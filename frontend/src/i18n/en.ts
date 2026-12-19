@@ -360,15 +360,19 @@ export const en = {
       "Upload the zip from Settings, Export of another BrainBro. Everything comes back as it was, and importing it again only adds what's missing.",
     obsidianIntro:
       'Zip your vault folder and upload it. Folders become collections, notes keep the images they embed, other files become items and canvases become boards. What sits at the top of the vault lands in your inbox.',
+    markdownIntro:
+      'From any app that exports its notes as Markdown, text or HTML files: zip the folder and upload it. Folders become collections, every file becomes a note that keeps the images it shows, links between them keep working and other files become items. What sits at the top of the folder lands in your inbox.',
     uploading: 'Uploading… {percent}%',
     importing: 'Importing {filename}… You can close this, it keeps going.',
     failed: 'The last import failed.',
     vaultZip: 'Vault zip',
     exportZip: 'Export zip',
+    folderZip: 'Folder zip',
     chooseExport: 'Import zip',
     anotherExport: 'Import again',
     another: 'Import again',
     choose: 'Import vault',
+    chooseFolder: 'Import folder',
     imported: 'Imported {what}.',
     nothing: 'Nothing to import was found.',
     existing: {
@@ -575,6 +579,7 @@ export const en = {
       other: 'Organized {count} items into {into}',
     },
     organized: { one: 'Organized {count} item', other: 'Organized {count} items' },
+    movedInto: { one: 'Moved {count} item to {into}', other: 'Moved {count} items to {into}' },
     tookOutOf: { one: 'Took {count} item out of {into}', other: 'Took {count} items out of {into}' },
     tookOut: {
       one: 'Took {count} item out of the collection',
@@ -692,7 +697,6 @@ export const en = {
     capturing: 'Capturing',
   },
   trash: {
-    title: 'Deleted',
     hint: 'What you or an assistant delete waits here for 30 days, then it is deleted for good.',
     nothing: 'Nothing deleted',
     nothingHint: 'Deleted items and collections wait here for 30 days, in case you want them back.',
@@ -1047,6 +1051,15 @@ export const en = {
     addedBy: 'Added by {name}',
     editedBy: 'Edited by {name}',
   },
+  updates: {
+    whatsNew: "What's new",
+    updatedTo: 'BrainBro was updated to {version}',
+    seeWhatsNew: "See what's new",
+    newVersion: 'New version available',
+    accountWithUpdate: 'Account (new version available)',
+    available: 'BrainBro {version} is available.',
+    availableHere: 'BrainBro {version} is available. This server runs {current}.',
+  },
   about: {
     tagline: 'Drop it now, sort it later.',
     version: 'Version',
@@ -1123,9 +1136,9 @@ export const en = {
     link: 'Link',
     card: 'Card',
     embed: 'Embed',
-    uploadingImage: { one: 'Uploading image…', other: 'Uploading {count} images…' },
+    uploadingFile: { one: 'Uploading file…', other: 'Uploading {count} files…' },
     uploadFailed: 'Upload failed',
-    image: 'Image',
+    file: 'File',
     deviceOn: '{browser} on {system}',
     anotherDevice: 'Another device',
   },

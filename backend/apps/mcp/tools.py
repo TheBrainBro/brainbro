@@ -6,13 +6,15 @@ moves items to the trash, where the user can restore them.
 """
 
 import posixpath
+import re
 import uuid
 from collections.abc import Callable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, OuterRef, Q, Subquery
@@ -36,11 +38,11 @@ from apps.items.models import (
     NoteImage,
 )
 from apps.items.note_images import MAX_PASTED_SIZE, UNUSED_GRACE
-from apps.items.notes import sync_images
+from apps.items.notes import save_attachment, sync_images
+from apps.items.previews import HTML_TYPES
 from apps.items.safe_http import FetchError, TransientFetchError, fetch
 from apps.items.search import find
 from apps.items.serializers import TriageSerializer
-from apps.items.tasks import make_note_image_display
 from apps.items.titles import note_title
 from apps.items.uploads import UploadTooLarge, inspect_upload
 from apps.items.views import PageSerializer, capture_text, page_settings, triage
@@ -1330,10 +1332,10 @@ def list_redirects(user, data):
     }
 
 
-# Images
+# Files
 
 
-class ImportImageArguments(serializers.Serializer):
+class ImportFileArguments(serializers.Serializer):
     url = serializers.URLField(max_length=2048)
 
     def validate_url(self, value):
@@ -1342,19 +1344,37 @@ class ImportImageArguments(serializers.Serializer):
         return value
 
 
-def imported_image(image):
-    return {
-        "id": image.id,
-        "src": image.src,
-        "markdown": f"![]({image.src})",
-        "source_url": image.metadata.get("source_url"),
-        "width": image.metadata.get("width"),
-        "height": image.metadata.get("height"),
-        "size": image.metadata.get("size"),
+def alt_text(name):
+    """`name` as the text of a Markdown image, its brackets escaped."""
+    return re.sub(r"([\\\[\]])", r"\\\1", name)
+
+
+def imported_file(attachment):
+    metadata = attachment.metadata
+    # As the editor writes a pasted file: an image, whatever it is. Images
+    # need no text; other files' cards show their name.
+    alt = (
+        ""
+        if attachment.kind == NoteImage.Kind.IMAGE
+        else alt_text(metadata["filename"])
+    )
+    summary = {
+        "id": attachment.id,
+        "src": attachment.src,
+        "kind": attachment.kind,
+        "markdown": f"![{alt}]({attachment.src})",
+        "filename": metadata.get("filename"),
+        "mime": metadata.get("mime"),
+        "size": metadata.get("size"),
+        "source_url": metadata.get("source_url"),
     }
+    if attachment.kind == NoteImage.Kind.IMAGE:
+        summary["width"] = metadata.get("width")
+        summary["height"] = metadata.get("height")
+    return summary
 
 
-def import_image(user, data):
+def import_file(user, data):
     url = data["url"]
     # Asked twice (a retry): the copy no note uses yet, or one let go.
     known = (
@@ -1368,9 +1388,10 @@ def import_image(user, data):
         .first()
     )
     if known:
-        return imported_image(known)
+        return imported_file(known)
+    limit = settings.UPLOAD_MAX_SIZE // (1024 * 1024)
     try:
-        fetched = fetch(url, max_bytes=MAX_PASTED_SIZE, accept="image/*")
+        fetched = fetch(url, max_bytes=settings.UPLOAD_MAX_SIZE)
     except TransientFetchError:
         raise ToolError(
             f"{url} didn't answer, or is busy: try again in a while. Nothing was saved."
@@ -1379,34 +1400,29 @@ def import_image(user, data):
         raise ToolError(
             f"Couldn't download {url}: {failed}. Nothing was saved."
         ) from None
-    name = posixpath.basename(urlsplit(fetched.url).path) or "image"
+    name = unquote(posixpath.basename(urlsplit(fetched.url).path)) or "file"
     file = ContentFile(fetched.content, name=name)
-    limit = MAX_PASTED_SIZE // (1024 * 1024)
     try:
         upload = inspect_upload(file)
     except UploadTooLarge:
-        raise ToolError(f"The image is over {limit} MB. Nothing was saved.") from None
-    if upload.kind != Item.Kind.IMAGE:
+        raise ToolError(f"The file is over {limit} MB. Nothing was saved.") from None
+    if upload.mime in HTML_TYPES:
         raise ToolError(
-            f"{url} isn't an image BrainBro can show (JPEG, PNG, GIF, WebP, AVIF "
-            f"or HEIC): it is {upload.mime}. Nothing was saved."
+            f"{url} is a web page, not a file: save it as a link with capture. "
+            "Nothing was saved."
+        )
+    if upload.kind == Item.Kind.IMAGE and file.size > MAX_PASTED_SIZE:
+        raise ToolError(
+            f"The image is over {MAX_PASTED_SIZE // (1024 * 1024)} MB. "
+            "Nothing was saved."
         )
     try:
         check_room(user, file.size)
     except QuotaExceeded as exc:
         raise ToolError(f"{exc} Nothing was saved.") from None
     # As one pasted into a note: unused until a note links it.
-    image = NoteImage(
-        owner=user,
-        source=NoteImage.Source.PASTED,
-        metadata={**upload.metadata, "source_url": url},
-        unused_since=timezone.now(),
-    )
-    image.src = f"attachments/{image.id}.{upload.extension}"
-    image.original.save(f"original.{upload.extension}", file, save=False)
-    image.save()
-    transaction.on_commit(lambda: make_note_image_display.delay(str(image.id)))
-    return imported_image(image)
+    attachment = save_attachment(user, file, upload, source_url=url)
+    return imported_file(attachment)
 
 
 UUID = {"type": "string", "format": "uuid"}
@@ -2143,27 +2159,30 @@ TOOLS = {
             idempotent=True,
         ),
         Tool(
-            name="import_image",
+            name="import_file",
             permission=Permission.CAPTURE,
-            title="Import an image from a URL",
+            title="Import a file from a URL",
             description=(
-                "Downloads an image into BrainBro, as if the user had pasted "
-                "it into a note, so a note no longer depends on the site it "
-                "came from (when moving posts from another blog, say). "
-                "Returns src, its address in BrainBro: put it in a note's "
-                "Markdown in place of the old URL, as in markdown "
-                "(![alt](attachments/<id>.jpg)), with capture or edit_note. "
-                "A note has to link it within "
-                f"{UNUSED_GRACE.days} days, or it is deleted. The same URL "
-                "asked again gives the same image while no note uses it. "
-                "JPEG, PNG, GIF, WebP, AVIF or HEIC, up to "
-                f"{MAX_PASTED_SIZE // (1024 * 1024)} MB.\n\n"
-                'Example: {"url": "https://example.com/photo.jpg"}'
+                "Downloads a file into BrainBro, as if the user had pasted it "
+                "into a note: an image, a video, audio, a PDF or any other "
+                "file. A note no longer depends on the site it came from "
+                "(when moving posts from another blog, say). Returns src, its "
+                "address in BrainBro, and markdown, how to link it: put that "
+                "in a note's Markdown, in place of the old URL if there was "
+                "one, with capture or edit_note. Images show, videos and "
+                "audio play, other files show as a card to download. A note "
+                f"has to link it within {UNUSED_GRACE.days} days, or it is "
+                "deleted. The same URL asked again gives the same file while "
+                "no note uses it. Up to "
+                f"{settings.UPLOAD_MAX_SIZE // (1024 * 1024)} MB, images up to "
+                f"{MAX_PASTED_SIZE // (1024 * 1024)} MB. Not for web pages: "
+                "save those as links with capture.\n\n"
+                'Example: {"url": "https://example.com/talk.mp4"}'
             ),
-            arguments=ImportImageArguments,
+            arguments=ImportFileArguments,
             schema={"url": {"type": "string", "format": "uri"}},
             required=["url"],
-            run_with=import_image,
+            run_with=import_file,
         ),
     ]
 }

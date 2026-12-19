@@ -142,6 +142,30 @@ def note_image_url(image):
     return f"{path}?v={image.image.name.rsplit('/', 1)[-1]}"
 
 
+def note_file_url(attachment):
+    """The upload as it came, for players and downloads; None for remote images."""
+    if not attachment.original:
+        return None
+    path = reverse("note-image-original", args=[attachment.id])
+    return f"{path}?v={attachment.original.name.rsplit('/', 1)[-1]}"
+
+
+def note_image_entry(image, url, file_url):
+    """What a note knows of one of its images or files, by `src`."""
+    entry = {"status": image.status, "url": url}
+    # Images are the default: only files say what they are.
+    if image.kind != NoteImage.Kind.IMAGE:
+        meta = image.metadata
+        entry |= {
+            "kind": image.kind,
+            "file_url": file_url,
+            "filename": meta.get("filename", ""),
+            "mime": meta.get("mime", ""),
+            "size": meta.get("size"),
+        }
+    return entry
+
+
 def note_link_preview(link):
     """What a card shows: never the site's own image URL, only our copy."""
     meta = link.metadata
@@ -163,7 +187,7 @@ class NoteImageSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = NoteImage
-        fields = ["id", "src", "status", "url"]
+        fields = ["id", "src", "status", "url", "kind"]
         read_only_fields = fields
 
     def get_url(self, image):
@@ -295,7 +319,9 @@ class ItemSerializer(serializers.ModelSerializer):
         if item.kind != Item.Kind.NOTE:
             return None
         return {
-            image.src: {"status": image.status, "url": note_image_url(image)}
+            image.src: note_image_entry(
+                image, note_image_url(image), note_file_url(image)
+            )
             for image in item.note_images.all()
         }
 

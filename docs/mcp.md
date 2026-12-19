@@ -179,6 +179,10 @@ MCP authorization spec describes:
 4. It swaps the one-time code (PKCE, S256) for a token at
    `/api/auth/oauth/token/`. Tokens last an hour and come with a refresh
    token; refreshing replaces both.
+5. To disconnect, the app revokes either of its tokens at
+   `/api/auth/oauth/revoke/` (token revocation, RFC 7009), authenticating as
+   it does for tokens. That ends the whole connection: both tokens stop
+   working and the app leaves your list.
 
 A connected app shows up in the list with your tokens; *Disconnect* stops it
 and its refresh token right away. Connected apps can only use the MCP
@@ -189,7 +193,7 @@ endpoint, not the rest of the API.
 | Permission | Tools |
 |---|---|
 | Read | Search, get and list items, collections, boards, revisions, public pages, blogs and redirects |
-| Capture | `capture`, `import_image` |
+| Capture | `capture`, `import_file` |
 | Edit and organize | `edit_note`, `organize`, `archive`, `create_collection`, `add_to_board` |
 | Publish | `publish_note`, `unpublish_note`, `update_page`, `create_blog`, `update_blog`, `verify_blog`, `set_redirects` |
 | Delete | `delete` |
@@ -307,7 +311,7 @@ See `apps/mcp/tools.py`.
 | `list_blog_posts` | A blog's notes, published (newest first) and drafts, with slug, date and addresses |
 | `set_redirects` | Sends old addresses on a blog's domain to new ones (301) |
 | `list_redirects` | A blog's redirects |
-| `import_image` | Downloads an image from a URL, as if pasted, and returns its `src` for a note |
+| `import_file` | Downloads a file from a URL (image, video, audio, PDF or any other), as if pasted, and returns how to link it in a note |
 
 A note saved without a title still comes back with one, worked out from its
 body as the app shows it: its first line, shortened. It
@@ -368,12 +372,18 @@ the new one in `pending_domain`, until `verify_blog` finds its records and
 moves it; sending its current domain calls that off. No tool deletes or turns
 off a blog: that is done in the app.
 
-Moving posts in from another blog: `import_image` downloads each image into
-BrainBro as if it had been pasted (`attachments/<id>.<ext>`), and the
-assistant writes that `src` in the note in place of the old URL, so nothing
-depends on the old site. It downloads during the call, through the same
-guarded fetching as link previews, so the assistant knows at once whether it
-worked; an image no note links within a week is deleted, like a pasted one.
+Files in notes: `import_file` downloads a file into BrainBro as if it had
+been pasted (`attachments/<id>.<ext>`) and returns the Markdown that links
+it, `![name](attachments/<id>.<ext>)`, which the assistant writes in the note
+with `capture` or `edit_note`. Images show, videos and audio play, and other
+files show as a card to download, as in the app. Moving posts in from
+another blog, it is how each image stops depending on the old site: the
+assistant writes the new `src` in place of the old URL. It downloads during
+the call, through the same guarded fetching as link previews, so the
+assistant knows at once whether it worked. Files go up to the upload limit
+(`UPLOAD_MAX_SIZE`, 50 MB by default) and images up to 20 MB; web pages are
+refused, they are saved as links. A file no note links within a week is
+deleted, like a pasted one.
 `publish_note` and `update_page` take `published_at`, the date the post
 shows and its blog sorts by, so it keeps its original date; it can't be in
 the future. `list_blog_posts` lists what is on a blog, drafts included (notes

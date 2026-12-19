@@ -4,10 +4,10 @@ Importing an Obsidian vault, uploaded as a zip.
 - Folders become collections, nested as they were; what sits in a folder is
   organized into its collection, and what sits at the top of the vault lands
   in the inbox.
-- Markdown files become notes named after the file. Images embedded in a
-  note (`![[photo.png]]` or `![](photo.png)`) become the note's own images,
-  as if pasted into it; everything else (images on their own, PDFs, any other
-  file) becomes an image or file item.
+- Markdown files become notes named after the file. Files embedded in a
+  note (`![[photo.png]]`, `![[talk.mp4]]` or `![](doc.pdf)`) become the
+  note's own, as if pasted into it: images show, videos and audio play, the
+  rest is a card to download. Files no note embeds become image or file items.
 - `.canvas` files (JSON Canvas) become boards. Their files are the imported
   items, and their web links become link items.
 - Hidden folders (`.obsidian`, `.trash`) are skipped. Wikilinks between notes
@@ -36,22 +36,16 @@ from apps.items.models import (
     Collection,
     CollectionItem,
     Item,
-    NoteImage,
     free_name,
     rank_now,
 )
-from apps.items.note_images import (
-    IMAGE_DESTINATION,
-    MAX_IMAGES,
-    MAX_PASTED_SIZE,
-    source_key,
-)
+from apps.items.note_images import IMAGE_DESTINATION, MAX_IMAGES, source_key
 from apps.items.note_links import sync_note_links
+from apps.items.notes import save_attachment
 from apps.items.tasks import (
     fetch_link_preview,
     fetch_note_links,
     generate_thumbnail,
-    make_note_image_display,
 )
 from apps.items.uploads import has_thumbnail, inspect_upload
 
@@ -81,8 +75,10 @@ class VaultError(ValueError):
 class _Note:
     path: str
     text: str
-    # (embed span, vault path, alt text) for each image to make the note's own.
-    images: list = field(default_factory=list)
+    # What the note is called; its file name when None.
+    title: str | None = None
+    # (embed span, vault path, alt text) for each file to make the note's own.
+    files: list = field(default_factory=list)
 
 
 def import_vault(owner, source):
@@ -199,6 +195,10 @@ class Importer:
 
 
 class VaultImporter(Importer):
+    # Files read as notes, and as boards; the rest are files.
+    note_extensions = (".md",)
+    board_extensions = (".canvas",)
+
     def __init__(self, owner, vault, stored):
         super().__init__(owner, vault, stored)
         self.collections = {}
@@ -210,7 +210,7 @@ class VaultImporter(Importer):
                 "name", flat=True
             )
         }
-        # Vault paths of the images stored as some note's own.
+        # Vault paths of the files stored as some note's own.
         self.attached = set()
 
     def run(self):
@@ -218,7 +218,7 @@ class VaultImporter(Importer):
         items = {}
         for note in notes:
             items[note.path] = self._create_note(note)
-        # Images only notes show belong to them; anything a canvas shows, or
+        # Files only notes show belong to them; anything a canvas shows, or
         # no note took, is an item of its own.
         on_canvas = {
             found
@@ -227,7 +227,7 @@ class VaultImporter(Importer):
             if (found := self.vault.resolve(node["file"]))
         }
         for path in self.vault.files:
-            if extension(path) in (".md", ".canvas") or path in items:
+            if self._is_text(path) or path in items:
                 continue
             if path in self.attached and path not in on_canvas:
                 continue
@@ -239,15 +239,19 @@ class VaultImporter(Importer):
         self.schedule()
         return {key: self.counts[key] for key in COUNTS}
 
+    def _is_text(self, path):
+        """Whether the file is read as a note or a board, not stored as a file."""
+        return extension(path) in self.note_extensions + self.board_extensions
+
     def _read_texts(self):
         """The vault's notes, and its canvases by path, read and parsed."""
         notes = []
         canvases = {}
         for path in self.vault.files:
-            if extension(path) == ".md":
+            if extension(path) in self.note_extensions:
                 if note := self._read_note(path):
                     notes.append(note)
-            elif extension(path) == ".canvas":
+            elif extension(path) in self.board_extensions:
                 if (canvas := self._read_canvas(path)) is not None:
                     canvases[path] = canvas
         return notes, canvases
@@ -286,40 +290,52 @@ class VaultImporter(Importer):
             self.counts["skipped"] += 1
             return None
         text = self.vault.read(path).decode("utf-8-sig", errors="replace")
-        text = _front_matter_as_code(text)
-        note = _Note(path, text)
+        return self._parse_note(path, _front_matter_as_code(text))
+
+    def _parse_note(self, path, text, title=None):
+        """The note at `path` with the files it embeds found in `text`."""
+        note = _Note(path, text, title)
         folder = posixpath.dirname(path)
+        # Only the first ones in a note are kept, as the app does.
         for match in WIKI_EMBED.finditer(text):
-            if (image := self._image(match["target"], folder)) and len(
-                note.images
+            if (path := self._embedded(match["target"], folder)) and len(
+                note.files
             ) < MAX_IMAGES:
                 alias = match["alias"] or ""
                 alt = alias if alias and not IMAGE_SIZE.match(alias) else ""
-                note.images.append((match.span(), image, alt or _stem(image)))
+                # Without text, an image is named after its file; any other
+                # file's card shows its file name.
+                if not alt and extension(path) in IMAGE_EXTENSIONS:
+                    alt = _stem(path)
+                note.files.append((match.span(), path, alt))
         for match in IMAGE_DESTINATION.finditer(text):
             target = source_key(match["dest"])
             if "://" in target or target.startswith(("attachments/", "data:")):
                 continue
-            if (image := self._image(target, folder)) and len(note.images) < MAX_IMAGES:
-                note.images.append((match.span("dest"), image, None))
+            if (path := self._embedded(target, folder)) and len(
+                note.files
+            ) < MAX_IMAGES:
+                note.files.append((match.span("dest"), path, None))
         return note
 
-    def _image(self, target, folder):
-        """The vault path of an image a note can show, or None."""
+    def _embedded(self, target, folder):
+        """The vault path of a file a note can hold, or None."""
         path = self.vault.resolve(target, folder)
-        if not path or self.vault.size(path) > MAX_PASTED_SIZE:
+        if not path or self.vault.size(path) > settings.UPLOAD_MAX_SIZE:
             return None
-        if extension(path) not in IMAGE_EXTENSIONS:
+        # Notes and canvases are embedded as written.
+        if self._is_text(path):
             return None
         return path
 
     def _create_note(self, note):
-        item = Item(owner=self.owner, kind=Item.Kind.NOTE, title=_stem(note.path)[:500])
+        title = note.title or _stem(note.path)
+        item = Item(owner=self.owner, kind=Item.Kind.NOTE, title=title[:500])
         item.save()
         self.counts["notes"] += 1
         replacements = []
         attached = {}
-        for span, path, alt in note.images:
+        for span, path, alt in note.files:
             if path not in attached:
                 attached[path] = self._attach(item, path)
             src = attached[path]
@@ -340,27 +356,18 @@ class VaultImporter(Importer):
         return item
 
     def _attach(self, note, path):
-        """Stores the image as one pasted into `note`; its `src`, or None."""
+        """Stores the file as one pasted into `note`; its `src`, or None."""
         data = self.vault.read(path)
         upload = inspect(data, path)
-        if upload is None or upload.kind != Item.Kind.IMAGE:
+        if upload is None:
             return None
         self.take(len(data))
-        image = NoteImage(
-            owner=self.owner,
-            note=note,
-            source=NoteImage.Source.PASTED,
-            metadata=upload.metadata,
+        attachment = save_attachment(
+            self.owner, ContentFile(data, name=posixpath.basename(path)), upload, note
         )
-        image.src = f"attachments/{image.id}.{upload.extension}"
-        image.original.save(
-            f"original.{upload.extension}", ContentFile(data), save=False
-        )
-        self.stored.append(image.original)
-        image.save()
+        self.stored.append(attachment.original)
         self.attached.add(path)
-        self.after_commit.append(lambda: make_note_image_display.delay(str(image.id)))
-        return image.src
+        return attachment.src
 
     # Uploads
 

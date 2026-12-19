@@ -38,4 +38,18 @@ describe('AboutDialog', () => {
     const link = await screen.findByRole('link', { name: 'Source code' })
     expect(link.getAttribute('href')).toBe('https://github.com/TheBrainBro/brainbro')
   })
+
+  it('tells admins about a newer version, with what changed in it', async () => {
+    const url = 'https://github.com/TheBrainBro/brainbro/releases/tag/v1.4.0'
+    renderWith({ version: '1.3.0', update_available: { version: '1.4.0', url } })
+    // The version running shows right above it.
+    expect(await screen.findByText('BrainBro 1.4.0 is available.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: "What's new" })).toHaveAttribute('href', url)
+  })
+
+  it('says nothing more without one', async () => {
+    renderWith({ update_available: null })
+    await screen.findByRole('link', { name: 'Source code' })
+    expect(screen.queryByRole('link', { name: "What's new" })).not.toBeInTheDocument()
+  })
 })

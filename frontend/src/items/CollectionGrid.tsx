@@ -6,10 +6,12 @@ import { useSortable } from '../ui/sortable'
 import { useMoveCollection, type Collection } from './api'
 import { CollectionAvatar } from './CollectionAvatar'
 import { childrenOf, collectionSummary } from './collectionTree'
+import { useItemsDrop } from './itemDrag'
 
 /**
  * The collections side by side in `parent` (null: at the top), as cards:
- * drag them, or Alt+arrows, to sort them.
+ * drag them, or Alt+arrows, to sort them, and drop items on them to move
+ * the items there.
  */
 export function CollectionGrid({
   collections,
@@ -41,23 +43,40 @@ export function CollectionGrid({
       >
         {sorted.shown.map((collection) => (
           <li key={collection.id} {...sorted.itemProps(collection)}>
-            <Link
-              to={`/collections/${collection.id}`}
-              // The card moves, not the link.
-              draggable={false}
-              className="surface flex h-full flex-col gap-3 p-4 transition hover:-translate-y-px hover:border-zinc-300 hover:shadow-md dark:hover:border-zinc-700"
-            >
-              <CollectionAvatar collection={collection} size="lg" />
-              <span className="min-w-0">
-                <span className="line-clamp-2 font-medium">{collection.name}</span>
-                <span className="mt-0.5 block truncate text-xs text-zinc-500">
-                  {collectionSummary(collections, collection)}
-                </span>
-              </span>
-            </Link>
+            <CollectionCard collection={collection} collections={collections} />
           </li>
         ))}
       </ul>
     </div>
+  )
+}
+
+/** A card: opens the collection, and takes items dropped on it. */
+function CollectionCard({
+  collection,
+  collections,
+}: {
+  collection: Collection
+  collections: Collection[]
+}) {
+  const drop = useItemsDrop(collection)
+  return (
+    <Link
+      to={`/collections/${collection.id}`}
+      // The card moves, not the link.
+      draggable={false}
+      className={`surface flex h-full flex-col gap-3 p-4 transition hover:-translate-y-px hover:border-zinc-300 hover:shadow-md dark:hover:border-zinc-700 ${
+        drop.over ? 'border-accent-500! ring-2 ring-accent-500/40 dark:border-accent-400!' : ''
+      }`}
+      {...drop.props}
+    >
+      <CollectionAvatar collection={collection} size="lg" />
+      <span className="min-w-0">
+        <span className="line-clamp-2 font-medium">{collection.name}</span>
+        <span className="mt-0.5 block truncate text-xs text-zinc-500">
+          {collectionSummary(collections, collection)}
+        </span>
+      </span>
+    </Link>
   )
 }

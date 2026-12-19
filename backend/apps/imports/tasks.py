@@ -25,7 +25,9 @@ def run_import(import_id):
     counts = {}
     try:
         with vault_import.file.open("rb") as source, acting(Source.IMPORT):
-            vault_import.source, counts = import_zip(vault_import.owner, source)
+            vault_import.source, counts = import_zip(
+                vault_import.owner, source, vault_import.source
+            )
     except VaultError as exc:
         error = str(exc)
     except Exception:

@@ -19,6 +19,7 @@ import { SettingsDialog } from '../settings/SettingsDialog'
 import { ShareReceiver } from '../share/ShareReceiver'
 import { FeedbackProvider } from '../ui/FeedbackProvider'
 import { ShortcutsDialog } from '../ui/ShortcutsDialog'
+import { WhatsNew } from '../updates/WhatsNew'
 import { ViewerProvider } from '../viewer/ViewerProvider'
 import { AboutDialog } from './AboutDialog'
 import { TopBar } from './TopBar'
@@ -81,6 +82,8 @@ function AppLayoutContent() {
           <ViewerProvider>
             <ShareReceiver />
             <TutorialPill />
+            {/* Phones show it in the tour pill's corner: one at a time. */}
+            {!tutorial.minimized && <WhatsNew />}
             <TutorialGuide
               onOpenAssistants={() => setSettings('assistants')}
               onCloseSettings={() => setSettings(false)}

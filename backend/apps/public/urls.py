@@ -24,6 +24,11 @@ public_patterns = [
         name="public-note-image",
     ),
     path(
+        "public/notes/<slug:handle>/<slug:slug>/files/<uuid:image_id>/",
+        views.PublicNoteFileView.as_view(),
+        name="public-note-file",
+    ),
+    path(
         "public/notes/<slug:handle>/<slug:slug>/links/<uuid:link_id>/image/",
         views.PublicNoteLinkImageView.as_view(),
         name="public-note-link-image",

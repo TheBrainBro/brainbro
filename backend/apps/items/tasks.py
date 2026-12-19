@@ -21,7 +21,13 @@ from .note_images import delete_unused_images
 from .previews import build_preview, download_preview_image, reencode_image
 from .safe_http import FetchError, TransientFetchError
 from .trash import purge_trash
-from .uploads import IMAGE_FORMATS, MAX_IMAGE_PIXELS, has_thumbnail, make_thumbnail
+from .uploads import (
+    IMAGE_FORMATS,
+    MAX_IMAGE_PIXELS,
+    has_thumbnail,
+    make_thumbnail,
+    pdf_first_page,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -158,14 +164,20 @@ def fetch_note_images(self, note_id):
 
 @shared_task
 def make_note_image_display(image_id):
-    """The WebP the app shows for a pasted image, made from its original."""
+    """
+    The WebP the app shows for a pasted image, made from its original, or
+    for a PDF the first page its card shows.
+    """
     image = NoteImage.objects.filter(id=image_id).first()
     if image is None or not image.original:
         return
     with image.original.open("rb") as source:
-        data = reencode_image(source, IMAGE_FORMATS, MAX_IMAGE_PIXELS)
+        if image.kind == NoteImage.Kind.IMAGE:
+            data = reencode_image(source, IMAGE_FORMATS, MAX_IMAGE_PIXELS)
+        else:
+            data = pdf_first_page(source.read())
     if data is None:
-        logger.info("Could not read pasted image %s", image.id)
+        logger.info("Could not read pasted file %s", image.id)
         return _note_image_failed(image)
     _store_note_image(image, data)
 

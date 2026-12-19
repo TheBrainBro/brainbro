@@ -47,8 +47,8 @@ See `apps/telegram/messages.py`.
   note. Words that hide a link on Telegram (`text_link`) become Markdown links.
 - **Rich messages** (with headings, lists, tables…, which Telegram sends apart
   from plain text) become notes, written in Markdown by `apps/telegram/rich.py`.
-  Their photos go inside the note; other files in them become items of their own
-  in the inbox, and the note names them. One that is too large stays on Telegram,
+  Their photos and files go inside the note, as if pasted there (see
+  [note-images.md](note-images.md)). One that is too large stays on Telegram,
   and the note says so.
 - **Photos** become images (the largest size Telegram has), with the caption
   as their text. Photos sent together, an album on Telegram, become an album:
@@ -58,7 +58,16 @@ See `apps/telegram/messages.py`.
 - **Files, videos, audio, voice messages, GIFs** become image, audio or file
   items, detected by content like any upload. Audio and voice messages get a
   player (see [Audio](audio.md)).
-- **Can't be kept**: stickers, locations, contacts, polls and the like (👎).
+- **Stickers** become images; animated and video stickers become files.
+- **Locations** become notes with the coordinates linked to Google Maps. A
+  place (a venue on Telegram) keeps its name as the title and its address,
+  and the link opens that place.
+- **Contacts** become notes with the name as the title and the phone number.
+- **Polls** become notes with the question as the title and the options as a
+  list; in a quiz, the right answer is marked when Telegram says which it is.
+  Votes aren't kept.
+- **Checklists** become notes with the tasks as checkboxes, ticked when done.
+- **Can't be kept**: dice, games, stories and the like (👎).
   Files over 20 MB, the most a bot can download through the Bot API (👎).
 - Forwarded messages are saved like any other; who sent them first isn't
   kept.

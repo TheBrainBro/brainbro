@@ -25,7 +25,7 @@ import {
 } from '../trash/api'
 import { useFeedback } from '../ui/feedback'
 import { EmptyState, ErrorState } from '../ui/states'
-import { InboxTabs } from './InboxPage'
+import { InboxTitle, InboxViews } from './InboxPage'
 
 const ICONS: Record<TrashEntry['kind'], LucideIcon> = {
   note: NotebookText,
@@ -66,20 +66,22 @@ export function TrashPage() {
     <div className="keep-gutter px-4 pb-8">
       <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
         <div className={`mx-auto ${MODE_WIDTH.cards}`}>
-          <div className="mb-3 flex min-h-9 items-center gap-2">
-            <h1 className="sr-only">{t('trash.title')}</h1>
-            <InboxTabs />
-            {entries.length > 0 && (
-              <button
-                type="button"
-                className="button-danger-ghost px-3 py-1.5"
-                disabled={empty.isPending}
-                onClick={emptyTrash}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                {t('trash.empty')}
-              </button>
-            )}
+          <div className="mb-3 flex min-h-9 flex-wrap items-center gap-x-2 gap-y-3">
+            <InboxTitle current="deleted" />
+            <div className="ml-auto flex items-center gap-2">
+              {entries.length > 0 && (
+                <button
+                  type="button"
+                  className="button-danger-ghost px-3 py-1.5"
+                  disabled={empty.isPending}
+                  onClick={emptyTrash}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                  {t('trash.empty')}
+                </button>
+              )}
+              <InboxViews />
+            </div>
           </div>
           <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('trash.hint')}</p>
         </div>

@@ -360,15 +360,19 @@ export const es: Messages = {
       'Sube el zip de Ajustes, Exportar de otro BrainBro. Todo vuelve como estaba, y si lo importas otra vez solo se añade lo que falta.',
     obsidianIntro:
       'Comprime la carpeta de tu bóveda en un zip y súbelo. Las carpetas se convierten en colecciones, las notas conservan las imágenes que incrustan, los demás archivos pasan a ser elementos y los canvas, tableros. Lo que está en la raíz de la bóveda llega a tu bandeja.',
+    markdownIntro:
+      'Desde cualquier app que exporte sus notas como archivos Markdown, de texto o HTML: comprime la carpeta en un zip y súbelo. Las carpetas se convierten en colecciones, cada archivo en una nota que conserva las imágenes que muestra, los enlaces entre ellas siguen funcionando y los demás archivos pasan a ser elementos. Lo que está en la raíz de la carpeta llega a tu bandeja.',
     uploading: 'Subiendo… {percent}%',
     importing: 'Importando {filename}… Puedes cerrar esto, sigue en marcha.',
     failed: 'La última importación falló.',
     vaultZip: 'Zip de la bóveda',
     exportZip: 'Zip de la exportación',
+    folderZip: 'Zip de la carpeta',
     chooseExport: 'Importar zip',
     anotherExport: 'Importar de nuevo',
     another: 'Importar de nuevo',
     choose: 'Importar bóveda',
+    chooseFolder: 'Importar carpeta',
     imported: 'Importado: {what}.',
     nothing: 'No se encontró nada que importar.',
     existing: {
@@ -578,6 +582,10 @@ export const es: Messages = {
       other: '{count} elementos organizados en {into}',
     },
     organized: { one: '{count} elemento organizado', other: '{count} elementos organizados' },
+    movedInto: {
+      one: '{count} elemento movido a {into}',
+      other: '{count} elementos movidos a {into}',
+    },
     tookOutOf: {
       one: '{count} elemento quitado de {into}',
       other: '{count} elementos quitados de {into}',
@@ -701,7 +709,6 @@ export const es: Messages = {
     capturing: 'Capturando',
   },
   trash: {
-    title: 'Eliminados',
     hint: 'Lo que tú o un asistente eliminan espera aquí 30 días; después se elimina para siempre.',
     nothing: 'Nada eliminado',
     nothingHint: 'Los elementos y colecciones eliminados esperan aquí 30 días, por si quieres recuperarlos.',
@@ -1057,6 +1064,15 @@ export const es: Messages = {
     addedBy: 'Añadido por {name}',
     editedBy: 'Editado por {name}',
   },
+  updates: {
+    whatsNew: 'Novedades',
+    updatedTo: 'BrainBro se actualizó a la {version}',
+    seeWhatsNew: 'Ver las novedades',
+    newVersion: 'Nueva versión disponible',
+    accountWithUpdate: 'Cuenta (nueva versión disponible)',
+    available: 'Ya está disponible BrainBro {version}.',
+    availableHere: 'Ya está disponible BrainBro {version}. Este servidor tiene la {current}.',
+  },
   about: {
     tagline: 'Guárdalo ahora, ordénalo después.',
     version: 'Versión',
@@ -1134,9 +1150,9 @@ export const es: Messages = {
     link: 'Enlace',
     card: 'Tarjeta',
     embed: 'Incrustado',
-    uploadingImage: { one: 'Subiendo la imagen…', other: 'Subiendo {count} imágenes…' },
+    uploadingFile: { one: 'Subiendo el archivo…', other: 'Subiendo {count} archivos…' },
     uploadFailed: 'No se pudo subir',
-    image: 'Imagen',
+    file: 'Archivo',
     deviceOn: '{browser} en {system}',
     anotherDevice: 'Otro dispositivo',
   },

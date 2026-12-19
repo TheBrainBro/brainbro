@@ -86,6 +86,7 @@ POST_SANDBOX = (
 ALLOWED_TAGS = {
     "a",
     "abbr",
+    "audio",
     "blockquote",
     "br",
     "code",
@@ -123,11 +124,13 @@ ALLOWED_TAGS = {
     "thead",
     "tr",
     "ul",
+    "video",
 }
 ALLOWED_ATTRIBUTES = {
     "*": {"class", "id"},
     "a": {"href", "title", "target", "rel", "data-status"},
     "abbr": {"title"},
+    "audio": {"src", "controls", "preload"},
     "iframe": {
         "src",
         "title",
@@ -143,6 +146,7 @@ ALLOWED_ATTRIBUTES = {
     "span": {"title", "data-status"},
     "td": {"style"},
     "th": {"style"},
+    "video": {"src", "controls", "preload"},
 }
 
 
@@ -553,11 +557,47 @@ def render_wikilink(self, tokens, idx, options, env):
     return f'<a class="wikilink" href="{escapeHtml(url)}">{label}</a>' if url else label
 
 
+def file_size(size):
+    """`size` bytes as a card shows it: integer math, the same in the app."""
+    if size < 1024:
+        return f"{size} B"
+    if size < 1024 * 1024:
+        return f"{(size + 512) // 1024} KB"
+    tenths = (size * 10 + 512 * 1024) // (1024 * 1024)
+    return f"{tenths // 10}.{tenths % 10} MB"
+
+
+def render_file(alt, stored):
+    """
+    A file pasted into a note: a player for video and audio, else a card,
+    with a picture of its first page for a PDF.
+    """
+    url = escapeHtml(stored["file_url"])
+    if stored["kind"] in ("video", "audio"):
+        tag = stored["kind"]
+        attributes = f'class="markdown-{tag}" src="{url}" controls preload="metadata"'
+        return f"<{tag} {attributes}></{tag}>"
+    name = alt or escapeHtml(stored.get("filename") or "") or "file"
+    size = stored.get("size")
+    size = f' <span class="markdown-file-size">{file_size(size)}</span>' if size else ""
+    label = f'<span class="markdown-file-name">{name}</span>{size}'
+    if stored.get("url"):  # a PDF's first page
+        preview = escapeHtml(stored["url"])
+        return (
+            f'<a class="markdown-file" href="{url}">'
+            f'<img class="markdown-file-preview" src="{preview}" alt="" loading="lazy">'
+            f'<span class="markdown-file-label">{label}</span></a>'
+        )
+    return f'<a class="markdown-file" href="{url}">{label}</a>'
+
+
 def render_image(self, tokens, idx, options, env):
     # Never loaded from where the Markdown points: the stored copy, or its alt text.
     token = tokens[idx]
     alt = escapeHtml("".join(child.content for child in token.children or []))
     stored = env["images"].get(token.attrGet("src") or "")
+    if stored and stored.get("kind", "image") != "image" and stored.get("file_url"):
+        return render_file(alt, stored)
     if stored and stored.get("url"):
         url = escapeHtml(stored["url"])
         return f'<img class="markdown-img" src="{url}" alt="{alt}" loading="lazy">'

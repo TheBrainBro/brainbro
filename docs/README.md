@@ -8,11 +8,18 @@ API and how it is built, for whoever works on the code.
 | Page | What it covers |
 |---|---|
 | [Deployment](deployment.md) | Installing, the three ways to reach it (Cloudflare Tunnel, Caddy, local network), every setting, rate limits, upgrading, Umbrel |
+| [New versions](updates.md) | How admins learn a new version is out, and what's new after an update |
 | [Backups](backups.md) | The daily database dumps, manual backups and restoring |
 | [Install on a phone](pwa.md) | Installing the app on Android and iOS, and the share sheet |
 | [Telegram bot](telegram.md) | Setting up a bot that sends what you forward it to the inbox |
 
 ## Using BrainBro
+
+**Start here**
+
+| Page | What it covers |
+|---|---|
+| [Inbox and collections](inbox-and-collections.md) | Capturing, sorting it later, the archive, and when to use a collection or a board |
 
 **Capture and view**
 
@@ -21,7 +28,7 @@ API and how it is built, for whoever works on the code.
 | [Viewing items](viewer.md) | The full-screen viewer, for each kind of item |
 | [Albums](albums.md) | Several images kept as one item |
 | [Audio](audio.md) | Recordings and voice notes, and their player |
-| [Images in notes](note-images.md) | How a note's images are stored and shown, pasted or from the web |
+| [Images and files in notes](note-images.md) | How a note's images and files are stored and shown, pasted or from the web |
 
 **Notes**
 
@@ -58,7 +65,7 @@ API and how it is built, for whoever works on the code.
 
 | Page | What it covers |
 |---|---|
-| [Import](import.md) | Bringing in a BrainBro export or an Obsidian vault |
+| [Import](import.md) | Bringing in a BrainBro export, an Obsidian vault or a folder of Markdown and HTML |
 | [Export](export.md) | Everything you have, as Markdown and files |
 | [Translations](translations.md) | Choosing the language, and adding a new one |
 

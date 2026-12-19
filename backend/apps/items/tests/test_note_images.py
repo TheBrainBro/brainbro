@@ -1,5 +1,6 @@
 import io
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from celery.exceptions import Retry
@@ -8,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from PIL import Image
 
-from apps.items import tasks, views
+from apps.items import tasks
 from apps.items.models import Item, NoteImage
 from apps.items.note_images import (
     MAX_IMAGES,
@@ -22,6 +23,8 @@ from apps.items.tasks import (
     fetch_note_images,
     make_note_image_display,
 )
+
+FILES = Path(__file__).parent / "files"
 
 
 @pytest.fixture(autouse=True)
@@ -335,25 +338,98 @@ def test_notes_never_claim_other_users_images(
     assert data["images"] == {}
 
 
+PDF = b"%PDF-1.4\n%%EOF\n"
+
+
 @pytest.mark.parametrize(
-    "name, content, message",
+    "name, content, kind, extension",
     [
-        ("doc.pdf", b"%PDF-1.4\n%%EOF\n", "Only images can go in a note."),
-        ("x.svg", b'<svg xmlns="http://www.w3.org/2000/svg"/>', "Only images"),
+        ("notes.txt", b"plain text", "file", "txt"),
+        ("x.svg", b'<svg xmlns="http://www.w3.org/2000/svg"/>', "file", "svg"),
+        ("clip.mp4", (FILES / "clip.mp4").read_bytes(), "video", "mp4"),
+        ("voice.mp3", (FILES / "voice.mp3").read_bytes(), "audio", "mp3"),
     ],
 )
-def test_only_raster_images_can_be_pasted(api, name, content, message):
+def test_any_file_can_be_pasted(api, name, content, kind, extension):
     response = paste(api, name, content)
+    assert response.status_code == 201
+    attachment = NoteImage.objects.get()
+    assert response.json()["kind"] == attachment.kind == kind
+    assert attachment.src == f"attachments/{attachment.id}.{extension}"
+    # Ready as it came: only images get a copy made.
+    assert attachment.status == "ready" and not attachment.image
+    assert attachment.metadata["filename"] == name
+    assert not Item.objects.exists()
+
+
+def pdf_bytes(size=(300, 400), pages=2):
+    output = io.BytesIO()
+    first, *rest = [Image.new("RGB", size, "white") for _ in range(pages)]
+    first.save(output, format="PDF", save_all=True, append_images=rest)
+    return output.getvalue()
+
+
+def test_pasted_pdfs_show_their_first_page(api, django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        response = paste(api, "Report.pdf", pdf_bytes())
+    assert response.status_code == 201
+    attachment = NoteImage.objects.get()
+    assert (attachment.kind, attachment.status) == ("file", "ready")
+    with Image.open(attachment.image) as page:
+        assert page.format == "WEBP"
+        width, height = page.size
+        assert height > width  # portrait, like the page
+    assert response.json()["kind"] == "file"
+
+
+def test_a_pasted_pdf_waits_for_its_first_page(api):
+    paste(api, "Report.pdf", pdf_bytes())
+    attachment = NoteImage.objects.get()
+    assert (attachment.status, attachment.image.name) == ("pending", "")
+
+
+def test_unreadable_pdfs_keep_their_card_without_a_page(
+    api, user, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        src = paste(api, "doc.pdf", PDF).json()["src"]
+    attachment = NoteImage.objects.get()
+    assert (attachment.status, attachment.image.name) == ("failed", "")
+
+    data = save(api, note(user), f"![doc]({src})", django_capture_on_commit_callbacks)
+    entry = data["images"][src]
+    assert entry["url"] is None
+    assert entry["file_url"].startswith(f"/api/note-images/{attachment.id}/original/")
+
+
+def test_pasted_files_have_the_upload_size_limit(api, settings):
+    settings.UPLOAD_MAX_SIZE = 10
+    response = paste(api, "doc.pdf", PDF)
     assert response.status_code == 400
-    assert message in response.json()["file"][0]
+    assert "too large (max 0 MB)" in response.json()["file"][0]
     assert not NoteImage.objects.exists()
 
 
-def test_pasted_images_have_a_size_limit(api, monkeypatch):
-    monkeypatch.setattr(views, "MAX_PASTED_SIZE", 10)
-    response = paste(api)
-    assert response.status_code == 400
-    assert "too large" in response.json()["file"][0]
+def test_a_note_shows_its_files_by_src(
+    api, user, enqueued, django_capture_on_commit_callbacks
+):
+    src = paste(api, "Report 2026.pdf", PDF).json()["src"]
+    attachment = NoteImage.objects.get()
+
+    data = save(
+        api, note(user), f"![Report]({src})", django_capture_on_commit_callbacks
+    )
+
+    file_url = data["images"][src].pop("file_url")
+    assert file_url.startswith(f"/api/note-images/{attachment.id}/original/?v=")
+    assert data["images"][src] == {
+        "status": "pending",  # its first page is still to be made
+        "url": None,
+        "kind": "file",
+        "filename": "Report 2026.pdf",
+        "mime": "application/pdf",
+        "size": len(PDF),
+    }
 
 
 def test_unreadable_pasted_images_fail(user, media):
@@ -401,6 +477,49 @@ def test_copies_are_served_only_to_their_owner(api, user, other_user, media):
 
     api.force_authenticate(other_user)
     assert api.get(url).status_code == 404
+
+
+def test_pasted_files_are_served_as_downloads_to_their_owner(api, other_user):
+    paste(api, "doc.pdf", PDF)
+    url = f"/api/note-images/{NoteImage.objects.get().id}/original/"
+
+    response = api.get(url)
+    assert response.status_code == 200
+    assert b"".join(response.streaming_content) == PDF
+    assert response["Content-Type"] == "application/pdf"
+    assert response["Content-Disposition"].startswith("attachment;")
+    assert response["Content-Security-Policy"] == "default-src 'none'; sandbox"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert "immutable" in response["Cache-Control"]
+
+    api.force_authenticate(other_user)
+    assert api.get(url).status_code == 404
+
+
+def test_pasted_videos_play_in_parts(api):
+    clip = (FILES / "clip.mp4").read_bytes()
+    paste(api, "clip.mp4", clip)
+    url = f"/api/note-images/{NoteImage.objects.get().id}/original/"
+
+    response = api.get(url, headers={"Range": "bytes=0-9"})
+    assert response.status_code == 206
+    assert b"".join(response.streaming_content) == clip[:10]
+    assert response["Content-Type"] == "video/mp4"
+    assert response["Content-Range"] == f"bytes 0-9/{len(clip)}"
+
+
+def test_pasted_images_show_inline_as_they_came(api):
+    paste(api)
+    response = api.get(f"/api/note-images/{NoteImage.objects.get().id}/original/")
+    assert response["Content-Type"] == "image/png"
+    assert response["Content-Disposition"].startswith("inline;")
+
+
+def test_remote_images_have_no_original(api, user):
+    image = NoteImage.objects.create(
+        owner=user, note=note(user), source="remote", src="https://x.example/a.png"
+    )
+    assert api.get(f"/api/note-images/{image.id}/original/").status_code == 404
 
 
 def test_pending_images_have_no_file(api, user):

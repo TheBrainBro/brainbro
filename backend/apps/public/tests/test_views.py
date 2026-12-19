@@ -284,6 +284,79 @@ def test_other_notes_images_are_not_served_through_a_public_one(anyone, user):
     assert response.status_code == 404
 
 
+def pasted_file(item, name="a.pdf", data=b"%PDF-1.4 x"):
+    attachment = NoteImage.objects.create(
+        owner=item.owner,
+        note=item,
+        source="pasted",
+        kind="file",
+        status="ready",
+        src=f"attachments/{name}",
+        metadata={"filename": name, "mime": "application/pdf", "size": len(data)},
+    )
+    attachment.original.save("original.pdf", ContentFile(data))
+    return attachment
+
+
+def test_a_published_note_s_files_are_public(anyone, user):
+    item = publish(note(user, title="Plan"))
+    attachment = pasted_file(item)
+
+    data = anyone.get("/api/public/notes/author/plan/").json()
+    entry = data["images"][attachment.src]
+    url = entry.pop("file_url")
+
+    assert entry == {
+        "status": "ready",
+        "url": None,
+        "kind": "file",
+        "filename": "a.pdf",
+        "mime": "application/pdf",
+        "size": 10,
+    }
+    assert url.startswith(f"/api/public/notes/author/plan/files/{attachment.id}/")
+    response = anyone.get(url)
+    assert response.status_code == 200
+    assert response["Content-Disposition"].startswith("attachment;")
+    assert response["Content-Security-Policy"] == "default-src 'none'; sandbox"
+    assert response["Cache-Control"] == "public, max-age=300"
+    assert b"".join(response.streaming_content) == b"%PDF-1.4 x"
+
+
+def test_a_published_pdf_s_first_page_is_public(anyone, user):
+    item = publish(note(user, title="Plan"))
+    attachment = pasted_file(item)
+    attachment.image.save("image.webp", ContentFile(b"page"))
+
+    entry = anyone.get("/api/public/notes/author/plan/").json()["images"]
+    url = entry[attachment.src]["url"]
+
+    assert url.startswith(f"/api/public/notes/author/plan/images/{attachment.id}/")
+    response = anyone.get(url)
+    assert response.status_code == 200
+    assert response["Content-Type"] == "image/webp"
+    assert b"".join(response.streaming_content) == b"page"
+
+
+def test_files_stop_being_public_when_the_note_is_taken_down(anyone, user):
+    item = publish(note(user, title="Plan"))
+    attachment = pasted_file(item)
+    unpublish(item)
+
+    response = anyone.get(f"/api/public/notes/author/plan/files/{attachment.id}/")
+
+    assert response.status_code == 404
+
+
+def test_other_notes_files_are_not_served_through_a_public_one(anyone, user):
+    publish(note(user, title="Plan"))
+    private = pasted_file(note(user, title="Private"))
+
+    response = anyone.get(f"/api/public/notes/author/plan/files/{private.id}/")
+
+    assert response.status_code == 404
+
+
 # An author's page
 
 

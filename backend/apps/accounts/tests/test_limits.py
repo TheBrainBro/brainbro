@@ -260,6 +260,22 @@ def test_renewing_a_token_uses_up_no_attempts(client, user):
         refresh = response.json()["refresh_token"]
 
 
+def test_oauth_revocation_is_limited(client, db):
+    app = OAuthClient.objects.create(name="App", redirect_uris=[], secret_hash="")
+    for _ in range(20):
+        response = client.post(
+            "/api/auth/oauth/revoke/", {"client_id": str(app.id), "token": "x"}
+        )
+        assert response.status_code == 200
+
+    response = client.post(
+        "/api/auth/oauth/revoke/", {"client_id": str(app.id), "token": "x"}
+    )
+
+    assert response.status_code == 429
+    assert response.json()["error"] == "temporarily_unavailable"
+
+
 # Tokens
 
 

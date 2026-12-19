@@ -12,6 +12,7 @@ from apps.accounts.quota import (
     QuotaExceeded,
     check_room,
     format_size,
+    room_error,
     storage_quota,
     storage_used,
 )
@@ -122,6 +123,17 @@ def test_the_message_says_what_is_left(settings, user):
     with pytest.raises(QuotaExceeded) as exc:
         check_room(user, 4 * MB)
     assert str(exc.value) == "Not enough storage left: 3 MB free of 10 MB."
+
+
+def test_room_error_gives_the_same_message_without_raising(settings, user):
+    settings.STORAGE_QUOTA = 10
+    stored_item(user, 7 * MB)
+
+    assert room_error(user, 3 * MB) is None
+    assert room_error(user, 4 * MB) == "Not enough storage left: 3 MB free of 10 MB."
+    assert room_error(user, 4 * MB, freed=MB) is None
+    settings.STORAGE_QUOTA = None
+    assert room_error(user, 100 * MB) is None
 
 
 # Where files come in
