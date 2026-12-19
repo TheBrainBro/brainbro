@@ -10,10 +10,13 @@ or a drop would make, in the inbox.
   audio or file items (detected by content, like any upload), with the
   caption as their text. Photos sent
   together (an album on Telegram) become an album.
-- Anything else (stickers, locations, polls…) can't be kept.
+- Stickers become images, or files when animated.
+- Locations, venues, contacts, polls and checklists become notes.
+- Anything else (dice, games, stories…) can't be kept.
 """
 
 import mimetypes
+from urllib.parse import urlencode
 
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -27,7 +30,7 @@ from apps.items.uploads import UploadTooLarge, inspect_upload
 from apps.items.views import capture_text, create_upload_item, enqueue_preview
 
 from . import bot
-from .rich import rich_markdown
+from .rich import escape, rich_markdown
 
 # Message fields that carry a file, and the name one gets without its own.
 FILE_FIELDS = {
@@ -38,6 +41,8 @@ FILE_FIELDS = {
     "voice": "voice message",
     "video_note": "video message",
 }
+
+MAPS_URL = "https://www.google.com/maps/search/"
 
 
 class Unsupported(ValueError):
@@ -52,6 +57,12 @@ def save_message(owner, message):
     if photos := message.get("photo"):
         data = _download_photo(photos)
         return _upload(owner, message, data, "photo.jpg", caption)
+    if sticker := message.get("sticker"):
+        data = bot.download(sticker["file_id"], sticker.get("file_size"))
+        return _upload(owner, message, data, _sticker_name(sticker), caption)
+    for field, note in NOTES.items():
+        if content := message.get(field):
+            return _save_note(owner, *note(content))
     for field, fallback in FILE_FIELDS.items():
         if file := message.get(field):
             data = bot.download(file["file_id"], file.get("file_size"))
@@ -66,6 +77,80 @@ def save_message(owner, message):
                 enqueue_preview(item)
         return item
     raise Unsupported
+
+
+def _sticker_name(sticker):
+    if sticker.get("is_animated"):
+        return "sticker.tgs"
+    if sticker.get("is_video"):
+        return "sticker.webm"
+    return "sticker.webp"
+
+
+def _save_note(owner, title, body):
+    return Item.objects.create(
+        owner=owner, kind=Item.Kind.NOTE, title=title[:500], body=body
+    )
+
+
+def _map_link(query, place_id=None):
+    params = {"api": 1, "query": query}
+    if place_id:
+        params["query_place_id"] = place_id
+    return f"{MAPS_URL}?{urlencode(params)}"
+
+
+def _location(location):
+    point = f"{location['latitude']}, {location['longitude']}"
+    return "Location", f"[{point}]({_map_link(point)})"
+
+
+def _venue(venue):
+    title = venue.get("title", "")
+    address = venue.get("address", "")
+    # By name and address the map shows the place, not just a point.
+    query = ", ".join(filter(None, [title, address]))
+    link = _map_link(query, venue.get("google_place_id"))
+    body = "\n\n".join(
+        filter(None, [escape(address), f"[Open in Google Maps]({link})"])
+    )
+    return title or "Location", body
+
+
+def _contact(contact):
+    name = " ".join(filter(None, [contact.get("first_name"), contact.get("last_name")]))
+    return name or "Contact", escape(contact.get("phone_number", ""))
+
+
+def _poll(poll):
+    correct = set(poll.get("correct_option_ids") or [])
+    lines = [
+        f"- {escape(option.get('text', ''))}"
+        + (" (correct answer)" if index in correct else "")
+        for index, option in enumerate(poll.get("options", []))
+    ]
+    if explanation := poll.get("explanation"):
+        lines += ["", escape(explanation)]
+    return poll.get("question", "") or "Poll", "\n".join(lines)
+
+
+def _checklist(checklist):
+    lines = [
+        f"- [{'x' if task.get('completion_date') else ' '}] "
+        f"{escape(task.get('text', ''))}"
+        for task in checklist.get("tasks", [])
+    ]
+    return checklist.get("title", "") or "Checklist", "\n".join(lines)
+
+
+# Messages that become a note, by field: a venue also has a location.
+NOTES = {
+    "venue": _venue,
+    "location": _location,
+    "contact": _contact,
+    "poll": _poll,
+    "checklist": _checklist,
+}
 
 
 class _RichMedia:
