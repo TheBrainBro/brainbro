@@ -10,8 +10,8 @@ Twice a day the server asks GitHub for the newest release of BrainBro (the
 endpoint: published releases only, never drafts or prereleases). When it is newer than the
 version the server runs, admins see:
 
-- a dot on their account menu, and in it **New version available** with the version;
-- a note on top of Settings, Server, General.
+- a dot on their account menu, and on **About** in it;
+- in About, and on top of Settings, Server, General, a note with the new version.
 
 Both link to the release's page on GitHub, with what changed and how to upgrade. Other users
 see nothing. Installing it is up to the admin: see [Upgrading](deployment.md#upgrading).

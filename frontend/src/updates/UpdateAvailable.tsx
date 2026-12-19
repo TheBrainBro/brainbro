@@ -3,8 +3,12 @@ import { ArrowUpCircle } from 'lucide-react'
 import { useSession } from '../auth/session'
 import { useT } from '../i18n/i18n'
 
-/** Admins only, in Settings, Server, General: a newer release, and where to read about it. */
-export function UpdateAvailable() {
+/**
+ * Admins only, in About and Settings, Server, General: a newer release, and
+ * where to read about it. `withCurrent` also says the version running, for
+ * where it doesn't show already.
+ */
+export function UpdateAvailable({ withCurrent = false }: { withCurrent?: boolean }) {
   const t = useT()
   const { data: session } = useSession()
   const update = session?.update_available
@@ -17,7 +21,9 @@ export function UpdateAvailable() {
     >
       <ArrowUpCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <p className="mr-auto">
-        {t('updates.available', { version: update.version, current: session.version ?? '' })}
+        {withCurrent
+          ? t('updates.availableHere', { version: update.version, current: session.version ?? '' })
+          : t('updates.available', { version: update.version })}
       </p>
       <a
         href={update.url}

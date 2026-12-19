@@ -1053,7 +1053,8 @@ export const en = {
     seeWhatsNew: "See what's new",
     newVersion: 'New version available',
     accountWithUpdate: 'Account (new version available)',
-    available: 'BrainBro {version} is available. This server runs {current}.',
+    available: 'BrainBro {version} is available.',
+    availableHere: 'BrainBro {version} is available. This server runs {current}.',
   },
   about: {
     tagline: 'Drop it now, sort it later.',

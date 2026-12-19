@@ -27,7 +27,7 @@ export function AddressPanel() {
   }
   return (
     <div className="space-y-6">
-      <UpdateAvailable />
+      <UpdateAvailable withCurrent />
       {/* A new form when the saved address changes, filled with it. */}
       <AddressForm key={address.public_url} address={address} />
       <div className="border-t border-zinc-200 pt-6 dark:border-zinc-800">
