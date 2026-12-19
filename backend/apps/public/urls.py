@@ -60,6 +60,16 @@ public_patterns = [
         name="public-site-social-image",
     ),
     path(
+        "public/site/icon/",
+        views.PublicSiteIconView.as_view(),
+        name="public-site-icon",
+    ),
+    path(
+        "public/site/letter-icon/",
+        views.PublicSiteLetterIconView.as_view(),
+        name="public-site-letter-icon",
+    ),
+    path(
         "public/sites/check/", views.SiteCheckView.as_view(), name="public-site-check"
     ),
 ]
