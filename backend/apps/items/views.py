@@ -40,8 +40,8 @@ from .models import (
     TrashEntry,
     rank_now,
 )
-from .note_images import MAX_PASTED_SIZE
-from .notes import sync_images
+from .note_files import attachment_response
+from .notes import save_attachment, sync_images
 from .ordering import move_collection, move_in_collection, move_in_inbox
 from .passage_search import locations
 from .ranges import file_response
@@ -60,12 +60,7 @@ from .serializers import (
     check_parent,
     note_image_url,
 )
-from .tasks import (
-    fetch_link_preview,
-    generate_thumbnail,
-    index_upload,
-    make_note_image_display,
-)
+from .tasks import fetch_link_preview, generate_thumbnail, index_upload
 from .titles import linkable_titles
 from .trash import delete_for_good, restore, trash_collection, trash_items
 from .uploads import INLINE_TYPES, UploadTooLarge, has_thumbnail, inspect_upload
@@ -665,24 +660,22 @@ class NoteImageUploadSerializer(serializers.Serializer):
     file = serializers.FileField(allow_empty_file=False)
 
     def validate(self, data):
-        limit = MAX_PASTED_SIZE // (1024 * 1024)
-        too_large = {"file": f"The image is too large (max {limit} MB)."}
-        if data["file"].size > MAX_PASTED_SIZE:
-            raise serializers.ValidationError(too_large)
         try:
             data["upload"] = inspect_upload(data["file"])
         except UploadTooLarge:
-            raise serializers.ValidationError(too_large) from None
-        if data["upload"].kind != Item.Kind.IMAGE:
-            raise serializers.ValidationError({"file": "Only images can go in a note."})
+            limit = settings.UPLOAD_MAX_SIZE // (1024 * 1024)
+            raise serializers.ValidationError(
+                {"file": f"The file is too large (max {limit} MB)."}
+            ) from None
         return data
 
 
 class NoteImageViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
     """
-    Images pasted or dropped into a note are uploaded here first; the note
+    Files pasted or dropped into a note are uploaded here first; the note
     then links them by the returned `src`. `file` serves the copy the app
-    shows of any image in a note, pasted or remote.
+    shows of any image in a note, pasted or remote; `original` the upload
+    itself, for players and downloads.
     """
 
     serializer_class = NoteImageSerializer
@@ -694,23 +687,14 @@ class NoteImageViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
         payload = NoteImageUploadSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
-        upload = data["upload"]
         try:
             check_room(request.user, data["file"].size)
         except QuotaExceeded as exc:
             raise serializers.ValidationError({"file": str(exc)}) from None
-        # Unused until a note saves the link to it.
-        image = NoteImage(
-            owner=request.user,
-            source=NoteImage.Source.PASTED,
-            metadata=upload.metadata,
-            unused_since=timezone.now(),
+        attachment = save_attachment(request.user, data["file"], data["upload"])
+        return Response(
+            self.get_serializer(attachment).data, status=status.HTTP_201_CREATED
         )
-        image.src = f"attachments/{image.id}.{upload.extension}"
-        image.original.save(f"original.{upload.extension}", data["file"], save=False)
-        image.save()
-        transaction.on_commit(lambda: make_note_image_display.delay(str(image.id)))
-        return Response(self.get_serializer(image).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["get"])
     def file(self, request, pk=None):
@@ -720,6 +704,12 @@ class NoteImageViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
         response = FileResponse(image.image.open("rb"), content_type="image/webp")
         response["X-Content-Type-Options"] = "nosniff"
         # The URL carries a per-file version, so the content never changes.
+        response["Cache-Control"] = "private, max-age=31536000, immutable"
+        return response
+
+    @action(detail=True, methods=["get"])
+    def original(self, request, pk=None):
+        response = attachment_response(request, self.get_object())
         response["Cache-Control"] = "private, max-age=31536000, immutable"
         return response
 

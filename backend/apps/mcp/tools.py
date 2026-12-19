@@ -36,11 +36,10 @@ from apps.items.models import (
     NoteImage,
 )
 from apps.items.note_images import MAX_PASTED_SIZE, UNUSED_GRACE
-from apps.items.notes import sync_images
+from apps.items.notes import save_attachment, sync_images
 from apps.items.safe_http import FetchError, TransientFetchError, fetch
 from apps.items.search import find
 from apps.items.serializers import TriageSerializer
-from apps.items.tasks import make_note_image_display
 from apps.items.titles import note_title
 from apps.items.uploads import UploadTooLarge, inspect_upload
 from apps.items.views import PageSerializer, capture_text, page_settings, triage
@@ -1396,16 +1395,7 @@ def import_image(user, data):
     except QuotaExceeded as exc:
         raise ToolError(f"{exc} Nothing was saved.") from None
     # As one pasted into a note: unused until a note links it.
-    image = NoteImage(
-        owner=user,
-        source=NoteImage.Source.PASTED,
-        metadata={**upload.metadata, "source_url": url},
-        unused_since=timezone.now(),
-    )
-    image.src = f"attachments/{image.id}.{upload.extension}"
-    image.original.save(f"original.{upload.extension}", file, save=False)
-    image.save()
-    transaction.on_commit(lambda: make_note_image_display.delay(str(image.id)))
+    image = save_attachment(user, file, upload, source_url=url)
     return imported_image(image)
 
 

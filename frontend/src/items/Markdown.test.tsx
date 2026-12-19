@@ -26,3 +26,42 @@ describe('Markdown wikilinks', () => {
     expect(screen.getByText('Nowhere')).toHaveClass('wikilink-unresolved')
   })
 })
+
+describe('Markdown files', () => {
+  const images = {
+    'attachments/clip.mp4': {
+      status: 'ready' as const,
+      url: null,
+      kind: 'video' as const,
+      file_url: '/api/note-images/1/original/?v=a.mp4',
+    },
+    'attachments/a.pdf': {
+      status: 'ready' as const,
+      url: null,
+      kind: 'file' as const,
+      file_url: '/api/note-images/2/original/?v=a.pdf',
+      filename: 'a.pdf',
+      size: 2048,
+    },
+  }
+
+  it('play or download in place, without opening the card around them', () => {
+    const card = vi.fn()
+    const { container } = render(
+      <div onClick={card}>
+        <Markdown images={images}>
+          {'![](attachments/clip.mp4)\n\n![Tickets](attachments/a.pdf)'}
+        </Markdown>
+      </div>,
+    )
+
+    const player = container.querySelector('video')!
+    expect(player).toHaveAttribute('src', images['attachments/clip.mp4'].file_url)
+    fireEvent.click(player)
+    const file = screen.getByRole('link', { name: 'Tickets 2 KB' })
+    expect(file).toHaveAttribute('href', images['attachments/a.pdf'].file_url)
+    fireEvent.click(file)
+
+    expect(card).not.toHaveBeenCalled()
+  })
+})

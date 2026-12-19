@@ -59,8 +59,9 @@ read-only; embed links play, since the author picked them.
   published too; otherwise they read as plain text. They are resolved against all of the
   owner's notes first, so a title that finds a private note never leads to a public one that
   shares it.
-- **Images**: the note's stored copies (see [note-images.md](note-images.md)) and its card
-  images are served at public addresses while the note is published, with
+- **Images and files**: the note's stored copies (see [note-images.md](note-images.md)), the
+  files pasted into it (`/api/public/notes/<handle>/<slug>/files/<id>/`, to play or download)
+  and its card images are served at public addresses while the note is published, with
   `Cache-Control: public, max-age=300`, so a page taken down stops showing them within minutes
   even behind a cache. Nothing else of the user is served: uploads, other notes' images and
   previews stay behind sign-in.

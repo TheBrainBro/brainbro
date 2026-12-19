@@ -305,15 +305,22 @@ def test_photos_of_a_rich_message_go_in_the_note(user, fake_bot):
     assert note.body == f"![]({image.src})\n\nThe beach"
 
 
-def test_files_of_a_rich_message_become_items_next_to_the_note(user, fake_bot):
-    fake_bot.files = {"a.pdf": b"%PDF-1.4 x", "v": b"\0\0\0\x18ftypmp42"}
+def test_files_of_a_rich_message_go_in_the_note(user, fake_bot):
+    fake_bot.files = {"a [1].pdf": b"%PDF-1.4 x", "v": b"\0\0\0\x18ftypmp42"}
     video = {"type": "video", "video": {"file_id": "v", "mime_type": "video/mp4"}}
 
-    note = save_message(user, rich(paragraph("Read this"), document("a.pdf"), video))
+    note = save_message(
+        user, rich(paragraph("Read this"), document("a [1].pdf"), video)
+    )
 
-    assert note.body == "Read this\n\na.pdf\n\nvideo.mp4"
-    files = Item.objects.filter(owner=user, kind="file", status="inbox")
-    assert {file.title for file in files} == {"a.pdf", "video.mp4"}
+    pdf, clip = (
+        NoteImage.objects.get(note=note, kind=kind) for kind in ("file", "video")
+    )
+    assert (
+        note.body == f"Read this\n\n![a 1.pdf]({pdf.src})\n\n![video.mp4]({clip.src})"
+    )
+    assert pdf.unused_since is None and pdf.status == "ready"
+    assert Item.objects.get(owner=user) == note
 
 
 def test_a_file_too_large_doesnt_lose_the_rest_of_a_rich_message(user, fake_bot):

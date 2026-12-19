@@ -5,7 +5,7 @@ import type { SyntaxNode } from '@lezer/common'
 
 import type { NoteImage, NoteImages, NoteLinks } from '../items/api'
 import { t } from '../i18n/i18n'
-import { emojiByName, imageKey } from '../lib/markdown'
+import { emojiByName, fileSize, imageKey } from '../lib/markdown'
 import { dialectDecorations, GlyphWidget } from './dialect'
 import {
   LinkPreviewWidget,
@@ -111,25 +111,53 @@ const noteImages = StateField.define<NoteImages>({
   },
 })
 
-/** An image just added here, shown from the device until the stored copy is ready. */
-export const addLocalImage = StateEffect.define<{ src: string; url: string }>()
+/**
+ * A file just added here, shown from the device (`url` for an image,
+ * `file_url` for the rest) until the note knows the stored one.
+ */
+export const addLocalImage = StateEffect.define<{ src: string; image: NoteImage }>()
 
-export const localImages = StateField.define<Record<string, string>>({
+export const localImages = StateField.define<Record<string, NoteImage>>({
   create: () => ({}),
   update(value, tr) {
     for (const effect of tr.effects) {
-      if (effect.is(addLocalImage)) value = { ...value, [effect.value.src]: effect.value.url }
+      if (effect.is(addLocalImage)) value = { ...value, [effect.value.src]: effect.value.image }
     }
     return value
   },
 })
 
-/** What shows for an image: the stored copy, the local one, or how it's going. */
+/** What shows for an image or file: the stored one, the local one, or how it's going. */
 function resolveImage(state: EditorState, src: string): NoteImage | null {
   const stored = state.field(noteImages, false)?.[src]
-  if (stored?.url) return stored
-  const local = state.field(localImages, false)?.[src]
-  return local ? { status: 'ready', url: local } : (stored ?? null)
+  if (stored?.url || stored?.file_url) return stored
+  return state.field(localImages, false)?.[src] ?? stored ?? null
+}
+
+/** A file in a note, the same as `lib/markdown` renders it: a player, or a card. */
+function fileElement(alt: string, image: NoteImage & { file_url: string }) {
+  if (image.kind === 'video' || image.kind === 'audio') {
+    const player = document.createElement(image.kind)
+    player.className = `markdown-${image.kind}`
+    player.src = image.file_url
+    player.controls = true
+    player.preload = 'metadata'
+    return player
+  }
+  const card = document.createElement('a')
+  card.className = 'markdown-file'
+  card.href = image.file_url
+  const name = document.createElement('span')
+  name.className = 'markdown-file-name'
+  name.textContent = alt || image.filename || 'file'
+  card.append(name)
+  if (image.size) {
+    const size = document.createElement('span')
+    size.className = 'markdown-file-size'
+    size.textContent = fileSize(image.size)
+    card.append(' ', size)
+  }
+  return card
 }
 
 /**
@@ -149,10 +177,18 @@ class ImageWidget extends WidgetType {
     return (
       other.alt === this.alt &&
       other.image?.url === this.image?.url &&
+      other.image?.file_url === this.image?.file_url &&
       other.image?.status === this.image?.status
     )
   }
   toDOM(view: EditorView) {
+    const file = this.image?.file_url
+    if (this.image && (this.image.kind ?? 'image') !== 'image' && file) {
+      const element = fileElement(this.alt, { ...this.image, file_url: file })
+      // Line heights change once a player knows its size.
+      element.addEventListener('loadedmetadata', () => view.requestMeasure())
+      return element
+    }
     if (this.image?.url) {
       const img = document.createElement('img')
       img.className = 'cm-md-img'

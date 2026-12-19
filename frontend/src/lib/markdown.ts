@@ -84,8 +84,35 @@ md.renderer.rules.wikilink = (tokens, idx, _options, env) => {
   return `<a class="wikilink" href="/notes/${note}" data-note="${note}">${label}</a>`
 }
 
-/** A copy the app keeps of an image in a note (see items/api `NoteImage`). */
-type StoredImage = { status: string; url: string | null }
+/** A copy the app keeps of an image or file in a note (see items/api `NoteImage`). */
+type StoredImage = {
+  status: string
+  url: string | null
+  kind?: string
+  file_url?: string | null
+  filename?: string
+  size?: number | null
+}
+
+/** `size` bytes as a file card shows it; integer math, as the server does. */
+export function fileSize(size: number) {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${Math.floor((size + 512) / 1024)} KB`
+  const tenths = Math.floor((size * 10 + 512 * 1024) / (1024 * 1024))
+  return `${Math.floor(tenths / 10)}.${tenths % 10} MB`
+}
+
+/** A file pasted into a note: a player for video and audio, else a card to download. */
+function fileHtml(alt: string, stored: StoredImage & { file_url: string }) {
+  const url = md.utils.escapeHtml(stored.file_url)
+  if (stored.kind === 'video' || stored.kind === 'audio') {
+    const tag = stored.kind
+    return `<${tag} class="markdown-${tag}" src="${url}" controls preload="metadata"></${tag}>`
+  }
+  const name = alt || md.utils.escapeHtml(stored.filename ?? '') || 'file'
+  const size = stored.size ? ` <span class="markdown-file-size">${fileSize(stored.size)}</span>` : ''
+  return `<a class="markdown-file" href="${url}"><span class="markdown-file-name">${name}</span>${size}</a>`
+}
 
 /**
  * The key a note's image is stored under: its link destination as written
@@ -104,6 +131,9 @@ md.renderer.rules.image = (tokens, idx, _options, env) => {
   const token = tokens[idx]
   const alt = md.utils.escapeHtml(token.children?.map((child) => child.content).join('') ?? '')
   const stored = (env as RenderEnv | undefined)?.images?.[token.attrGet('src') ?? '']
+  if (stored && (stored.kind ?? 'image') !== 'image' && stored.file_url) {
+    return fileHtml(alt, { ...stored, file_url: stored.file_url })
+  }
   if (stored?.url) {
     return `<img class="markdown-img" src="${md.utils.escapeHtml(stored.url)}" alt="${alt}" loading="lazy">`
   }

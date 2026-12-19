@@ -27,7 +27,7 @@ API and how it is built, for whoever works on the code.
 | [Viewing items](viewer.md) | The full-screen viewer, for each kind of item |
 | [Albums](albums.md) | Several images kept as one item |
 | [Audio](audio.md) | Recordings and voice notes, and their player |
-| [Images in notes](note-images.md) | How a note's images are stored and shown, pasted or from the web |
+| [Images and files in notes](note-images.md) | How a note's images and files are stored and shown, pasted or from the web |
 
 **Notes**
 
