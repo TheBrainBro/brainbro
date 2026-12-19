@@ -12,7 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.generics import get_object_or_404
 from rest_framework.response import Response
 
-from apps.accounts.quota import QuotaExceeded, check_room, file_size
+from apps.accounts.quota import file_size, room_error
 from apps.collab.documents import body_written
 from apps.events.changes import items_changed
 from apps.public.pages import default_image, default_title, excerpt, page_preview
@@ -99,10 +99,9 @@ class CaptureSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     {"file": f"The file is too large (max {limit} MB)."}
                 ) from None
-            try:
-                check_room(self.context["request"].user, data["file"].size)
-            except QuotaExceeded as exc:
-                raise serializers.ValidationError({"file": str(exc)}) from None
+            error = room_error(self.context["request"].user, data["file"].size)
+            if error:
+                raise serializers.ValidationError({"file": error})
         return data
 
 
@@ -687,10 +686,9 @@ class NoteImageViewSet(mixins.CreateModelMixin, viewsets.GenericViewSet):
         payload = NoteImageUploadSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
-        try:
-            check_room(request.user, data["file"].size)
-        except QuotaExceeded as exc:
-            raise serializers.ValidationError({"file": str(exc)}) from None
+        error = room_error(request.user, data["file"].size)
+        if error:
+            raise serializers.ValidationError({"file": error})
         attachment = save_attachment(request.user, data["file"], data["upload"])
         return Response(
             self.get_serializer(attachment).data, status=status.HTTP_201_CREATED
@@ -805,10 +803,11 @@ class CollectionViewSet(viewsets.ModelViewSet):
                 raise serializers.ValidationError(
                     {"file": "Use a JPEG, PNG, GIF or WebP image under 2 MB."}
                 )
-            try:
-                check_room(request.user, len(data), freed=file_size(collection.image))
-            except QuotaExceeded as exc:
-                raise serializers.ValidationError({"file": str(exc)}) from None
+            error = room_error(
+                request.user, len(data), freed=file_size(collection.image)
+            )
+            if error:
+                raise serializers.ValidationError({"file": error})
             collection.image.save("image.webp", ContentFile(data), save=True)
         else:
             collection.image = ""
