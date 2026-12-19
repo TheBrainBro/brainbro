@@ -1047,6 +1047,14 @@ export const en = {
     addedBy: 'Added by {name}',
     editedBy: 'Edited by {name}',
   },
+  updates: {
+    whatsNew: "What's new",
+    updatedTo: 'BrainBro was updated to {version}',
+    seeWhatsNew: "See what's new",
+    newVersion: 'New version available',
+    accountWithUpdate: 'Account (new version available)',
+    available: 'BrainBro {version} is available. This server runs {current}.',
+  },
   about: {
     tagline: 'Drop it now, sort it later.',
     version: 'Version',

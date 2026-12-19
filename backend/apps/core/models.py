@@ -81,6 +81,12 @@ class ServerSettings(TimestampedModel):
     # extractor. Without a row it is on: new installs start with it. The
     # indexer reads it without Django (apps.items.indexer_gate).
     file_search = models.BooleanField(default=True)
+    # The newest release on GitHub, as last seen by the update check
+    # (apps.core.updates), and its page. Empty until a check gets an answer.
+    latest_version = models.CharField(max_length=20, blank=True)
+    latest_url = models.URLField(max_length=300, blank=True)
+    # When the update check last got an answer.
+    update_checked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name_plural = "server settings"

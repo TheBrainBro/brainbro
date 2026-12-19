@@ -74,6 +74,13 @@ class Profile(TimestampedModel):
         help_text="In MB. Empty: the server's STORAGE_QUOTA.",
     )
 
+    # The newest version of BrainBro the user was told about: running a newer
+    # one, the app says it was updated (apps.core.updates). Empty: never set,
+    # it is set to the running one without telling.
+    seen_version = models.CharField(
+        max_length=20, blank=True, default="", db_default=""
+    )
+
     def __str__(self):
         return f"Profile of {self.user}"
 

@@ -1,0 +1,44 @@
+# New versions
+
+BrainBro tells admins when a newer version is out, and tells everyone what changed after an
+update.
+
+## A new version is out
+
+Twice a day the server asks GitHub for the newest release of BrainBro (the
+[latest release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
+endpoint: published releases only, never drafts or prereleases). When it is newer than the
+version the server runs, admins see:
+
+- a dot on their account menu, and in it **New version available** with the version;
+- a note on top of Settings, Server, General.
+
+Both link to the release's page on GitHub, with what changed and how to upgrade. Other users
+see nothing. Installing it is up to the admin: see [Upgrading](deployment.md#upgrading).
+
+The request carries nothing about the server besides the request itself (GitHub sees its IP
+address and a `BrainBro/<version>` user agent). Only the release's version and page are kept.
+A failed check, offline or rate-limited, is tried again an hour later.
+
+`UPDATE_CHECK=false` turns it off: the server never asks, and admins see nothing. The Umbrel
+app runs with it off, as umbrelOS offers each new version itself.
+
+## What's new
+
+After an update, each user sees once, in a corner, **BrainBro was updated to x.y.z**, with a
+link to what changed in it. Opening the link or closing it hides it for good, on every device.
+
+It needs no call from the server, so it shows with `UPDATE_CHECK` off too. People who join
+after an update don't see it for the version they joined on.
+
+## How it works
+
+- The version the server runs is the one in `backend/pyproject.toml`, which releases bump
+  (`settings.APP_VERSION`). The session gives it as `version`.
+- `apps.core.tasks.check_for_updates` runs every hour from beat, and calls GitHub only when the
+  last answer is over 12 hours old, so a new server asks within an hour of starting. The answer
+  is kept on `ServerSettings` (`latest_version`, `latest_url`, `update_checked_at`).
+- The session gives admins `update_available` (`{version, url}`, or `null`) and every user
+  `updated_to`, the version they haven't been told about yet. `POST /api/auth/version-seen/`
+  marks it seen (`Profile.seen_version`). A profile without one starts at the running version
+  without being told.

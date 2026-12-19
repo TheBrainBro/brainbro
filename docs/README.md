@@ -8,6 +8,7 @@ API and how it is built, for whoever works on the code.
 | Page | What it covers |
 |---|---|
 | [Deployment](deployment.md) | Installing, the three ways to reach it (Cloudflare Tunnel, Caddy, local network), every setting, rate limits, upgrading, Umbrel |
+| [New versions](updates.md) | How admins learn a new version is out, and what's new after an update |
 | [Backups](backups.md) | The daily database dumps, manual backups and restoring |
 | [Install on a phone](pwa.md) | Installing the app on Android and iOS, and the share sheet |
 | [Telegram bot](telegram.md) | Setting up a bot that sends what you forward it to the inbox |
