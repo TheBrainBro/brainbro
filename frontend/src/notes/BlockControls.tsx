@@ -1,5 +1,6 @@
 import { autoUpdate } from '@floating-ui/dom'
 import type { Editor } from '@tiptap/core'
+import type { ResolvedPos } from '@tiptap/pm/model'
 import { Selection, type Transaction } from '@tiptap/pm/state'
 import { ArrowDown, ArrowUp, GripVertical, Plus } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
@@ -7,17 +8,20 @@ import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { useT } from '../i18n/i18n'
 import { BlockMenu } from './EditorMenus'
 
-function currentBlock(editor: Editor) {
-  const { $from } = editor.state.selection
-  return $from.depth ? $from.before(1) : $from.pos
+function blockAt(pos: ResolvedPos) {
+  if (pos.depth) return pos.before(1)
+  // A gap after the last divider has no following node. Keep its controls
+  // on the divider so the next move and insert still have a valid target.
+  if (!pos.nodeAfter && pos.nodeBefore) return pos.pos - pos.nodeBefore.nodeSize
+  return pos.pos
 }
 
 // Positions are boundaries in the original document. Move the whole node in
 // one transaction so the shared note never sees a delete without its insert.
 function moveBlock(editor: Editor, from: number, to: number) {
   const { doc, tr } = editor.state
-  const node = doc.nodeAt(from)!
-  if (to >= from && to <= from + node.nodeSize) return
+  const node = doc.nodeAt(from)
+  if (!node || (to >= from && to <= from + node.nodeSize)) return
   tr.delete(from, from + node.nodeSize)
   const at = tr.mapping.map(to)
   tr.insert(at, node)
@@ -34,7 +38,7 @@ export function BlockControls({ editor }: { editor: Editor }) {
   const bar = useRef<HTMLDivElement>(null)
   const add = useRef<HTMLButtonElement>(null)
   const drag = useRef<Drag | null>(null)
-  const [active, setActive] = useState(() => currentBlock(editor))
+  const [active, setActive] = useState(() => blockAt(editor.state.selection.$from))
   const [visible, setVisible] = useState(false)
   const [menu, setMenu] = useState<'add' | 'move' | null>(null)
   const [line, setLine] = useState<number | null>(null)
@@ -58,19 +62,21 @@ export function BlockControls({ editor }: { editor: Editor }) {
       const el = event.target instanceof Element && event.target.closest('.visual-note > *')
       if (!el || el.parentElement !== view.dom) return
       const pos = editor.state.doc.resolve(view.posAtDOM(el, 0))
-      setActive(pos.depth ? pos.before(1) : pos.pos)
+      setActive(blockAt(pos))
       setVisible(true)
     }
     function leave() {
       setVisible(false)
-      if (!drag.current && !menu && !bar.current?.matches(':focus-within')) setActive(currentBlock(editor))
+      if (!drag.current && !menu && !bar.current?.matches(':focus-within')) {
+        setActive(blockAt(editor.state.selection.$from))
+      }
     }
     function sync({ transaction }: { transaction: Transaction }) {
       if (!transaction.docChanged && !transaction.selectionSet) return
       // A remote change invalidates the measured slots. Never move another block.
       cancel()
       setMenu(null)
-      setActive(currentBlock(editor))
+      setActive(blockAt(editor.state.selection.$from))
       setVisible(false)
     }
     wrapper.addEventListener('pointermove', hover)

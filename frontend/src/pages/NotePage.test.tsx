@@ -2,6 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Editor } from '@tiptap/core'
+import { GapCursor } from '@tiptap/pm/gapcursor'
 import { MemoryRouter, useLocation } from 'react-router'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -248,6 +249,22 @@ describe('Visual note editor', () => {
     await waitFor(() => expect(server.text('n1')).toBe('Trip\n\n- [x] Map\n- [ ] Keys\n\n**Pack** bags'))
     fireEvent.keyDown(rich.view.dom, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(server.text('n1')).toBe(body))
+  })
+
+  it('moves the last divider back up from a trailing gap cursor', async () => {
+    items = [makeItem({ id: 'n1', body: 'Trip\n\nDetails' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    await waitFor(() => expect(rich.view.dom).toHaveFocus())
+    act(() => {
+      rich.commands.insertContentAt(rich.state.doc.content.size, { type: 'horizontalRule' })
+      const { doc, tr } = rich.state
+      rich.view.dispatch(tr.setSelection(new GapCursor(doc.resolve(doc.content.size))))
+    })
+    const handle = screen.getByRole('button', { name: /Drag to move/ })
+    fireEvent.keyDown(handle, { key: 'ArrowUp' })
+    expect(rich.state.doc.child(1).type.name).toBe('horizontalRule')
+    expect(rich.state.doc.lastChild?.textContent).toBe('Details')
   })
 
   it('dismisses the block picker when another session changes its insertion point', async () => {
