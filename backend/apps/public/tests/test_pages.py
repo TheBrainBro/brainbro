@@ -83,6 +83,19 @@ def test_an_address_from_before_handles_leads_to_the_note(client, user):
     assert response["Location"] == "/@author/plan"
 
 
+def test_a_page_at_a_slug_with_periods_tells_what_it_is(client, user):
+    publish(note(user, title="Time"), "time.is")
+
+    response = client.get("/@author/time.is")
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "<title>Time</title>" in html
+    url = "http://testserver/@author/time.is"
+    assert f'<meta property="og:url" content="{url}" />' in html
+    assert client.get("/p/time.is")["Location"] == "/@author/time.is"
+
+
 def test_an_old_address_two_notes_share_leads_nowhere(client, user, other_user):
     publish(note(user, title="Plan"))
     publish(note(other_user, title="Plan"))
