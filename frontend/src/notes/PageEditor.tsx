@@ -24,6 +24,7 @@ export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
     mode: preferredMode(),
     initial: props.initial ?? '',
   }))
+  const [uploading, setUploading] = useState(false)
   const draft = useRef(initial)
   const visual = mode === 'visual'
 
@@ -51,7 +52,7 @@ export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
         <button
           type="button"
           className="button-ghost shrink-0"
-          disabled={mode === 'protected'}
+          disabled={uploading || mode === 'protected'}
           onClick={toggle}
         >
           {visual ? <CodeXml className="size-4" /> : <TextCursorInput className="size-4" />}
@@ -65,10 +66,25 @@ export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
           firstLineIsTitle={props.firstLineIsTitle}
           onChange={change}
           onSave={props.onSave}
-          onSource={(target) => setSurface({ mode: 'protected', initial: draft.current, position: target })}
+          onSource={(target) =>
+            setSurface({
+              mode: target?.files ? 'markdown' : 'protected',
+              initial: draft.current,
+              position: target,
+            })
+          }
         />
       ) : (
-        <NoteEditor {...props} initial={initial} onChange={change} position={position} />
+        <NoteEditor
+          {...props}
+          initial={initial}
+          onChange={change}
+          position={position}
+          onUploadingChange={(pending) => {
+            setUploading(pending)
+            props.onUploadingChange?.(pending)
+          }}
+        />
       )}
     </div>
   )

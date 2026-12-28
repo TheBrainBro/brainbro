@@ -148,7 +148,10 @@ function NoteWorkspace({
   const noteId = initial?.id ?? newNote?.saver.noteId ?? null
   const latest = useItem(noteId ?? undefined).data
   const note = useLiveNote(noteId)
-  const live = note.ready ? note.live : null
+  // The draft owns the upload positions. Let it insert the last link before
+  // handing its Markdown to the live editor, even if creation finishes first.
+  const [draftUploading, setDraftUploading] = useState(false)
+  const live = note.ready && !draftUploading ? note.live : null
   const triage = useTriage()
   const { toast, confirm } = useFeedback()
   const undoAction = useUndoAction()
@@ -363,6 +366,7 @@ function NoteWorkspace({
           firstLineIsTitle
           onChange={(text) => newNote.saver.edit(text)}
           onSave={() => newNote.saver.flush()}
+          onUploadingChange={setDraftUploading}
           uploadImage={uploadNoteImage}
           onUploadError={(message) => toast({ message, tone: 'error' })}
         />

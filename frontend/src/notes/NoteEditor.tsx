@@ -10,7 +10,7 @@ import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next'
 
 import { t } from '../i18n/i18n'
 import type { NoteImages, NoteLinks } from '../items/api'
-import { imageUploads, insertImages } from './imageUploads'
+import { hasPendingUploads, imageUploads, insertImages } from './imageUploads'
 import { setNoteLinks } from './linkWidgets'
 import type { LiveNote } from './live'
 import { livePreview, setNoteImages } from './livePreview'
@@ -106,6 +106,7 @@ export function NoteEditor({
   links,
   uploadImage,
   onUploadError,
+  onUploadingChange,
 }: {
   initial?: string
   position?: SourcePosition
@@ -120,6 +121,7 @@ export function NoteEditor({
   links?: NoteLinks | null
   uploadImage?: (file: File) => Promise<{ src: string }>
   onUploadError?: (message: string) => void
+  onUploadingChange?: (pending: boolean) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
@@ -139,6 +141,7 @@ export function NoteEditor({
   const changed = useEffectEvent((body: string) => onChange?.(body))
   const save = useEffectEvent(() => onSave?.())
   const upload = useEffectEvent((file: File) => uploadImage!(file))
+  const uploadingChanged = useEffectEvent((pending: boolean) => onUploadingChange?.(pending))
   const uploadFailed = useEffectEvent((message: string) => onUploadError?.(message))
   const openNote = useEffectEvent((id: string) => titles?.open(id))
 
@@ -178,6 +181,8 @@ export function NoteEditor({
           ]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) changed(update.state.doc.toString())
+            const pending = hasPendingUploads(update.state)
+            if (pending !== hasPendingUploads(update.startState)) uploadingChanged(pending)
           }),
         ],
       }),

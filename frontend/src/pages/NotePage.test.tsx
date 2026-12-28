@@ -53,6 +53,7 @@ function makeItem(overrides: Partial<Item>): Item {
 let items: Item[]
 let patches: { id: string; body?: string; title?: string }[]
 let captures: unknown[]
+let uploads: Array<(result: Response) => void>
 let triages: { ids: string[]; action: string }[]
 let server: FakeLiveServer
 // When set, creating a note waits for it: as a slow network would.
@@ -62,6 +63,7 @@ function setUp() {
   items = []
   patches = []
   captures = []
+  uploads = []
   triages = []
   captureGate = null
   // Notes open live: the server builds each one's document from its body.
@@ -73,6 +75,9 @@ function setUp() {
     const method = init?.method ?? 'GET'
     if (url === '/api/auth/session/') {
       return jsonResponse({ authenticated: true, user: { id: 1, username: 'alex' } })
+    }
+    if (url === '/api/note-images/' && method === 'POST') {
+      return new Promise<Response>((resolve) => uploads.push(resolve))
     }
     if (url === '/api/items/triage/') {
       const payload = JSON.parse(String(init?.body))
@@ -161,6 +166,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+function pasteImage(dom: HTMLElement, name: string) {
+  const file = new File(['image'], name, { type: 'image/png' })
+  fireEvent.paste(dom, { clipboardData: { files: [file], getData: () => '' } })
+}
+
 async function visualEditor() {
   const dom = await screen.findByRole('textbox', { name: 'Note' }, { timeout: 3000 })
   expect(dom).toHaveClass('visual-note')
@@ -170,6 +180,15 @@ async function visualEditor() {
 describe('Visual note editor', () => {
   // ProseMirror measures the caret to place the menus. jsdom has no layout.
   beforeEach(() => {
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL() {
+          return 'blob:local'
+        }
+        static revokeObjectURL() {}
+      },
+    )
     Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList
     Range.prototype.getBoundingClientRect ??= () => new DOMRect()
   })
@@ -294,6 +313,49 @@ describe('Visual note editor', () => {
     const rich = await visualEditor()
     fireEvent.click(within(rich.view.dom).getByRole('checkbox', { name: 'Bring a map' }))
     await waitFor(() => expect(server.text('n1')).toBe('- [x] Bring a map'))
+  })
+
+  it('keeps the source view mounted until all pasted files are linked, even after typing', async () => {
+    items = [makeItem({ id: 'n1', body: 'Plan' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    await waitFor(() => expect(rich.view.dom).toHaveFocus())
+    pasteImage(rich.view.dom, 'map.png')
+    const view = await editor()
+    await waitFor(() => expect(uploads).toHaveLength(1))
+    act(() => view.dispatch({ changes: { from: 0, insert: 'My ' }, selection: { anchor: 0 } }))
+    const toggle = screen.getByRole('button', { name: 'Visual editor' })
+    expect(toggle).toBeDisabled()
+    fireEvent.click(toggle)
+    expect(view.dom.isConnected).toBe(true)
+
+    pasteImage(view.contentDOM, 'logo.png')
+    await waitFor(() => expect(uploads).toHaveLength(2))
+    uploads[1](jsonResponse({ src: 'attachments/logo.png' }))
+    await waitFor(() => expect(server.text('n1')).toBe('![logo](attachments/logo.png)My Plan'))
+    expect(toggle).toBeDisabled()
+    uploads[0](jsonResponse({ src: 'attachments/map.png' }))
+    await waitFor(() => expect(toggle).toBeEnabled())
+    expect(server.text('n1')).toBe('![logo](attachments/logo.png)My Plan![map](attachments/map.png)')
+  })
+
+  it('finishes the upload in a new draft before handing its text to the live editor', async () => {
+    localStorage.setItem('brainbro:note-editor', 'markdown')
+    renderAt('/notes/new')
+    const view = await editor()
+    type(view, 'Plan')
+    act(() => view.dispatch({ selection: { anchor: 4 } }))
+    pasteImage(view.contentDOM, 'map.png')
+    await waitFor(() => expect(uploads).toHaveLength(1))
+    fireEvent.keyDown(view.contentDOM, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(items).toHaveLength(1), { timeout: 3000 })
+    const id = items[0].id
+    await waitFor(() => expect(server.room(id).sockets.size).toBe(1))
+    expect(server.text(id)).toBe('Plan')
+    expect(view.dom.isConnected).toBe(true)
+    uploads[0](jsonResponse({ src: 'attachments/map.png' }))
+    await waitFor(() => expect(server.text(id)).toBe('Plan![map](attachments/map.png)'))
+    expect(view.dom.isConnected).toBe(false)
   })
 
   it('falls back on a remote attachment without dropping the original text', async () => {
