@@ -1,3 +1,5 @@
+import { ChangeSet, type ChangeDesc, type ChangeSpec } from '@codemirror/state'
+import { diffChars } from 'diff'
 import { useMemo, useSyncExternalStore } from 'react'
 import { IndexeddbPersistence, clearDocument } from 'y-indexeddb'
 import { WebsocketProvider } from 'y-websocket'
@@ -42,7 +44,7 @@ export function forgetLiveNote(id: string) {
 }
 
 /** Where `before` and `after` start and stop differing, never inside a surrogate pair. */
-function differingRange(before: string, after: string) {
+export function differingRange(before: string, after: string) {
   const limit = Math.min(before.length, after.length)
   let start = 0
   while (start < limit && before[start] === after[start]) start++
@@ -51,6 +53,51 @@ function differingRange(before: string, after: string) {
   while (end < limit - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++
   if (end > 0 && /[\uDC00-\uDFFF]/.test(before[before.length - end])) end--
   return { start, removed: before.length - start - end, inserted: after.slice(start, after.length - end) }
+}
+
+// Keep the Yjs identities of unchanged characters, even between Markdown markers.
+function textChanges(before: string, after: string) {
+  const { start, removed, inserted } = differingRange(before, after)
+  // Ordinary typing needs no diff. Bound the search for a wholesale rewrite.
+  const parts = removed && inserted
+    ? diffChars(before.slice(start, start + removed), inserted, { maxEditLength: 1024 })
+    : undefined
+  if (!parts) {
+    return ChangeSet.of({ from: start, to: start + removed, insert: inserted }, before.length, '\n')
+  }
+  const edits: ChangeSpec[] = []
+  let at = start
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    if (part.added) {
+      edits.push({ from: at, insert: part.value })
+      continue
+    }
+    // Keep a replacement together. Otherwise an insertion at its right
+    // boundary (e.g. punctuation from a peer) can split the new word.
+    const from = at
+    at += part.value.length // Y.Text uses UTF-16 offsets, diffChars counts code points.
+    if (part.removed) {
+      const insert = parts[i + 1]?.added ? parts[++i].value : ''
+      edits.push({ from, to: at, insert })
+    }
+  }
+  return ChangeSet.of(edits, before.length, '\n')
+}
+
+/** Positions only. Use the actual operations so repeated text isn't ambiguous. */
+export function remoteChange(event: Y.YTextEvent, length: number) {
+  const edits: ChangeSpec[] = []
+  let at = 0
+  for (const op of event.delta) {
+    if (op.retain) at += op.retain
+    if (op.delete) {
+      edits.push({ from: at, to: at + op.delete })
+      at += op.delete
+    }
+    if (typeof op.insert === 'string') edits.push({ from: at, insert: op.insert })
+  }
+  return ChangeSet.of(edits, length, '\n').desc
 }
 
 /**
@@ -107,16 +154,16 @@ export class LiveNote {
 
   getSnapshot = () => this.state
 
-  /**
-   * Makes the text read `target`, changing only what differs: what was
-   * typed into a new note while it was being created and connected.
-   */
-  setText(target: string) {
-    const { start, removed, inserted } = differingRange(this.text.toString(), target)
-    if (!removed && !inserted) return
+  /** Map local edits over any Y.Text changes that arrived since the last paint. */
+  setText(target: string, before = this.text.toString(), incoming?: ChangeDesc) {
+    const local = textChanges(before, target)
+    if (local.empty) return
+    const changes = incoming ? local.map(incoming) : local
     this.doc.transact(() => {
-      if (removed) this.text.delete(start, removed)
-      if (inserted) this.text.insert(start, inserted)
+      changes.iterChanges((from, to, at, _end, inserted) => {
+        if (to > from) this.text.delete(at, to - from)
+        if (inserted.length) this.text.insert(at, inserted.toString())
+      })
     })
   }
 
