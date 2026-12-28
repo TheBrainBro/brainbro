@@ -51,7 +51,9 @@ function AppLayoutContent({ dialog }: LayoutProps) {
   const queryClient = useQueryClient()
 
   function closeDialog() {
-    if (dialog?.state) navigate(-dialog.state.depth)
+    // The tutorial may ask to close Settings when no dialog is open: stay on the page.
+    if (!dialog) return
+    if (dialog.state) navigate(-dialog.state.depth)
     else navigate('/', { replace: true })
   }
 
