@@ -158,6 +158,6 @@ describe('first visit', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Account' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Getting started' }))
-    expect(screen.getByRole('heading', { name: 'Welcome to BrainBro!' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Welcome to BrainBro!' })).toBeInTheDocument()
   })
 })

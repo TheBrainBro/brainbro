@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import { Link, Navigate, useNavigate } from 'react-router'
 
 import { AddressPanel } from '../address/AddressPanel'
 import { useSession } from '../auth/session'
@@ -26,6 +27,7 @@ import { ExportPanel } from '../exports/ExportPanel'
 import { useT, type MessageKey } from '../i18n/i18n'
 import { ImportPanel } from '../imports/ImportPanel'
 import { InvitationsPanel } from '../invitations/InvitationsPanel'
+import type { DialogState } from '../layout/accountDialog'
 import { LanguagePanel } from './LanguagePanel'
 import { TelegramPanel } from '../telegram/TelegramPanel'
 import { AppearancePanel } from '../theme/AppearancePanel'
@@ -75,7 +77,16 @@ const adminGroup = {
 }
 
 /** Import, export, integrations and appearance: a list of pages on the side, the open one next to it. */
-export function SettingsDialog({ page: initialPage, onClose }: { page?: string; onClose: () => void }) {
+export function SettingsDialog({
+  page: openId,
+  state,
+  onClose,
+}: {
+  page?: string
+  state: DialogState | null
+  onClose: () => void
+}) {
+  const navigate = useNavigate()
   const t = useT()
   const close = useRef<HTMLButtonElement>(null)
   useEffect(() => close.current?.focus(), [])
@@ -92,12 +103,24 @@ export function SettingsDialog({ page: initialPage, onClose }: { page?: string; 
     return session?.user?.is_staff ? [...visibleGroups, adminGroup] : visibleGroups
   }, [session?.has_sample_content, session?.user?.is_staff])
   const [footer, setFooter] = useState<HTMLDivElement | null>(null)
-  const [openId, setOpenId] = useState(initialPage ?? groups[0].pages[0].id)
   const pages = useMemo(() => shown.flatMap((group) => group.pages), [shown])
   const page = pages.find((page) => page.id === openId) ?? pages[0]
 
+  // Direct links and Back can select an off-screen tab on small screens.
+  const activeTab = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    activeTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [page.id])
+
+  const nextState = state && { ...state, depth: state.depth + 1 }
+  function openPage(id: string) {
+    if (id !== openId) navigate(`/settings/${id}`, { state: nextState })
+  }
+
   return (
     <>
+      {/* Bare /settings, unavailable admin pages and removed sample content. */}
+      {openId !== page.id && <Navigate to={`/settings/${page.id}`} replace state={state} />}
       <div className="backdrop" onMouseDown={onClose} />
       <div className="pointer-events-none fixed inset-0 z-50 flex items-start justify-center p-4 pt-[6vh]">
         <div
@@ -138,16 +161,18 @@ export function SettingsDialog({ page: initialPage, onClose }: { page?: string; 
                     {t(group.label)}
                   </div>
                   {group.pages.map(({ id, label, icon: Icon }) => (
-                    <button
+                    <Link
                       key={id}
-                      type="button"
+                      ref={id === page.id ? activeTab : undefined}
+                      to={`/settings/${id}`}
+                      replace={id === page.id}
+                      state={id === page.id ? state : nextState}
                       aria-current={id === page.id ? 'page' : undefined}
                       className="menu-item w-auto shrink-0 whitespace-nowrap sm:w-full aria-[current=page]:bg-zinc-100 aria-[current=page]:font-medium aria-[current=page]:text-zinc-900 dark:aria-[current=page]:bg-zinc-800 dark:aria-[current=page]:text-zinc-100"
-                      onClick={() => setOpenId(id)}
                     >
                       <Icon className="size-4" aria-hidden="true" />
                       {t(label)}
-                    </button>
+                    </Link>
                   ))}
                 </div>
               ))}
@@ -158,7 +183,7 @@ export function SettingsDialog({ page: initialPage, onClose }: { page?: string; 
                 <h3 id="settings-page-title" className="mb-2 font-semibold">
                   {t(page.label)}
                 </h3>
-                <SettingsNavigation.Provider value={setOpenId}>
+                <SettingsNavigation.Provider value={openPage}>
                   <SettingsFooterSlot.Provider value={footer}>
                     {/* A new page, a new panel: its footer leaves with it. */}
                     <page.Panel key={page.id} />
