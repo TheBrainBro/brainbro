@@ -21,7 +21,15 @@ from .handles import public_handle
 from .pages import NO_IMAGE
 
 MAX_SLUG = 80
-SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+# Words joined by hyphens or periods (`private-chat-v1.2.1`, `time.is`): never
+# one at either end or two in a row, so never `.`, `..` or a hidden file.
+SLUG = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
+# What a slug in a URL looks like, for the routes: the lookup is the exact check.
+SLUG_PATH = r"[a-z0-9.-]+"
+SLUG_RULE = (
+    "Use lowercase letters, numbers, hyphens and periods, starting and ending "
+    "with a letter or number."
+)
 
 
 class SlugTaken(Exception):
@@ -55,8 +63,9 @@ def can_be_page_image(note, src):
     )
 
 
-# A blog's own pages, at the root of its domain next to its notes.
-RESERVED_SLUGS = {"rss"}
+# A blog's own pages at the root of its domain, next to its notes, and the
+# icon browsers ask every site for.
+RESERVED_SLUGS = {"rss", "sitemap.xml", "robots.txt", "favicon.ico"}
 
 
 def is_valid_slug(slug):

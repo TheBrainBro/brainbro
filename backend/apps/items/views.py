@@ -18,6 +18,7 @@ from apps.events.changes import items_changed
 from apps.public.pages import default_image, default_title, excerpt, page_preview
 from apps.public.publishing import (
     MAX_SLUG,
+    SLUG_RULE,
     SlugTaken,
     UnknownImage,
     is_valid_slug,
@@ -126,9 +127,7 @@ class PageSerializer(serializers.Serializer):
 
     def validate_slug(self, value):
         if not is_valid_slug(value):
-            raise serializers.ValidationError(
-                "Use lowercase letters, numbers and hyphens."
-            )
+            raise serializers.ValidationError(SLUG_RULE)
         return value
 
 

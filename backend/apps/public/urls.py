@@ -1,7 +1,23 @@
-from django.urls import path
+from django.urls import path, register_converter
 from rest_framework.routers import SimpleRouter
 
 from . import views
+from .publishing import SLUG_PATH
+
+
+class NoteSlugConverter:
+    """A note's slug, which can have periods (`time.is`), unlike Django's `slug`."""
+
+    regex = SLUG_PATH
+
+    def to_python(self, value):
+        return value
+
+    def to_url(self, value):
+        return value
+
+
+register_converter(NoteSlugConverter, "note_slug")
 
 router = SimpleRouter()
 router.register("sites", views.SiteViewSet, basename="site")
@@ -14,32 +30,32 @@ public_patterns = [
         name="public-notes",
     ),
     path(
-        "public/notes/<slug:handle>/<slug:slug>/",
+        "public/notes/<slug:handle>/<note_slug:slug>/",
         views.PublicNoteView.as_view(),
         name="public-note",
     ),
     path(
-        "public/notes/<slug:handle>/<slug:slug>/images/<uuid:image_id>/",
+        "public/notes/<slug:handle>/<note_slug:slug>/images/<uuid:image_id>/",
         views.PublicNoteImageView.as_view(),
         name="public-note-image",
     ),
     path(
-        "public/notes/<slug:handle>/<slug:slug>/files/<uuid:image_id>/",
+        "public/notes/<slug:handle>/<note_slug:slug>/files/<uuid:image_id>/",
         views.PublicNoteFileView.as_view(),
         name="public-note-file",
     ),
     path(
-        "public/notes/<slug:handle>/<slug:slug>/links/<uuid:link_id>/image/",
+        "public/notes/<slug:handle>/<note_slug:slug>/links/<uuid:link_id>/image/",
         views.PublicNoteLinkImageView.as_view(),
         name="public-note-link-image",
     ),
     path(
-        "public/notes/<slug:handle>/<slug:slug>/card/",
+        "public/notes/<slug:handle>/<note_slug:slug>/card/",
         views.PublicNoteCardView.as_view(),
         name="public-note-card",
     ),
     path(
-        "public/legacy/<slug:slug>/",
+        "public/legacy/<note_slug:slug>/",
         views.LegacyPublicNoteView.as_view(),
         name="public-legacy-note",
     ),

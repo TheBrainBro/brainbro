@@ -1133,6 +1133,15 @@ def test_publish_a_note_at_a_slug(call, user):
     assert result["public_url"].endswith("/japan")
 
 
+def test_publish_a_note_at_a_slug_with_periods(call, user):
+    item = note(user, "Chat")
+
+    result = structured(call("publish_note", id=str(item.id), slug="chat-v1.2.1"))
+
+    assert result["slug"] == "chat-v1.2.1"
+    assert result["public_url"].endswith("/@author/chat-v1.2.1")
+
+
 def test_a_slug_is_used_once_and_must_be_one(call, user):
     publish(note(user, "Other"), "japan")
     item = note(user, "Trip plan")

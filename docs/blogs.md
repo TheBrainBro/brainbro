@@ -49,7 +49,8 @@ check fails and the blog stays where it is.
   other notes on the blog stay on it; links to notes elsewhere lead to wherever those live (their
   own blog), or read as plain text if they have no blog.
 - `/rss` (the feed, served as plain XML so browsers show it), `/sitemap.xml`, `/robots.txt`.
-  `rss` is never a note's slug: a note titled "RSS" gets `rss-2`.
+  `rss` is never a note's slug: a note titled "RSS" gets `rss-2`. The same goes for
+  `sitemap.xml`, `robots.txt` and `favicon.ico`.
 - At the end of its pages, a small "Powered by BrainBro" line linking to brainbro.app, unless
   turned off in its settings.
 

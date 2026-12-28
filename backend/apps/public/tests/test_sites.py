@@ -720,6 +720,16 @@ def test_a_blog_has_a_sitemap_and_robots(client, user, blog, writing):
     assert f"Sitemap: https://{BLOG}/sitemap.xml" in robots
 
 
+def test_a_slug_with_periods_is_in_the_feed_and_sitemap(client, user, blog, writing):
+    publish(note(user, title="Time", collection=writing), "time.is")
+
+    feed = on_blog(client, "/rss").content.decode()
+    sitemap = on_blog(client, "/sitemap.xml").content.decode()
+
+    assert f"<link>https://{BLOG}/time.is</link>" in feed
+    assert f"<loc>https://{BLOG}/time.is</loc>" in sitemap
+
+
 def test_locally_a_blog_is_where_django_serves_it(api, user, blog, writing, settings):
     settings.SITE_SCHEME = "http"
     settings.SITE_PORT = "8000"

@@ -79,6 +79,15 @@ def test_someone_else_s_slug_is_free(api, user, other_user):
     assert response.json()["address"] == "/@author-2/"
 
 
+def test_the_slug_can_have_periods(api, user):
+    item = publish(note(user, title="Time"))
+
+    response = page(api, item, slug="time.is")
+
+    assert response.status_code == 200
+    assert response.json()["slug"] == "time.is"
+
+
 def test_a_slug_must_be_an_address(api, user):
     item = publish(note(user))
 
@@ -196,6 +205,15 @@ def test_anyone_reads_a_published_note(anyone, user):
         "notes",
     }
     assert str(item.id) not in response.content.decode()
+
+
+def test_anyone_reads_a_note_at_a_slug_with_periods(anyone, user):
+    publish(note(user, title="Chat", body="# Chat\nNotes"), "private-chat-v1.2.1")
+
+    response = anyone.get("/api/public/notes/author/private-chat-v1.2.1/")
+
+    assert response.status_code == 200
+    assert response.json()["slug"] == "private-chat-v1.2.1"
 
 
 def test_the_author_is_the_display_name_never_the_username(anyone, user):
