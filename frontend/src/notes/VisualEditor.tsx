@@ -1,10 +1,7 @@
 import type { ChangeDesc } from '@codemirror/state'
 import { Editor } from '@tiptap/core'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
-import { Markdown } from '@tiptap/markdown'
 import type { Transaction } from '@tiptap/pm/state'
-import StarterKit from '@tiptap/starter-kit'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { YTextEvent } from 'yjs'
 
@@ -17,7 +14,8 @@ import { noteFilesOf } from './imageUploads'
 import { differingRange, remoteChange, type LiveNote } from './live'
 import { publishCursor, remoteCursors, RemoteCursors, showRemoteCursors } from './visualCursors'
 import { blocksOf, patchDocument, positionMap, sourceOnly } from './visualMarkdown'
-import { setWikilinkTitles, Wikilink } from './visualWikilinks'
+import { markdownExtensions } from './visualSchema'
+import { setWikilinkTitles } from './visualWikilinks'
 import { useNoteTitles } from './wikilinks'
 
 /** Blank lines at the end mean nothing in Markdown: the document leaves them out and writes them back. */
@@ -119,25 +117,13 @@ export function VisualEditor({
     const instance: Editor = new Editor({
       element: host.current!,
       extensions: [
-        StarterKit.configure({
-          undoRedo: live ? false : {},
-          link: { openOnClick: false, autolink: false },
-          underline: false,
-          trailingNode: false,
-        }),
-        TaskList,
-        TaskItem.configure({
-          nested: true,
-          a11y: { checkboxLabel: (node) => node.textContent || t('editor.tasks') },
-        }),
+        ...markdownExtensions({ undoRedo: !live }),
         Placeholder.configure({
           placeholder: ({ pos }) =>
             pos === 0 && host.current?.closest('.visual-title')
               ? t('note.titlePlaceholder')
               : t('editor.blockHint'),
         }),
-        Markdown,
-        Wikilink,
         RemoteCursors,
       ],
       editorProps: {
