@@ -4,3 +4,5 @@
 #
 # Example:
 # GHSA-xxxx-xxxx-xxxx  # only in the CLI, which the app never runs
+
+CVE-2026-137940  # No ImageMath division or modulo in the backend or text-only embedder. Remove after upgrading Pillow to 13.1.0.
