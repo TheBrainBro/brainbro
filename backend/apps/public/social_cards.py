@@ -23,7 +23,7 @@ from .social_images import SIZE
 logger = logging.getLogger(__name__)
 
 # Change it when the card's look changes, so shared links pick up the new one.
-DESIGN_VERSION = "2"
+DESIGN_VERSION = "3"
 
 FONTS = Path(__file__).parent / "fonts"
 TITLE_FONTS = ("Fredoka.ttf", "Nunito.ttf")
@@ -41,12 +41,10 @@ LABEL_GAP = 22
 TITLE_GAP = 48
 
 # The app's colors: its off-white and near-black (`--color-zinc-50`, `-950`),
-# a mid gray (`-600`) and the accent (`--color-accent-*`).
+# a mid gray (`-600`), and the accent (`--color-accent-*`) for the letter.
 BACKGROUND = "#fbf8f3"
 TEXT = "#141218"
 LABEL_TEXT = "#52525b"
-ACCENT = "#7c5bd6"
-ACCENT_BAR = 10
 LETTER_BACKGROUND = ("#9b80e0", "#6339c4")
 LETTER_TEXT = "#ffffff"
 
@@ -193,7 +191,6 @@ def render_card(title, label, picture=None, initial=""):
     width, height = SIZE
     card = Image.new("RGB", SIZE, BACKGROUND)
     draw = ImageDraw.Draw(card)
-    draw.rectangle((0, 0, width, ACCENT_BAR - 1), fill=ACCENT)
 
     footer_top = height - MARGIN - PICTURE
     photo = (picture_image(picture) if picture else None) or letter_image(initial)
