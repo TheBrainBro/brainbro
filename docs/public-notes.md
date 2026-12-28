@@ -40,8 +40,9 @@ keep working. Notes are **Public** (listed) unless their owner says otherwise.
 - **Title**, **Description** and **Image**: how the page shows in search results and when its
   link is shared (OpenGraph). Left empty, each takes its default, shown as a placeholder: the
   note's title, the start of its text as plain words (headings and images left out, 160
-  characters), its first image. The image can be any of the note's stored images, or none; if
-  the chosen one is taken out of the note, the first image is used again.
+  characters), its first image. The image can be any of the note's stored images, a new one
+  uploaded there (*Upload*), which needn't be in the text, or none; if the chosen one is taken
+  out of the note, the first image is used again.
 
 The page is rendered in the browser, but sites that read a link (chat apps, search engines) run
 no JavaScript: the server puts `<title>`, the description, canonical link and `og:*` /
@@ -96,7 +97,7 @@ Nothing links to it for now.
 | `PUT` | `/api/items/<id>/publication/` | Makes the note public; `{"listed": false}` makes it unlisted, `true` lists it, without it stays as it was. Returns the note, with `public_slug`, `published_at`, `public_listed` and `public_url` (`/@<handle>/<slug>`, or its blog's full URL). |
 | `DELETE` | `/api/items/<id>/publication/` | Makes it private. Returns the note. |
 | `GET` | `/api/items/<id>/page/` | `{slug, address, title, description, image, defaults, preview}`: the page settings, what comes before the slug, the defaults and the result. |
-| `PATCH` | `/api/items/<id>/page/` | Any of `slug`, `title`, `description`, `image` (a `src` of the note's images, or `"none"`); empty ones go back to their default. |
+| `PATCH` | `/api/items/<id>/page/` | Any of `slug`, `title`, `description`, `image` (a `src` of the note's images, of a free upload from `POST /api/note-images/`, or `"none"`); empty ones go back to their default. |
 | `PATCH` | `/api/auth/profile/` | `handle` (and `display_name`): the user's public address. |
 | `GET` | `/api/public/notes/` | Anyone: `{slug, title, published_at, url, excerpt, image_url}`, paginated. On a blog's domain, its notes; with `?author=<handle>`, that author's. |
 | `GET` | `/api/public/authors/<handle>/` | Anyone: `{handle, author, avatar_url}`, the author's display name and photo. |

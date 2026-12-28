@@ -6,8 +6,9 @@ app renders it), and its stored copy is looked up by that key.
 - Remote images (`http(s)://…`) are fetched once, in the background, when a
   saved note first links them; removing them from the note deletes the copy.
 - Pasted images are uploaded first and linked as `attachments/<id>.<ext>`.
-  A note claims them when it saves the link; once no note links them they
-  are kept for a while (undo brings the link back), then deleted.
+  A note claims them when it saves the link, or makes one its page's image
+  (a cover needn't be in the text); once no note uses them they are kept
+  for a while (undo brings the link back), then deleted.
 """
 
 import re
@@ -72,11 +73,14 @@ def sync_note_images(note):
     """
     Brings the note's images in line with its body: copies of removed remote
     images are deleted, new ones added as pending, pasted ones claimed or
-    marked unused. True if there are new remote images to fetch.
+    marked unused. Its page's image is in use too, in the text or not. True
+    if there are new remote images to fetch.
     """
     sources = image_sources(note.body)[:MAX_IMAGES]
     remote = [src for src in sources if is_remote(src)]
-    pasted = {pid for src in sources if (pid := attachment_id(src))}
+    pasted = {
+        pid for src in [*sources, note.public_image] if (pid := attachment_id(src))
+    }
     images = NoteImage.objects.filter(note=note)
     Source = NoteImage.Source
 

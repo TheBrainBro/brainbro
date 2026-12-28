@@ -45,8 +45,9 @@ is pending, and stays that way if the PDF can't be read (broken or encrypted).
   rest as a download (players still play it, in parts, with HTTP ranges), with `nosniff` and a
   sandbox CSP, so nothing uploaded runs as a page.
 - They are not items: they don't show in the inbox, lists, search or boards.
-- An upload belongs to no note until a note saves the link to it. Once no note links it (taken
-  out, or never saved) it is kept for 7 days, so undo brings it back, then
+- An upload belongs to no note until a note saves the link to it, or makes it its page's image
+  (a cover needn't be in the text, see [public-notes.md](public-notes.md)). Once no note uses it
+  (taken out, another cover chosen, or never saved) it is kept for 7 days, so undo brings it back, then
   `delete_unused_note_images` (daily, from beat) deletes it. Cut from one note and pasted into
   another, it moves with the link.
 

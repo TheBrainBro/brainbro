@@ -1094,6 +1094,8 @@ export const en = {
     image: 'Image',
     firstImage: 'First image of the note',
     noImage: 'No image',
+    upload: 'Upload an image',
+    uploading: 'Uploading…',
     preview: 'Preview',
     linkPreview: 'Link preview',
   },

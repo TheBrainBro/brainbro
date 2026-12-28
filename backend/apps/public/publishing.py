@@ -8,13 +8,17 @@ unique among each user's notes, which share their handle's address space.
 import re
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
 
-from apps.items.models import Item
+from apps.items.models import Item, NoteImage
+from apps.items.note_images import attachment_id
+from apps.items.notes import sync_images
 from apps.items.titles import note_title
 
 from .handles import public_handle
+from .pages import NO_IMAGE
 
 MAX_SLUG = 80
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -26,6 +30,29 @@ class SlugTaken(Exception):
 
 class NotPublished(Exception):
     """Its date is a published note's only: setting one would publish it."""
+
+
+class UnknownImage(Exception):
+    """The page's image is none of the note's images, nor a free upload."""
+
+
+def can_be_page_image(note, src):
+    """
+    Whether `src` can be the note's page image: one of its images, in its
+    text or not, or an image its owner uploaded that no other note uses (an
+    assistant's `import_file`, or one uploaded in the page settings).
+    """
+    if src in ("", NO_IMAGE):
+        return True
+    images = NoteImage.objects.filter(owner_id=note.owner_id, kind=NoteImage.Kind.IMAGE)
+    if images.filter(note=note, src=src).exists():
+        return True
+    upload = attachment_id(src)
+    return bool(upload) and (
+        images.filter(id=upload, src=src, source=NoteImage.Source.PASTED)
+        .filter(Q(note__isnull=True) | Q(unused_since__isnull=False))
+        .exists()
+    )
 
 
 # A blog's own pages, at the root of its domain next to its notes.
@@ -112,9 +139,14 @@ def save_page(note, changes):
     """
     Saves the page settings in `changes` (`slug`, `title`, `description`,
     `image`, `listed`, `published_at`); empty ones go back to their default. Raises
-    SlugTaken if another of its owner's notes has the slug, and NotPublished
-    for a date on a note that isn't public.
+    SlugTaken if another of its owner's notes has the slug, NotPublished
+    for a date on a note that isn't public, and UnknownImage for an image it
+    can't use (see `can_be_page_image`). A new image the note takes as its
+    own; the one it replaces, outside its text, it lets go.
     """
+    image_changed = "image" in changes and changes["image"] != note.public_image
+    if image_changed and not can_be_page_image(note, changes["image"]):
+        raise UnknownImage
     fields = []
     if "published_at" in changes:
         if note.published_at is None:
@@ -133,6 +165,8 @@ def save_page(note, changes):
     try:
         with transaction.atomic():
             note.save(update_fields=[*fields, "updated_at"])
+            if image_changed:
+                sync_images(note)
     except IntegrityError:
         raise SlugTaken from None
     return note

@@ -51,6 +51,7 @@ from apps.public.models import Redirect, Site
 from apps.public.publishing import (
     NotPublished,
     SlugTaken,
+    UnknownImage,
     is_valid_slug,
     publish,
     save_page,
@@ -123,6 +124,8 @@ class Tool:
     # does is about the whole account (the inbox, boards, publishing).
     whole_account: bool = False
     required: list = field(default_factory=list)
+    # Client extensions to the definition (its `_meta`), like OpenAI's.
+    meta: dict = field(default_factory=dict)
 
     def definition(self):
         return {
@@ -143,6 +146,7 @@ class Tool:
                 # Only the user's own BrainBro, nothing outside it.
                 "openWorldHint": False,
             },
+            **({"_meta": self.meta} if self.meta else {}),
         }
 
     def run(self, user, arguments):
@@ -1101,6 +1105,12 @@ def update_page(user, data):
             "went public: publish_note takes published_at, when the user asks "
             "to publish it. Nothing was saved."
         ) from None
+    except UnknownImage:
+        raise ToolError(
+            "image: Not one of this note's images, nor a file from import_file "
+            "that no other note uses. Bring a new one in with import_file and "
+            "pass its src. Nothing was saved."
+        ) from None
     return page(note)
 
 
@@ -1335,13 +1345,33 @@ def list_redirects(user, data):
 # Files
 
 
-class ImportFileArguments(serializers.Serializer):
-    url = serializers.URLField(max_length=2048)
+def http_url(value):
+    if urlsplit(value).scheme not in ("http", "https"):
+        raise serializers.ValidationError("Use an http(s) URL.")
 
-    def validate_url(self, value):
-        if urlsplit(value).scheme not in ("http", "https"):
-            raise serializers.ValidationError("Use an http(s) URL.")
-        return value
+
+class ChatFileArguments(serializers.Serializer):
+    """
+    A file from the conversation, as OpenAI's clients hand one to a tool
+    (`openai/fileParams`): a temporary address to download it from.
+    """
+
+    download_url = serializers.URLField(max_length=4096, validators=[http_url])
+    file_id = serializers.CharField(max_length=200)
+    mime_type = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    file_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+
+class ImportFileArguments(serializers.Serializer):
+    url = serializers.URLField(max_length=2048, required=False, validators=[http_url])
+    file = ChatFileArguments(required=False)
+
+    def validate(self, data):
+        if ("url" in data) == ("file" in data):
+            raise serializers.ValidationError(
+                "Send url, a file's address, or file, one from the conversation."
+            )
+        return data
 
 
 def alt_text(name):
@@ -1375,14 +1405,23 @@ def imported_file(attachment):
 
 
 def import_file(user, data):
-    url = data["url"]
+    chat_file = data.get("file")
+    if chat_file:
+        # Its address works for a while only: the file is known by its id.
+        url = chat_file["download_url"]
+        origin = {"chat_file_id": chat_file["file_id"]}
+        source = "The file"
+    else:
+        url = data["url"]
+        origin = {"source_url": url}
+        source = url
     # Asked twice (a retry): the copy no note uses yet, or one let go.
     known = (
         NoteImage.objects.filter(
             Q(note__isnull=True) | Q(unused_since__isnull=False),
             owner=user,
             source=NoteImage.Source.PASTED,
-            metadata__source_url=url,
+            **{f"metadata__{key}": value for key, value in origin.items()},
         )
         .order_by("-created_at")
         .first()
@@ -1394,13 +1433,17 @@ def import_file(user, data):
         fetched = fetch(url, max_bytes=settings.UPLOAD_MAX_SIZE)
     except TransientFetchError:
         raise ToolError(
-            f"{url} didn't answer, or is busy: try again in a while. Nothing was saved."
+            f"{source} didn't answer, or is busy: try again in a while. "
+            "Nothing was saved."
         ) from None
     except FetchError as failed:
+        what = "the file" if chat_file else url
         raise ToolError(
-            f"Couldn't download {url}: {failed}. Nothing was saved."
+            f"Couldn't download {what}: {failed}. Nothing was saved."
         ) from None
-    name = unquote(posixpath.basename(urlsplit(fetched.url).path)) or "file"
+    name = (chat_file or {}).get("file_name") or (
+        unquote(posixpath.basename(urlsplit(fetched.url).path)) or "file"
+    )
     file = ContentFile(fetched.content, name=name)
     try:
         upload = inspect_upload(file)
@@ -1408,7 +1451,7 @@ def import_file(user, data):
         raise ToolError(f"The file is over {limit} MB. Nothing was saved.") from None
     if upload.mime in HTML_TYPES:
         raise ToolError(
-            f"{url} is a web page, not a file: save it as a link with capture. "
+            f"{source} is a web page, not a file: save it as a link with capture. "
             "Nothing was saved."
         )
     if upload.kind == Item.Kind.IMAGE and file.size > MAX_PASTED_SIZE:
@@ -1421,11 +1464,25 @@ def import_file(user, data):
     except QuotaExceeded as exc:
         raise ToolError(f"{exc} Nothing was saved.") from None
     # As one pasted into a note: unused until a note links it.
-    attachment = save_attachment(user, file, upload, source_url=url)
+    attachment = save_attachment(user, file, upload, **origin)
     return imported_file(attachment)
 
 
 UUID = {"type": "string", "format": "uuid"}
+# A file from the conversation, in the shape OpenAI's clients send (see
+# ChatFileArguments).
+CHAT_FILE = {
+    "type": "object",
+    "description": "A file from this conversation, instead of url.",
+    "properties": {
+        "download_url": {"type": "string", "format": "uri"},
+        "file_id": {"type": "string"},
+        "mime_type": {"type": "string"},
+        "file_name": {"type": "string"},
+    },
+    "required": ["download_url", "file_id"],
+    "additionalProperties": False,
+}
 IDS = {"type": "array", "items": UUID, "minItems": 1, "maxItems": MAX_IDS}
 LIMIT = {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT}
 OFFSET = {"type": "integer", "minimum": 0}
@@ -1933,8 +1990,12 @@ TOOLS = {
                 "working (on a blog, set_redirects can keep them). "
                 "published_at changes the date it shows, and where its blog "
                 "lists it. listed false takes it off its blog, feeds and "
-                "search engines, at the same address. Only when the user "
-                "asks for it.\n\n"
+                "search engines, at the same address. image is its cover, "
+                "shown in shared links and on its blog: one of the note's "
+                "images, or a new one that needn't be in its text (bring it "
+                "in with import_file, from a URL or a file in this "
+                "conversation, and pass its src). Only when the user asks "
+                "for it.\n\n"
                 'Example: {"id": "<id>", "description": "What we packed for '
                 'ten days in Japan."}'
             ),
@@ -1946,7 +2007,11 @@ TOOLS = {
                 "description": {"type": "string", "maxLength": 300},
                 "image": {
                     "type": "string",
-                    "description": 'An image\'s src in the note, "none", or "".',
+                    "description": (
+                        "The src of one of the note's images or of an image "
+                        'from import_file, "none" for no image, or "" for '
+                        "its first image."
+                    ),
                 },
                 "published_at": PUBLISHED_AT,
                 "listed": LISTED,
@@ -2161,28 +2226,35 @@ TOOLS = {
         Tool(
             name="import_file",
             permission=Permission.CAPTURE,
-            title="Import a file from a URL",
+            title="Import a file",
             description=(
                 "Downloads a file into BrainBro, as if the user had pasted it "
                 "into a note: an image, a video, audio, a PDF or any other "
-                "file. A note no longer depends on the site it came from "
-                "(when moving posts from another blog, say). Returns src, its "
-                "address in BrainBro, and markdown, how to link it: put that "
-                "in a note's Markdown, in place of the old URL if there was "
-                "one, with capture or edit_note. Images show, videos and "
-                "audio play, other files show as a card to download. A note "
-                f"has to link it within {UNUSED_GRACE.days} days, or it is "
-                "deleted. The same URL asked again gives the same file while "
-                "no note uses it. Up to "
+                "file, from a URL or (url or file, not both) a file in this "
+                "conversation, one the user uploaded or you made. A note no "
+                "longer depends on the site it came from (when moving posts "
+                "from another blog, say). Returns src, its address in "
+                "BrainBro, and markdown, how to link it: put that in a note's "
+                "Markdown, in place of the old URL if there was one, with "
+                "capture or edit_note. Images show, videos and audio play, "
+                "other files show as a card to download. An image can also "
+                "be a published note's cover without being in its text: pass "
+                "its src to update_page as image. A note has to use it within "
+                f"{UNUSED_GRACE.days} days, or it is deleted. The same URL or "
+                "file asked again gives the same file while no note uses it. "
+                "Up to "
                 f"{settings.UPLOAD_MAX_SIZE // (1024 * 1024)} MB, images up to "
                 f"{MAX_PASTED_SIZE // (1024 * 1024)} MB. Not for web pages: "
                 "save those as links with capture.\n\n"
                 'Example: {"url": "https://example.com/talk.mp4"}'
             ),
             arguments=ImportFileArguments,
-            schema={"url": {"type": "string", "format": "uri"}},
-            required=["url"],
+            schema={
+                "url": {"type": "string", "format": "uri"},
+                "file": CHAT_FILE,
+            },
             run_with=import_file,
+            meta={"openai/fileParams": ["file"]},
         ),
     ]
 }
