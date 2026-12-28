@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { RequireAuth } from './auth/RequireAuth'
-import { useAccountDialog } from './layout/accountDialog'
+import { useAccountDialog, usePageLocation } from './layout/accountDialog'
 import { AppLayout } from './layout/AppLayout'
 import { AuthorizePage } from './pages/AuthorizePage'
 import { BoardsPage } from './pages/BoardsPage'
@@ -52,7 +52,7 @@ export function AppRoutes() {
   const dialog = useAccountDialog()
   // Keep the current page mounted under account dialogs. A pasted link has
   // no background in history, so it opens over the inbox.
-  const background = dialog ? dialog.state?.background ?? '/' : location
+  const { background, replacePage } = usePageLocation(location, dialog)
   return (
     <Routes location={background}>
       <Route path="/login" element={<LoginPage />} />
@@ -104,7 +104,7 @@ export function AppRoutes() {
             path="notes/:id"
             element={
               <Suspense>
-                <NotePage />
+                <NotePage replacePage={replacePage} />
               </Suspense>
             }
           />

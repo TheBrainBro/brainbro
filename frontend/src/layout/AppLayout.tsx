@@ -106,7 +106,8 @@ function AppLayoutContent({ dialog }: LayoutProps) {
               onOpenAssistants={() => navigate('/settings/assistants', { state: dialogState(location) })}
               onCloseSettings={closeDialog}
             />
-            <div className="flex h-full flex-col">
+            {/* Editors that finish loading behind a dialog must not take focus from it. */}
+            <div className="flex h-full flex-col" inert={dialog !== null}>
               <TopBar
                 onSearch={() => setSearching(true)}
                 onShortcuts={() => setShortcuts(true)}

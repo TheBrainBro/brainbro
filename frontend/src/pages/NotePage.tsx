@@ -48,7 +48,7 @@ import { EmptyState, ErrorState } from '../ui/states'
  * text. When a new note is saved the URL catches up with its id and the same
  * page stays, going live; opening any other note starts afresh.
  */
-export function NotePage() {
+export function NotePage({ replacePage }: { replacePage: (pathname: string) => void }) {
   const { id = NEW_NOTE } = useParams()
   const [session, setSession] = useState({ key: id, created: null as string | null })
   if (id !== session.key && id !== session.created) setSession({ key: id, created: null })
@@ -58,7 +58,10 @@ export function NotePage() {
       key={session.key}
       id={id}
       isNew={session.key === NEW_NOTE}
-      onCreated={(created) => setSession((current) => ({ ...current, created }))}
+      onCreated={(created) => {
+        setSession((current) => ({ ...current, created }))
+        replacePage(`/notes/${created}`)
+      }}
     />
   )
 }
@@ -121,13 +124,7 @@ function NoteSession({
 
 /** A note that doesn't exist yet: created on its first text, then live. */
 function NewNote({ onCreated }: { onCreated: (id: string) => void }) {
-  const navigate = useNavigate()
-  const { saver, state } = useNewNoteSaver({
-    onCreated: (item) => {
-      onCreated(item.id)
-      navigate(`/notes/${item.id}`, { replace: true })
-    },
-  })
+  const { saver, state } = useNewNoteSaver({ onCreated: (item) => onCreated(item.id) })
   return (
     <NoteWorkspace
       initial={null}
