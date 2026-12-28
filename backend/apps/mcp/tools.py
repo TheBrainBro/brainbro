@@ -57,7 +57,7 @@ from apps.public.publishing import (
     save_page,
     unpublish,
 )
-from apps.public.redirects import InvalidRedirect, save_redirects
+from apps.public.redirects import InvalidRedirect, delete_redirects, save_redirects
 from apps.public.sites import (
     filed_notes,
     public_url,
@@ -1327,6 +1327,25 @@ def set_redirects(user, data):
     }
 
 
+class DeleteRedirectsArguments(serializers.Serializer):
+    id = serializers.UUIDField()
+    paths = serializers.ListField(
+        child=serializers.CharField(max_length=2048),
+        allow_empty=False,
+        max_length=MAX_REDIRECTS,
+    )
+
+
+def remove_redirects(user, data):
+    site = owned_site(user, data["id"])
+    deleted, missing = delete_redirects(site, data["paths"])
+    return {
+        "blog": {"id": site.id, "domain": site.hostname, "status": site.status},
+        "deleted": deleted,
+        "not_found": missing,
+    }
+
+
 class ListRedirectsArguments(PageArguments):
     id = serializers.UUIDField()
 
@@ -2180,7 +2199,9 @@ TOOLS = {
                 "there gets the new to. All or none: one wrong pair saves "
                 "nothing. They work once the blog is verified and serving. A "
                 "published post's address, the blog's index, /c/ categories, "
-                "/rss and /api can't redirect. Only when the user asks for "
+                "/rss and /api can't redirect (and a post published later at "
+                "a redirected address wins over it). delete_redirects "
+                "removes them. Only when the user asks for "
                 f"it. Up to {MAX_REDIRECTS} per call.\n\n"
                 'Example: {"id": "<blog id>", "redirects": [{"from_path": '
                 '"/mi-viaje", "to": "/viaje-a-viena"}]}'
@@ -2206,6 +2227,37 @@ TOOLS = {
             required=["id", "redirects"],
             run_with=set_redirects,
             idempotent=True,
+        ),
+        Tool(
+            name="delete_redirects",
+            permission=Permission.PUBLISH,
+            whole_account=True,
+            title="Delete a blog's redirects",
+            description=(
+                "Stops old addresses on a blog's domain from sending readers "
+                "elsewhere: deletes the redirects at these paths (as "
+                "list_redirects shows them; a whole URL is read as its path). "
+                "The result says which were deleted and which had none; "
+                "deleting again is safe. All or none. For a post moved back "
+                "to its old address there is no need: a published post wins "
+                "over a redirect at its address. Only when the user asks for "
+                f"it. Up to {MAX_REDIRECTS} per call.\n\n"
+                'Example: {"id": "<blog id>", "paths": ["/mi-viaje"]}'
+            ),
+            arguments=DeleteRedirectsArguments,
+            schema={
+                "id": UUID,
+                "paths": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MAX_REDIRECTS,
+                    "items": {"type": "string", "maxLength": 2048},
+                },
+            },
+            required=["id", "paths"],
+            run_with=remove_redirects,
+            idempotent=True,
+            destructive=True,
         ),
         Tool(
             name="list_redirects",
