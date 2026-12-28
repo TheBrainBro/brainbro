@@ -6,9 +6,11 @@ import { GapCursor } from '@tiptap/pm/gapcursor'
 import { MemoryRouter, useLocation } from 'react-router'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as Y from 'yjs'
 
 import { AppRoutes } from '../App'
 import type { Item } from '../items/api'
+import { LiveNote } from '../notes/live'
 import { FakeLiveServer } from '../test/liveServer'
 
 const MARKDOWN = '# Title\n\n* star bullet\n__bold__ and *em*\\\nhard break\n\n    indented code\n'
@@ -112,6 +114,9 @@ function setUp() {
     }
     if (url === '/api/revisions/r1/') {
       return jsonResponse({ id: 'r1', item: 'n1', title: '', body: items[0].body, by: 'Claude', via: 'mcp' })
+    }
+    if (url === '/api/items/note-titles/') {
+      return jsonResponse(items.filter((item) => item.title).map(({ id, title }) => ({ id, title })))
     }
     const detail = url.match(/^\/api\/items\/([^/]+)\/$/)
     if (detail) {
@@ -386,14 +391,95 @@ describe('Visual note editor', () => {
     expect(server.text('n1')).toBe('Plan' + attachment)
   })
 
-  it('keeps wikilinks pasted over a selection as literal Markdown', async () => {
+  it('turns a wikilink pasted over a selection into a link', async () => {
     items = [makeItem({ id: 'n1', body: 'See this' })]
     renderAt('/notes/n1')
     const rich = await visualEditor()
     act(() => { rich.commands.setTextSelection({ from: 5, to: 9 }) })
-    fireEvent.paste(rich.view.dom, { clipboardData: { getData: () => '[[Trip]]' } })
+    fireEvent.paste(rich.view.dom, {
+      clipboardData: { getData: (type: string) => (type === 'text/plain' ? '[[Trip]]' : '') },
+    })
     await waitFor(() => expect(server.text('n1')).toBe('See [[Trip]]'))
-    expect((await editor()).state.doc.toString()).toBe('See [[Trip]]')
+    expect(rich.view.dom.querySelector('[data-wikilink]')).toHaveTextContent('Trip')
+  })
+
+  it('keeps notes with wikilinks visual, suggests titles after [[ and follows a link', async () => {
+    items = [
+      makeItem({ id: 'n1', body: 'See [[Trip|the trip]] and [[Nowhere]]' }),
+      makeItem({ id: 'n2', title: 'Trip planning', body: 'Flights' }),
+    ]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    const links = rich.view.dom.querySelectorAll('[data-wikilink]')
+    expect([...links].map((link) => link.textContent)).toEqual(['the trip', 'Nowhere'])
+    await waitFor(() => expect(links[1]).toHaveClass('wikilink-unresolved'))
+
+    act(() => {
+      rich.commands.focus('end')
+      rich.commands.insertContent(' [[trip')
+    })
+    fireEvent.click(await screen.findByRole('option', { name: 'Trip planning' }))
+    await waitFor(() => expect(server.text('n1')).toBe('See [[Trip|the trip]] and [[Nowhere]] [[Trip planning]]'))
+    expect(screen.queryByText('Using Markdown to preserve this note’s formatting.')).toBeNull()
+
+    fireEvent.click(rich.view.dom.querySelectorAll('[data-wikilink]')[2], { metaKey: true })
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/notes/n2'))
+  })
+
+  it('links a typed [[Title]] without leaving the visual editor', async () => {
+    items = [makeItem({ id: 'n1', body: 'Plan' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    act(() => { rich.commands.focus('end') })
+    for (const character of ' [[Trip]]') {
+      act(() => {
+        const { from, to } = rich.state.selection
+        const handled = rich.view.someProp('handleTextInput', (handle) =>
+          handle(rich.view, from, to, character, () => rich.state.tr.insertText(character, from, to)),
+        )
+        if (!handled) rich.view.dispatch(rich.state.tr.insertText(character, from, to))
+      })
+    }
+    await waitFor(() => expect(server.text('n1')).toBe('Plan [[Trip]]'))
+    expect(rich.view.dom.querySelector('[data-wikilink]')).toHaveTextContent('Trip')
+  })
+
+  it('shows where the others are, and tells them where this session is', async () => {
+    items = [makeItem({ id: 'n1', body: 'Hello there\n\n- **bold** item' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    const theirs = new LiveNote('n1', { url: 'ws://localhost/api/live/notes', WebSocket: server.WebSocket })
+    try {
+      await waitFor(() => expect(theirs.text.toString()).toBe('Hello there\n\n- **bold** item'))
+      // As the source editor sends it: a relative position in the Markdown.
+      const at = Y.createRelativePositionFromTypeIndex(theirs.text, 'Hello there\n\n- **bo'.length)
+      act(() => {
+        theirs.awareness.setLocalStateField('user', { name: 'Sam', color: '#ff0000' })
+        theirs.awareness.setLocalStateField('cursor', { anchor: at, head: at })
+      })
+      const caret = await waitFor(() => {
+        const found = rich.view.dom.querySelector('.visual-remote-caret')
+        expect(found).toHaveTextContent('Sam')
+        return found!
+      })
+      // Between "bo" and "ld", inside the bold text.
+      expect(caret.previousSibling?.textContent).toBe('bo')
+
+      act(() => {
+        rich.commands.focus()
+        rich.commands.setTextSelection(7)
+      })
+      await waitFor(() => {
+        const mine = [...theirs.awareness.getStates().entries()].find(([id]) => id !== theirs.doc.clientID)?.[1]
+        const head = mine?.cursor && Y.createAbsolutePositionFromRelativePosition(
+          Y.createRelativePositionFromJSON(mine.cursor.head),
+          theirs.doc,
+        )
+        expect(head?.index).toBe('Hello '.length)
+      })
+    } finally {
+      theirs.destroy()
+    }
   })
 })
 
