@@ -555,14 +555,16 @@ h3 {
 
 /* The page editor shares the note renderer's Markdown styles. */
 @layer components {
+  /* Spaced as the Markdown editor reads (NoteEditor's theme): the same top
+     padding and line height, and one blank line between blocks. */
   .markdown.visual-note {
-    @apply min-h-[60vh] pb-16 text-base leading-7 wrap-anywhere outline-none;
+    @apply min-h-[60vh] pt-2 pb-16 text-base leading-[1.65] wrap-anywhere outline-none;
 
     & > * + * {
-      @apply mt-2;
+      @apply mt-[1.65rem];
     }
     & :is(h1, h2, h3) {
-      @apply mt-6 font-semibold tracking-tight;
+      @apply font-semibold tracking-tight;
     }
     & h1 {
       @apply text-3xl;
