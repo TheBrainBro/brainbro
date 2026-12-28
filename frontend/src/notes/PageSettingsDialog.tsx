@@ -1,5 +1,5 @@
 import { ImageOff, ImageUp, Sparkles } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 
 import {
   uploadNoteImage,
@@ -81,10 +81,6 @@ function SettingsForm({
   const fileInput = useRef<HTMLInputElement>(null)
   const ids = { slug: useId(), title: useId(), description: useId() }
 
-  // Uploads show from the file itself until the dialog closes.
-  const uploadUrls = useRef<string[]>([])
-  useEffect(() => () => uploadUrls.current.forEach((url) => URL.revokeObjectURL(url)), [])
-
   // The note's images that have a stored copy, and new uploads, to pick from.
   const stored = Object.entries(note.images ?? {}).flatMap(([src, copy]) =>
     copy.url ? [{ src, url: copy.url }] : [],
@@ -98,9 +94,9 @@ function SettingsForm({
     setError(undefined)
     setUploading(true)
     try {
-      const { src } = await uploadNoteImage(file)
-      const url = URL.createObjectURL(file)
-      uploadUrls.current.push(url)
+      const { id, src } = await uploadNoteImage(file)
+      // The upload as it came: its display copy is still being made.
+      const url = `/api/note-images/${encodeURIComponent(id)}/original/`
       setUploads((current) => [...current, { src, url }])
       setImage(src)
     } catch (failure) {
