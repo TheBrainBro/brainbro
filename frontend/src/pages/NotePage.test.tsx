@@ -199,6 +199,7 @@ describe('Visual note editor', () => {
     items = [makeItem({ id: 'n1', body })]
     renderAt('/notes/n1')
     const rich = await visualEditor()
+    await waitFor(() => expect(rich.view.dom).toHaveFocus())
     const add = screen.getByRole('button', { name: 'Add block below' })
     fireEvent.pointerMove(screen.getByText('Day one'))
     fireEvent.click(add)
@@ -217,6 +218,7 @@ describe('Visual note editor', () => {
     items = [makeItem({ id: 'n1', body })]
     renderAt('/notes/n1')
     const rich = await visualEditor()
+    await waitFor(() => expect(rich.view.dom).toHaveFocus())
     const handle = screen.getByRole('button', { name: /Drag to move/ })
     fireEvent.pointerMove(screen.getByText('Trip'))
     expect(handle).toBeDisabled()
@@ -233,8 +235,9 @@ describe('Visual note editor', () => {
     items = [makeItem({ id: 'n1', body: 'Trip\n\nLunch' })]
     renderAt('/notes/n1')
     const rich = await visualEditor()
+    await waitFor(() => expect(rich.view.dom).toHaveFocus())
     fireEvent.click(screen.getByRole('button', { name: 'Add block below' }))
-    await screen.findByRole('listbox')
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
     server.edit('n1', (text) => text.insert(6, 'Walk\n\n'))
     await waitFor(() => expect(rich.getMarkdown()).toBe('Trip\n\nWalk\n\nLunch'))
     expect(screen.queryByRole('listbox')).toBeNull()

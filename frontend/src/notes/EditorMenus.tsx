@@ -17,7 +17,7 @@ import {
   Type,
   type LucideIcon,
 } from 'lucide-react'
-import { useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 
 import { useT, type MessageKey } from '../i18n/i18n'
@@ -140,7 +140,7 @@ export function EditorMenus({ editor }: { editor: Editor }) {
 type BlockMenuProps = {
   editor: Editor
   items?: Action[]
-  insert?: { after: number; block: HTMLElement; trigger: HTMLButtonElement }
+  insert?: { after: number; block: HTMLElement; trigger: RefObject<HTMLButtonElement | null> }
   dismiss: () => void
 }
 
@@ -168,7 +168,7 @@ export function BlockMenu({ editor, items = BLOCKS, insert, dismiss }: BlockMenu
   }
 
   useLayoutEffect(() => {
-    const dom = insert?.trigger ?? editor.view.dom
+    const dom = insert?.trigger.current ?? editor.view.dom
     function keydown(event: KeyboardEvent) {
       if (event.isComposing) return
       switch (event.key) {

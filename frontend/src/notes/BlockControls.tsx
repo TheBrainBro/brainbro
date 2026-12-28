@@ -243,7 +243,7 @@ export function BlockControls({ editor }: { editor: Editor }) {
       {menu === 'add' && block instanceof HTMLElement && (
         <BlockMenu
           editor={editor}
-          insert={{ after, block, trigger: add.current! }}
+          insert={{ after, block, trigger: add }}
           dismiss={() => setMenu(null)}
         />
       )}
