@@ -942,6 +942,23 @@ def test_redirects_are_their_blog_s_only(anyone, user, other_user, blog):
     assert on_blog(anyone, "/mi-viaje").status_code == 400
 
 
+def test_a_post_at_a_redirected_address_wins(anyone, user, blog, writing):
+    # Moved from /viena to /viaje-a-viena, then back to its short address.
+    Redirect.objects.create(
+        owner=user, site=blog, path="/viena", target="/viaje-a-viena"
+    )
+    post = publish(note(user, title="Vienna", collection=writing), "viaje-a-viena")
+    assert on_blog(anyone, "/viena").status_code == 301
+
+    post.public_slug = "viena"
+    post.save()
+
+    assert on_blog(anyone, "/viena").status_code == 200
+    # Taken down, its old redirect works again.
+    unpublish(post)
+    assert on_blog(anyone, "/viena").status_code == 301
+
+
 def test_a_blog_s_own_pages_never_redirect(anyone, user, blog):
     # Made by hand: save_redirects refuses them.
     Redirect.objects.create(owner=user, site=blog, path="/rss", target="/elsewhere")
