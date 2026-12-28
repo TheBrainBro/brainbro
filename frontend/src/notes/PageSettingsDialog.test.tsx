@@ -128,8 +128,6 @@ describe('PageSettingsDialog', () => {
 
   it('uploads an image that is not in the note and saves it as the cover', async () => {
     const cover = 'attachments/0f8fad5b-d9cb-469f-a165-70867728950e.png'
-    URL.createObjectURL = vi.fn(() => 'blob:cover')
-    URL.revokeObjectURL = vi.fn()
     const onClose = vi.fn()
     const fetchMock = renderDialog(() => jsonResponse({ ...page, image: cover }), onClose)
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -147,7 +145,7 @@ describe('PageSettingsDialog', () => {
     expect(choice).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByLabelText('Link preview').querySelector('img')).toHaveAttribute(
       'src',
-      'blob:cover',
+      '/api/note-images/0f/original/',
     )
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
