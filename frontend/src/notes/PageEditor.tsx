@@ -53,7 +53,7 @@ export function PageEditor({
   }
 
   const switcher = useEffectEvent(toggle)
-  // What the page's menu can offer. Images, attachments or HTML keep the note in Markdown.
+  // What the page's menu can offer. Images, attachments, tables or HTML keep the note in Markdown.
   const locked = mode === 'protected' && hasSourceOnly
   useEffect(() => {
     control?.attach({ mode, uploading, sourceOnly: locked }, locked || uploading ? null : switcher)

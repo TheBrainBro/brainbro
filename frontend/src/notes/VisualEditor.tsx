@@ -13,7 +13,7 @@ import type { SourcePosition } from './NoteEditor'
 import { noteFilesOf } from './imageUploads'
 import { differingRange, remoteChange, type LiveNote } from './live'
 import { publishCursor, remoteCursors, RemoteCursors, showRemoteCursors } from './visualCursors'
-import { blocksOf, patchDocument, positionMap, sourceOnly } from './visualMarkdown'
+import { blocksOf, keepsText, patchDocument, positionMap, sourceOnly } from './visualMarkdown'
 import { markdownExtensions } from './visualSchema'
 import { setWikilinkTitles } from './visualWikilinks'
 import { useNoteTitles } from './wikilinks'
@@ -40,7 +40,10 @@ function readMarkdown(editor: Editor, body: string, shown: string | undefined, l
     if (patched && markdown.serialize(patched.toJSON()) === content) return patched
     const doc = editor.schema.nodeFromJSON(markdown.parse(content))
     doc.check()
-    return lossy || markdown.serialize(doc.toJSON()) === content ? doc : null
+    const written = markdown.serialize(doc.toJSON())
+    if (written === content) return doc
+    // The user accepted new formatting, never losing any of the text.
+    return lossy && keepsText(content, written) ? doc : null
   } catch {
     // A malformed or unsupported note is still editable as Markdown.
     return null

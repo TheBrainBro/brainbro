@@ -7,7 +7,7 @@ export type EditorMode = 'visual' | 'markdown' | 'protected'
 export type EditorChoice = {
   mode: EditorMode
   uploading: boolean
-  /** Images, attachments or HTML: the visual editor can't show this note at all. */
+  /** Images, attachments, tables or HTML: the visual editor can't show this note at all. */
   sourceOnly: boolean
 } | null
 

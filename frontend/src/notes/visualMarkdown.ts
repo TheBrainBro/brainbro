@@ -15,12 +15,50 @@ import { differingRange } from './live'
 const SEPARATOR = '\n\n'
 
 // Only the source editor shows these. Never interpret raw HTML or load a
-// remote image from the note in the browser.
-const SOURCE_ONLY = /!\[|^\s*:::|<\/?[a-z!]|^\[\^.+?\]:|\s"(?:card|embed)"\)/im
+// remote image from the note in the browser. Tables, footnotes and link
+// definitions have no visual block: the visual editor would drop them.
+const SOURCE_ONLY = new RegExp(
+  [
+    String.raw`!\[`,
+    String.raw`^\s*:::`,
+    String.raw`<\/?[a-z!]`,
+    String.raw`\s"(?:card|embed)"\)`,
+    // Footnotes and link reference definitions, also in a quote.
+    String.raw`^[ \t]{0,3}(?:>[ \t]?)*\[[^\]\n]+\]:`,
+    // A table's delimiter row: `|---|:--:|`, `--|--`.
+    String.raw`^(?=[^\n]*\|)(?=[^\n]*-)[ \t]*[|:-][ \t|:-]*$`,
+  ].join('|'),
+  'im',
+)
+// YAML frontmatter, only at the very start of the note.
+const FRONTMATTER = /^---[ \t]*\r?\n(?:[ \t]*\S[^\n]*\n)*?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/
 
-/** Images, attachments, embeds, HTML or footnotes: the visual editor can't show them. */
+/** Images, attachments, embeds, HTML, tables, footnotes or frontmatter: the visual editor can't show them. */
 export function sourceOnly(body: string) {
-  return SOURCE_ONLY.test(body)
+  return SOURCE_ONLY.test(body) || FRONTMATTER.test(body)
+}
+
+const WORDS = /[\p{L}\p{N}]+/gu
+const ENTITY = /&(?:#\d+|#x[\da-f]+|\w+);/gi
+
+function wordsOf(markdown: string) {
+  return (markdown.replace(ENTITY, ' ').match(WORDS)?.join('') ?? '').toLowerCase()
+}
+
+/**
+ * Whether `rewritten` still has every letter and digit of `body`, in order
+ * (entities aside): a parse that rewrites the syntax of a note, but drops none
+ * of its text.
+ */
+export function keepsText(body: string, rewritten: string) {
+  const kept = wordsOf(rewritten)
+  let at = 0
+  for (const char of wordsOf(body)) {
+    at = kept.indexOf(char, at)
+    if (at < 0) return false
+    at += char.length
+  }
+  return true
 }
 
 const rendered = new WeakMap<PMNode, { previous: PMNode | null; markdown: string }>()
