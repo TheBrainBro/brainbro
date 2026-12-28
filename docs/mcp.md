@@ -198,7 +198,7 @@ endpoint, not the rest of the API.
 | Read | Search, get and list items, collections, boards, revisions, public pages, blogs and redirects |
 | Capture | `capture`, `import_file` |
 | Edit and organize | `edit_note`, `organize`, `archive`, `create_collection`, `add_to_board` |
-| Publish | `publish_note`, `unpublish_note`, `update_page`, `create_blog`, `update_blog`, `verify_blog`, `set_redirects` |
+| Publish | `publish_note`, `unpublish_note`, `update_page`, `create_blog`, `update_blog`, `verify_blog`, `set_redirects`, `delete_redirects` |
 | Delete | `delete` |
 
 Read, Capture and Edit start on; Publish and Delete start off. Editing,
@@ -313,6 +313,7 @@ See `apps/mcp/tools.py`.
 | `verify_blog` | Looks up a blog's TXT record and says how it went |
 | `list_blog_posts` | A blog's notes, published (newest first) and drafts, with slug, date and addresses |
 | `set_redirects` | Sends old addresses on a blog's domain to new ones (301) |
+| `delete_redirects` | Stops old addresses on a blog's domain from redirecting |
 | `list_redirects` | A blog's redirects |
 | `import_file` | Downloads a file from a URL or from the conversation (image, video, audio, PDF or any other), as if pasted, and returns how to link it in a note |
 
@@ -405,8 +406,10 @@ filed there but private), to check the move and avoid duplicates. Posts that
 keep their old slug on the same domain need nothing else; for those whose
 address changed, `set_redirects` answers the old path with a 301 to the new
 one once the blog serves the domain. Redirects can't take a published post's
-address or the blog's own pages (`/`, `/c/…`, `/rss`, `/api/…`); no tool
-removes one, `set_redirects` can point it elsewhere.
+address or the blog's own pages (`/`, `/c/…`, `/rss`, `/api/…`), and a post
+published later at a redirected address wins over the redirect.
+`set_redirects` can point one elsewhere, and `delete_redirects` removes them,
+saying which paths had none.
 
 `add_to_board` saves the board like the app does (its revision goes up), so a
 tab with the board open gets the usual conflict on its next save. Assistants
