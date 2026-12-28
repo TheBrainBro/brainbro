@@ -5,7 +5,12 @@ blog's (or author's) name and photo under it, drawn with Pillow.
 
 The fonts are the app's own (`fonts/`, OFL). Fredoka draws Latin and Hebrew,
 Nunito Latin, Cyrillic and Vietnamese; characters neither has (emoji, CJK)
-are left out. A title with nothing left to draw gets no card.
+are left out. A title with nothing left to draw gets no card, and neither
+does a right-to-left one when Pillow can't lay it out (it needs raqm), so
+it isn't drawn backwards.
+
+A drawn card is kept in the cache by its version, which changes with what
+it shows, so it is drawn once and not on every request.
 """
 
 import functools
@@ -14,7 +19,9 @@ import logging
 import unicodedata
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
+from django.core.cache import cache
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps, features
+from redis.exceptions import RedisError
 
 from apps.items.collection_images import FORMATS, MAX_PIXELS
 
@@ -28,6 +35,11 @@ DESIGN_VERSION = "3"
 FONTS = Path(__file__).parent / "fonts"
 TITLE_FONTS = ("Fredoka.ttf", "Nunito.ttf")
 LABEL_FONT = "Nunito.ttf"
+# How long a drawn card stays in the cache. Its key changes with what it
+# shows, so this only bounds how long an unused one takes room.
+CACHE_TIMEOUT = 7 * 24 * 60 * 60
+CACHE_PREFIX = "social-card"
+RIGHT_TO_LEFT = ("R", "AL")
 # A character no font has: what a font draws for one it lacks.
 MISSING = "\U000f0000"
 
@@ -73,13 +85,26 @@ def drawable(name, char):
     return char.isspace() or has_glyph(name, char)
 
 
+@functools.cache
+def lays_out_right_to_left():
+    """Whether Pillow can order right-to-left text (it needs libraqm)."""
+    return features.check("raqm")
+
+
+def right_to_left(text):
+    return any(unicodedata.bidirectional(char) in RIGHT_TO_LEFT for char in text)
+
+
 def title_text(title):
     """
     `(font, text)`: the title as the card draws it, without what no font
     has, in the first font that has all the rest. The text is "" when
-    nothing is left to draw.
+    nothing is left to draw, or when it is right-to-left and Pillow would
+    draw it backwards.
     """
     text = unicodedata.normalize("NFC", title)
+    if right_to_left(text) and not lays_out_right_to_left():
+        return TITLE_FONTS[0], ""
     kept = "".join(
         char
         for char in text
@@ -99,6 +124,22 @@ def label_text(label):
     return " ".join("".join(c for c in text if drawable(LABEL_FONT, c)).split())
 
 
+def longest_fit(text, face, width, low=0, suffix=""):
+    """
+    The most characters of `text` (at least `low`) whose start, with
+    `suffix`, fits in `width`. Searched by halves, so a long word takes a
+    few measures and not one per character.
+    """
+    high = len(text)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if face.getlength(f"{text[:middle]}{suffix}") <= width:
+            low = middle
+        else:
+            high = middle - 1
+    return low
+
+
 def wrap(text, face, width):
     """`text` in lines no wider than `width`; a word too long for one is cut."""
     lines = []
@@ -108,9 +149,7 @@ def wrap(text, face, width):
             lines[-1] = line
             continue
         while face.getlength(word) > width:
-            cut = len(word) - 1
-            while cut > 1 and face.getlength(word[:cut]) > width:
-                cut -= 1
+            cut = longest_fit(word[: len(word) - 1], face, width, low=1)
             lines.append(word[:cut])
             word = word[cut:]
         lines.append(word)
@@ -119,8 +158,7 @@ def wrap(text, face, width):
 
 def shorten(line, face, width):
     """`line` with an ellipsis at its end, cut (between words if it can) to fit."""
-    while line and face.getlength(f"{line}…") > width:
-        line = line[:-1]
+    line = line[: longest_fit(line, face, width, suffix="…")]
     if " " in line.strip():
         line = line.rstrip().rsplit(" ", 1)[0]
     return f"{line.rstrip(' .,;:')}…"
@@ -229,3 +267,25 @@ def render_card(title, label, picture=None, initial=""):
     output = io.BytesIO()
     card.save(output, format="JPEG", quality=90)
     return output.getvalue()
+
+
+def card_image(card):
+    """
+    JPEG bytes of `card` (`pages.SocialCard`), or None when it has nothing
+    to draw. Drawn once per version and then read from the cache; while the
+    cache doesn't answer, drawn every time.
+    """
+    key = f"{CACHE_PREFIX}:{card.version}"
+    try:
+        image = cache.get(key)
+    except RedisError as exc:
+        logger.warning("Social card cache unavailable: %s", exc)
+        return render_card(card.title, card.label, card.picture, card.initial)
+    if image is None:
+        image = render_card(card.title, card.label, card.picture, card.initial)
+        if image:
+            try:
+                cache.set(key, image, CACHE_TIMEOUT)
+            except RedisError as exc:
+                logger.warning("Social card cache unavailable: %s", exc)
+    return image
