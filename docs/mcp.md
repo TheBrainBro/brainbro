@@ -112,6 +112,9 @@ and `/reload mcp` in Hermes (or start a new session). Hermes signs in through
 an address on its own computer, so BrainBro knows it by name: see
 [Signing in](#signing-in-oauth).
 
+See [Hermes Agent](hermes.md) for which permissions to give it and how to
+use a collection as its memory with the optional plugin.
+
 ### Claude Code
 
 ```sh
