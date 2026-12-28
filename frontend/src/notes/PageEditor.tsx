@@ -34,6 +34,16 @@ export function PageEditor({
   const flushRef = useRef<(() => void) | null>(null)
   const visual = mode === 'visual'
 
+  // A live note changes without onChange: the visual editor writes to it, and so do others.
+  const live = props.live
+  useEffect(() => {
+    if (!live) return
+    const update = () => setHasSourceOnly(sourceOnly(live.text.toString()))
+    update()
+    live.text.observe(update)
+    return () => live.text.unobserve(update)
+  }, [live])
+
   function change(body: string) {
     draft.current = body
     setHasSourceOnly(sourceOnly(body))

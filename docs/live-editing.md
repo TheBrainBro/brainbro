@@ -43,7 +43,11 @@ CRDT ([Yjs](https://yjs.dev)):
   animation frame. It reuses unchanged blocks and parses the blocks around
   incoming changes, checking the result against the full Markdown. If both
   editors write in the same frame, `LiveNote.setText` maps the local edits
-  over the incoming changes before applying them to `Y.Text`. Saving, switching
+  over the incoming changes before applying them to `Y.Text`. An incoming
+  change that doesn't read back yet (someone typing `**` in Markdown) waits
+  the same way, with local edits mapped over it, until a later one does; after
+  a few seconds without one, the note moves to the Markdown editor at the same
+  place. Saving, switching
   editors and leaving the page flush pending edits immediately. CodeMirror
   uses `y-codemirror.next`. Both editors show the others' cursors and publish
   their own the same way, as positions in the Markdown, so people see each
