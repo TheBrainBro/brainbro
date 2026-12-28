@@ -14,7 +14,7 @@ import { BlockControls } from './BlockControls'
 import { EditorMenus } from './EditorMenus'
 import type { SourcePosition } from './NoteEditor'
 import { noteFilesOf } from './imageUploads'
-import { remoteChange, type LiveNote } from './live'
+import { differingRange, remoteChange, type LiveNote } from './live'
 import { publishCursor, remoteCursors, RemoteCursors, showRemoteCursors } from './visualCursors'
 import { blocksOf, patchDocument, positionMap, sourceOnly } from './visualMarkdown'
 import { setWikilinkTitles, Wikilink } from './visualWikilinks'
@@ -107,6 +107,8 @@ export function VisualEditor({
   useLayoutEffect(() => {
     let frame = 0
     let writing = false
+    // Set once a remote change can't be shown and the note goes to the Markdown editor.
+    let stopped = false
     let dirty = false
     let incoming: ChangeDesc | undefined
     // Both the pending local edits and the first remote change start here.
@@ -176,8 +178,8 @@ export function VisualEditor({
             flush()
             const { from, to } = view.state.selection
             source({
-              at: sourceOffset(instance, from),
-              to: from === to ? undefined : sourceOffset(instance, to),
+              at: offsetOf(from),
+              to: from === to ? undefined : offsetOf(to),
               files: files ?? undefined,
               text,
             })
@@ -199,7 +201,7 @@ export function VisualEditor({
             event.preventDefault()
             flush()
             const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
-            source({ at: sourceOffset(instance, hit?.pos ?? view.state.selection.from), files })
+            source({ at: offsetOf(hit?.pos ?? view.state.selection.from), files })
             return true
           },
         },
@@ -219,9 +221,9 @@ export function VisualEditor({
     function schedule() {
       if (frame) return
       frame = requestAnimationFrame(() => {
+        frame = 0
         if (instance.isDestroyed) return
         flush()
-        frame = 0
         if (!live || !instance.isEditable) return
         const map = positionMap(instance, instance.state.doc, content())
         if (map && instance.isFocused) publishCursor(instance, live, map)
@@ -235,7 +237,7 @@ export function VisualEditor({
       if (!transaction.getMeta(remoteCursors)) schedule()
     }
     function received(event: YTextEvent) {
-      if (writing) return
+      if (writing || stopped) return
       const next = remoteChange(event, incoming?.newLength ?? shown.length)
       incoming = incoming ? incoming.composeDesc(next) : next
       schedule()
@@ -269,9 +271,19 @@ export function VisualEditor({
         tail = splitTail(body).tail
       }
       else {
+        stopped = true
         instance.setEditable(false, false)
         source()
       }
+    }
+
+    // Where a document position falls in the live text. After a fallback the
+    // document lacks the remote change it could not show, so step over it.
+    function offsetOf(pos: number) {
+      const at = sourceOffset(instance, pos)
+      if (!live) return at
+      const { start, removed, inserted } = differingRange(shown, live.text.toString())
+      return at <= start ? at : Math.max(at - removed, start) + inserted.length
     }
 
     // A background tab can stop receiving animation frames.
