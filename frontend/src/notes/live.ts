@@ -1,3 +1,4 @@
+import { ChangeSet, type ChangeDesc, type ChangeSpec } from '@codemirror/state'
 import { diffChars } from 'diff'
 import { useMemo, useSyncExternalStore } from 'react'
 import { IndexeddbPersistence, clearDocument } from 'y-indexeddb'
@@ -54,6 +55,51 @@ export function differingRange(before: string, after: string) {
   return { start, removed: before.length - start - end, inserted: after.slice(start, after.length - end) }
 }
 
+// Keep the Yjs identities of unchanged characters, even between Markdown markers.
+function textChanges(before: string, after: string) {
+  const { start, removed, inserted } = differingRange(before, after)
+  // Ordinary typing needs no diff. Bound the search for a wholesale rewrite.
+  const parts = removed && inserted
+    ? diffChars(before.slice(start, start + removed), inserted, { maxEditLength: 1024 })
+    : undefined
+  if (!parts) {
+    return ChangeSet.of({ from: start, to: start + removed, insert: inserted }, before.length, '\n')
+  }
+  const edits: ChangeSpec[] = []
+  let at = start
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]
+    if (part.added) {
+      edits.push({ from: at, insert: part.value })
+      continue
+    }
+    // Keep a replacement together. Otherwise an insertion at its right
+    // boundary (e.g. punctuation from a peer) can split the new word.
+    const from = at
+    at += part.value.length // Y.Text uses UTF-16 offsets, diffChars counts code points.
+    if (part.removed) {
+      const insert = parts[i + 1]?.added ? parts[++i].value : ''
+      edits.push({ from, to: at, insert })
+    }
+  }
+  return ChangeSet.of(edits, before.length, '\n')
+}
+
+/** Positions only. Use the actual operations so repeated text isn't ambiguous. */
+export function remoteChange(event: Y.YTextEvent, length: number) {
+  const edits: ChangeSpec[] = []
+  let at = 0
+  for (const op of event.delta) {
+    if (op.retain) at += op.retain
+    if (op.delete) {
+      edits.push({ from: at, to: at + op.delete })
+      at += op.delete
+    }
+    if (typeof op.insert === 'string') edits.push({ from: at, insert: op.insert })
+  }
+  return ChangeSet.of(edits, length, '\n').desc
+}
+
 /**
  * A note open for live editing (backend apps.collab): its shared document,
  * synced over a WebSocket with every other session that has it open, and
@@ -108,33 +154,16 @@ export class LiveNote {
 
   getSnapshot = () => this.state
 
-  /** Keep the Yjs identities of unchanged characters, even between Markdown markers. */
-  setText(target: string) {
-    const before = this.text.toString()
-    const { start, removed, inserted } = differingRange(before, target)
-    if (!removed && !inserted) return
-
-    // Ordinary typing needs no diff. Bound the search for a wholesale rewrite,
-    // but a pair of formatting markers costs just a few edits even on long notes.
-    const changes = removed && inserted
-      ? diffChars(before.slice(start, start + removed), inserted, { maxEditLength: 1024 })
-      : undefined
+  /** Map local edits over any Y.Text changes that arrived since the last paint. */
+  setText(target: string, before = this.text.toString(), incoming?: ChangeDesc) {
+    const local = textChanges(before, target)
+    if (local.empty) return
+    const changes = incoming ? local.map(incoming) : local
     this.doc.transact(() => {
-      if (!changes) {
-        if (removed) this.text.delete(start, removed)
-        if (inserted) this.text.insert(start, inserted)
-        return
-      }
-      let at = start
-      for (const change of changes) {
-        // diffChars counts code points. Y.Text offsets are UTF-16 code units.
-        const size = change.value.length
-        if (change.removed) this.text.delete(at, size)
-        else {
-          if (change.added) this.text.insert(at, change.value)
-          at += size
-        }
-      }
+      changes.iterChanges((from, to, at, _end, inserted) => {
+        if (to > from) this.text.delete(at, to - from)
+        if (inserted.length) this.text.insert(at, inserted.toString())
+      })
     })
   }
 

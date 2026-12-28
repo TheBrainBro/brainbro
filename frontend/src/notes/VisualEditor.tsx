@@ -1,10 +1,12 @@
+import type { ChangeDesc } from '@codemirror/state'
 import { Editor } from '@tiptap/core'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
 import { Markdown } from '@tiptap/markdown'
 import type { Transaction } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import type { YTextEvent } from 'yjs'
 
 import { claimEvent, isClaimed } from '../capture/claims'
 import { t } from '../i18n/i18n'
@@ -12,9 +14,9 @@ import { BlockControls } from './BlockControls'
 import { EditorMenus } from './EditorMenus'
 import type { SourcePosition } from './NoteEditor'
 import { noteFilesOf } from './imageUploads'
-import type { LiveNote } from './live'
+import { remoteChange, type LiveNote } from './live'
 import { publishCursor, remoteCursors, RemoteCursors, showRemoteCursors } from './visualCursors'
-import { patchDocument, positionMap } from './visualMarkdown'
+import { blocksOf, patchDocument, positionMap } from './visualMarkdown'
 import { setWikilinkTitles, Wikilink } from './visualWikilinks'
 import { useNoteTitles } from './wikilinks'
 
@@ -69,6 +71,7 @@ function sourceOffset(editor: Editor, pos: number) {
 
 type Props = {
   initial: string
+  flushRef: RefObject<(() => void) | null>
   live?: LiveNote
   firstLineIsTitle?: boolean
   onChange: (body: string) => void
@@ -76,7 +79,7 @@ type Props = {
   onSource: (position?: SourcePosition) => void
 }
 
-export function VisualEditor({ initial, live, firstLineIsTitle, onChange, onSave, onSource }: Props) {
+export function VisualEditor({ initial, flushRef, live, firstLineIsTitle, onChange, onSave, onSource }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const start = useRef(initial)
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -87,9 +90,12 @@ export function VisualEditor({ initial, live, firstLineIsTitle, onChange, onSave
   const titlesNow = useEffectEvent(() => titles)
 
   useLayoutEffect(() => {
+    let frame = 0
     let writing = false
-    // What the document reads as, once it has been read or written.
-    let shown: string | undefined
+    let dirty = false
+    let incoming: ChangeDesc | undefined
+    // Both the pending local edits and the first remote change start here.
+    let shown = live?.text.toString() ?? start.current
     const instance: Editor = new Editor({
       element: host.current!,
       extensions: [
@@ -126,13 +132,17 @@ export function VisualEditor({ initial, live, firstLineIsTitle, onChange, onSave
         handleKeyDown(_view, event) {
           if (!(event.metaKey || event.ctrlKey) || event.altKey) return false
           const key = event.key.toLowerCase()
+          if (key === 'p') flush()
           if (key === 's') {
+            flush()
             save()
             return true
           }
           if (!live || (key !== 'z' && key !== 'y')) return false
+          flush()
           if (key === 'y' || event.shiftKey) live.undoManager.redo()
           else live.undoManager.undo()
+          flush()
           return true
         },
         handleDOMEvents: {
@@ -145,6 +155,7 @@ export function VisualEditor({ initial, live, firstLineIsTitle, onChange, onSave
             claimEvent(event)
             if (!files && !needsSource.test(text)) return false
             event.preventDefault()
+            flush()
             const { from, to } = view.state.selection
             source({
               at: sourceOffset(instance, from),
@@ -168,83 +179,117 @@ export function VisualEditor({ initial, live, firstLineIsTitle, onChange, onSave
             if (!files) return true // Folders belong to the inbox.
             claimEvent(event)
             event.preventDefault()
+            flush()
             const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
             source({ at: sourceOffset(instance, hit?.pos ?? view.state.selection.from), files })
             return true
           },
         },
       },
-      onUpdate({ editor }) {
-        const body = editor.getMarkdown()
-        shown = body
-        if (live) {
-          writing = true
-          try {
-            live.setText(body)
-          } finally {
-            writing = false
-          }
-        } else {
-          change(body)
-        }
+      onCreate({ editor }) {
+        setEditor(editor)
+      },
+      onUpdate() {
+        dirty = true
+        schedule()
       },
     })
 
     setWikilinkTitles(instance, titlesNow())
 
-    // Cursors, at most once a frame: where this session is, and where the others are.
-    let frame = 0
-    function cursors() {
-      if (!live || frame) return
+    // One pass per frame, with the text settled before either cursor is mapped.
+    function schedule() {
+      if (frame) return
       frame = requestAnimationFrame(() => {
-        frame = 0
         if (instance.isDestroyed) return
-        const body = live.text.toString()
-        const map = shown === body ? positionMap(instance, instance.state.doc, body) : null
+        flush()
+        frame = 0
+        if (!live || !instance.isEditable) return
+        const map = positionMap(instance, instance.state.doc, shown)
         if (map && instance.isFocused) publishCursor(instance, live, map)
         showRemoteCursors(instance, live, map)
       })
     }
     function othersMoved(_changes: unknown, origin: unknown) {
-      if (origin !== 'local') cursors()
+      if (origin !== 'local') schedule()
     }
     function moved({ transaction }: { transaction: Transaction }) {
-      if (!transaction.getMeta(remoteCursors)) cursors()
+      if (!transaction.getMeta(remoteCursors)) schedule()
+    }
+    function received(event: YTextEvent) {
+      if (writing) return
+      const next = remoteChange(event, incoming?.newLength ?? shown.length)
+      incoming = incoming ? incoming.composeDesc(next) : next
+      schedule()
     }
 
-    function sync() {
-      if (writing) return true
-      const body = live?.text.toString() ?? start.current
-      if (receive(instance, body, shown)) {
-        shown = body
-        cursors()
-        return true
+    function write() {
+      if (!dirty) return
+      dirty = false
+      const body = blocksOf(instance, instance.state.doc).join('\n\n')
+      if (live) {
+        writing = true
+        try {
+          live.setText(body, shown, incoming)
+        } finally {
+          writing = false
+        }
+      } else {
+        change(body)
       }
-      instance.setEditable(false, false)
-      source()
-      return false
+      shown = body
     }
 
-    const ready = sync()
+    function flush() {
+      write()
+      if (!live || !incoming) return
+      incoming = undefined
+      const body = live.text.toString()
+      if (body === shown) return
+      if (receive(instance, body, shown)) shown = body
+      else {
+        instance.setEditable(false, false)
+        source()
+      }
+    }
+
+    // A background tab can stop receiving animation frames.
+    function visibility() {
+      if (document.hidden) flush()
+    }
+
+    const ready = receive(instance, shown)
     if (ready) {
-      live?.text.observe(sync)
+      flushRef.current = write
+      window.addEventListener('pagehide', flush, true)
+      document.addEventListener('visibilitychange', visibility, true)
+      live?.text.observe(received)
       live?.awareness.on('change', othersMoved)
       instance.on('selectionUpdate', moved)
       instance.on('focus', moved)
-      setEditor(instance)
+      instance.on('blur', flush)
       instance.commands.focus('end', { scrollIntoView: false })
+      schedule()
+    } else {
+      instance.setEditable(false, false)
+      source()
     }
     return () => {
       if (ready) {
-        live?.text.unobserve(sync)
+        write()
+        flushRef.current = null
+        window.removeEventListener('pagehide', flush, true)
+        document.removeEventListener('visibilitychange', visibility, true)
+        live?.text.unobserve(received)
         live?.awareness.off('change', othersMoved)
+        instance.off('blur', flush)
       }
       cancelAnimationFrame(frame)
       // The source editor publishes its own once it has the focus.
       if (live?.awareness.getLocalState()?.cursor) live.awareness.setLocalStateField('cursor', null)
       instance.destroy()
     }
-  }, [live])
+  }, [flushRef, live])
 
   // Links resolve against the latest titles, and follow to the note.
   useEffect(() => {

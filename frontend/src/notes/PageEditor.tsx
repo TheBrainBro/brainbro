@@ -26,6 +26,7 @@ export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
   }))
   const [uploading, setUploading] = useState(false)
   const draft = useRef(initial)
+  const flushRef = useRef<(() => void) | null>(null)
   const visual = mode === 'visual'
 
   function change(body: string) {
@@ -36,6 +37,7 @@ export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
   }
 
   function toggle() {
+    flushRef.current?.()
     const next = visual ? 'markdown' : 'visual'
     setSurface({ mode: next, initial: draft.current })
     try {
@@ -61,6 +63,7 @@ export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
       </div>
       {visual ? (
         <VisualEditor
+          flushRef={flushRef}
           initial={initial}
           live={props.live}
           firstLineIsTitle={props.firstLineIsTitle}

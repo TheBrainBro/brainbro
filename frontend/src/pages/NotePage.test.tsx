@@ -11,6 +11,7 @@ import * as Y from 'yjs'
 import { AppRoutes } from '../App'
 import type { Item } from '../items/api'
 import { LiveNote } from '../notes/live'
+import { PageEditor } from '../notes/PageEditor'
 import { FakeLiveServer } from '../test/liveServer'
 
 const MARKDOWN = '# Title\n\n* star bullet\n__bold__ and *em*\\\nhard break\n\n    indented code\n'
@@ -306,6 +307,93 @@ describe('Visual note editor', () => {
     await waitFor(() => expect(server.text('n1')).toBe('Grip plan!'))
     expect(rich.getMarkdown()).toBe('Grip plan!')
     expect(patches).toEqual([])
+  })
+
+  it('writes and reads once for a burst of edits in the same frame', async () => {
+    items = [makeItem({ id: 'n1', body: 'Plan' })]
+    const live = new LiveNote('n1')
+    await waitFor(() => expect(live.getSnapshot().ready).toBe(true))
+    const view = render(<PageEditor live={live} />)
+    try {
+      const rich = await visualEditor()
+      const write = vi.spyOn(live, 'setText')
+      const parse = vi.spyOn(rich.markdown!, 'parse')
+      act(() => {
+        for (const c of 'ning') rich.view.dispatch(rich.state.tr.insertText(c))
+      })
+      expect(write).not.toHaveBeenCalled()
+      await waitFor(() => expect(server.text('n1')).toBe('Planning'))
+      expect(write).toHaveBeenCalledTimes(1)
+      act(() => {
+        for (const c of '...') live.doc.transact(() => live.text.insert(live.text.length, c), 'peer')
+      })
+      expect(parse).not.toHaveBeenCalled()
+      await waitFor(() => expect(rich.getMarkdown()).toBe('Planning...'))
+      expect(parse).toHaveBeenCalledTimes(1)
+      expect(write).toHaveBeenCalledTimes(1)
+    } finally {
+      view.unmount()
+      live.destroy()
+    }
+  })
+
+  it.each(['local', 'remote'])('keeps both edits and undoes only ours when %s edits arrive first', async (first) => {
+    items = [makeItem({ id: 'n1', body: 'Trip plan' })]
+    const live = new LiveNote('n1')
+    await waitFor(() => expect(live.getSnapshot().ready).toBe(true))
+    const view = render(<PageEditor live={live} />)
+    try {
+      const rich = await visualEditor()
+      const local = () => rich.view.dispatch(rich.state.tr.insertText('map', 6, 10))
+      const remote = () => {
+        live.doc.transact(() => live.text.insert(0, 'My '), 'peer')
+        live.doc.transact(() => live.text.insert(live.text.length, '!'), 'peer')
+      }
+      act(() => {
+        for (const edit of first === 'local' ? [local, remote] : [remote, local]) edit()
+      })
+      await waitFor(() => expect(rich.getMarkdown()).toBe('My Trip map!'))
+      expect(server.text('n1')).toBe('My Trip map!')
+      fireEvent.keyDown(rich.view.dom, { key: 'z', ctrlKey: true })
+      expect(rich.getMarkdown()).toBe('My Trip plan!')
+      expect(server.text('n1')).toBe('My Trip plan!')
+      fireEvent.keyDown(rich.view.dom, { key: 'z', ctrlKey: true, shiftKey: true })
+      expect(server.text('n1')).toBe('My Trip map!')
+    } finally {
+      view.unmount()
+      live.destroy()
+    }
+  })
+
+  it('flushes before undo, hiding the page or unmounting between frames', async () => {
+    items = [makeItem({ id: 'n1', body: 'Trip' })]
+    const view = renderAt('/notes/n1')
+    const rich = await visualEditor()
+    act(() => { rich.commands.insertContent('!') })
+    fireEvent.keyDown(rich.view.dom, { key: 'z', ctrlKey: true })
+    expect(rich.getMarkdown()).toBe('Trip')
+    act(() => { rich.commands.insertContentAt(5, ' plan') })
+    fireEvent(window, new Event('pagehide'))
+    expect(server.text('n1')).toBe('Trip plan')
+    act(() => { rich.commands.insertContentAt(10, '!') })
+    view.unmount()
+    expect(server.text('n1')).toBe('Trip plan!')
+  })
+
+  it('hands the last frame of a new draft to the live session', async () => {
+    let release!: () => void
+    captureGate = new Promise((resolve) => (release = resolve))
+    renderAt('/notes/new')
+    const rich = await visualEditor()
+    act(() => { rich.commands.insertContent('Plan') })
+    fireEvent.keyDown(rich.view.dom, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(captures).toHaveLength(1))
+    // Keep the next animation frame pending until the draft has unmounted.
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    act(() => { rich.commands.insertContent('!') })
+    release()
+    await waitFor(() => expect(rich.isDestroyed).toBe(true), { timeout: 3000 })
+    expect(server.text(items[0].id)).toBe('Plan!')
   })
 
   it('switches modes without rewriting the document or losing draft text', async () => {

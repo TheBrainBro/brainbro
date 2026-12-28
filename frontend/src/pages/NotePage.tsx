@@ -12,7 +12,7 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
 import { NoteHistoryDialog } from '../history/HistoryPanel'
@@ -355,7 +355,7 @@ function NoteWorkspace({
       {live ? (
         <LiveNoteEditor
           live={live}
-          handover={newNote?.saver.body}
+          handover={newNote?.saver}
           item={latest ?? initial}
           onUploadError={(message) => toast({ message, tone: 'error' })}
         />
@@ -433,12 +433,15 @@ function LiveNoteEditor({
   onUploadError,
 }: {
   live: LiveNote
-  handover?: string
+  handover?: NoteSaver<Item>
   item: Item | null | undefined
   onUploadError: (message: string) => void
 }) {
-  // Once, before the editor reads the text; doing it again changes nothing.
-  useState(() => handover !== undefined && live.setText(handover))
+  // Read the draft after its editor writes the last frame in layout cleanup.
+  // The visual editor already observes Y.Text and CodeMirror mounts next.
+  useLayoutEffect(() => {
+    if (handover) live.setText(handover.body)
+  }, [live, handover])
   return (
     <PageEditor
       live={live}

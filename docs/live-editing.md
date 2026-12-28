@@ -34,9 +34,12 @@ Edits travel as small operations instead of the whole text, and merge as a
 CRDT ([Yjs](https://yjs.dev)):
 
 - **Browser** (`frontend/src/notes/live.ts`): a `Y.Doc` per open note, bound to
-  the same Markdown `Y.Text` in both editors. Tiptap applies local edits with
-  `LiveNote.setText` and maps incoming changes through the selection, parsing
-  again only the blocks around a change (`notes/visualMarkdown.ts`). CodeMirror
+  the same Markdown `Y.Text` in both editors. Tiptap batches Markdown work once per
+  animation frame. It reuses unchanged blocks and parses the blocks around
+  incoming changes, checking the result against the full Markdown. If both
+  editors write in the same frame, `LiveNote.setText` maps the local edits
+  over the incoming changes before applying them to `Y.Text`. Saving, switching
+  editors and leaving the page flush pending edits immediately. CodeMirror
   uses `y-codemirror.next`. Both editors show the others' cursors and publish
   their own the same way, as positions in the Markdown, so people see each
   other whichever editor they use. The document is synced over a WebSocket
