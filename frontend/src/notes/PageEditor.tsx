@@ -7,6 +7,7 @@ import { VisualEditor } from './VisualEditor'
 
 const PREFERENCE = 'brainbro:note-editor'
 type Mode = 'visual' | 'markdown' | 'protected'
+type Surface = { mode: Mode; initial: string; position?: SourcePosition }
 
 function preferredMode(): Mode {
   try {
@@ -19,20 +20,23 @@ function preferredMode(): Mode {
 /** Both editors read the same Markdown. Only an explicit choice changes the next note. */
 export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
   const t = useT()
-  const [mode, setMode] = useState(preferredMode)
-  const [position, setPosition] = useState<SourcePosition>()
-  const draft = useRef(props.initial ?? '')
+  const [{ mode, initial, position }, setSurface] = useState<Surface>(() => ({
+    mode: preferredMode(),
+    initial: props.initial ?? '',
+  }))
+  const draft = useRef(initial)
   const visual = mode === 'visual'
 
   function change(body: string) {
     draft.current = body
+    // Let the user retry after editing out an unsupported construct.
+    if (mode === 'protected') setSurface({ mode: 'markdown', initial: body })
     props.onChange?.(body)
   }
 
   function toggle() {
     const next = visual ? 'markdown' : 'visual'
-    setPosition(undefined)
-    setMode(next)
+    setSurface({ mode: next, initial: draft.current })
     try {
       localStorage.setItem(PREFERENCE, next)
     } catch {
@@ -44,25 +48,27 @@ export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
     <div className="relative">
       <div className="mb-3 flex min-h-8 items-center justify-end gap-2 text-xs text-zinc-500">
         {mode === 'protected' && <span role="status">{t('editor.protected')}</span>}
-        <button type="button" className="button-ghost shrink-0" onClick={toggle}>
+        <button
+          type="button"
+          className="button-ghost shrink-0"
+          disabled={mode === 'protected'}
+          onClick={toggle}
+        >
           {visual ? <CodeXml className="size-4" /> : <TextCursorInput className="size-4" />}
           {visual ? t('editor.source') : t('editor.visual')}
         </button>
       </div>
       {visual ? (
         <VisualEditor
-          initial={draft.current}
+          initial={initial}
           live={props.live}
           firstLineIsTitle={props.firstLineIsTitle}
           onChange={change}
           onSave={props.onSave}
-          onSource={(target) => {
-            setPosition(target)
-            setMode('protected')
-          }}
+          onSource={(target) => setSurface({ mode: 'protected', initial: draft.current, position: target })}
         />
       ) : (
-        <NoteEditor {...props} initial={draft.current} onChange={change} position={position} />
+        <NoteEditor {...props} initial={initial} onChange={change} position={position} />
       )}
     </div>
   )

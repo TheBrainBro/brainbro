@@ -1,7 +1,7 @@
 import { EditorView } from '@codemirror/view'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { Editor } from '@tiptap/core'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { Editor } from '@tiptap/core'
 import { MemoryRouter, useLocation } from 'react-router'
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -181,9 +181,11 @@ describe('Visual note editor', () => {
       rich.view.focus()
       rich.commands.insertContent('/hea')
     })
-    expect(await screen.findByRole('option', { name: 'Heading 2' })).toBeVisible()
+    const option = await screen.findByRole('option', { name: 'Heading 2' })
     fireEvent.keyDown(rich.view.dom, { key: 'ArrowDown' })
+    expect(rich.view.dom).toHaveAttribute('aria-activedescendant', option.id)
     fireEvent.keyDown(rich.view.dom, { key: 'Enter' })
+    expect(rich.view.dom).not.toHaveAttribute('aria-controls')
     act(() => { rich.commands.insertContent('Checklist') })
     expect(rich.view.dom.querySelector('h2')).toHaveTextContent('Checklist')
     fireEvent.keyDown(rich.view.dom, { key: 's', ctrlKey: true })
@@ -219,6 +221,23 @@ describe('Visual note editor', () => {
     type(source, ' **plan**')
     fireEvent.click(screen.getByRole('button', { name: 'Visual editor' }))
     expect((await visualEditor()).view.dom.querySelector('strong')).toHaveTextContent('plan')
+  })
+
+  it('protects noncanonical source on open without changing the next note’s preference', async () => {
+    items = [makeItem({ id: 'n1', body: MARKDOWN })]
+    renderAt('/notes/n1')
+    expect(await screen.findByRole('button', { name: 'Visual editor' })).toBeDisabled()
+    expect((await editor()).state.doc.toString()).toBe(MARKDOWN)
+    expect(server.text('n1')).toBe(MARKDOWN)
+    expect(localStorage.getItem('brainbro:note-editor')).toBeNull()
+  })
+
+  it('writes task checkboxes back to Markdown', async () => {
+    items = [makeItem({ id: 'n1', body: '- [ ] Bring a map' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    fireEvent.click(within(rich.view.dom).getByRole('checkbox', { name: 'Bring a map' }))
+    await waitFor(() => expect(server.text('n1')).toBe('- [x] Bring a map'))
   })
 
   it('falls back on a remote attachment without dropping the original text', async () => {

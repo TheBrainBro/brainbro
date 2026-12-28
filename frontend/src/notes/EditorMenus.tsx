@@ -17,7 +17,7 @@ import {
   Type,
   type LucideIcon,
 } from 'lucide-react'
-import { useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { useT, type MessageKey } from '../i18n/i18n'
@@ -137,6 +137,7 @@ export function EditorMenus({ editor }: { editor: Editor }) {
 
 function BlockMenu({ editor, items, dismiss }: { editor: Editor; items: Action[]; dismiss: () => void }) {
   const t = useT()
+  const id = useId()
   const [index, select] = useState(0)
   const active = useRef<HTMLButtonElement>(null)
 
@@ -169,14 +170,22 @@ function BlockMenu({ editor, items, dismiss }: { editor: Editor; items: Action[]
       event.preventDefault()
       event.stopPropagation()
     }
+    // Keep focus and typing in the editor while announcing the active option.
+    dom.setAttribute('aria-controls', id)
+    dom.setAttribute('aria-activedescendant', id + '-' + index)
     active.current?.scrollIntoView({ block: 'nearest' })
     dom.addEventListener('keydown', keydown, true)
-    return () => dom.removeEventListener('keydown', keydown, true)
+    return () => {
+      dom.removeEventListener('keydown', keydown, true)
+      dom.removeAttribute('aria-controls')
+      dom.removeAttribute('aria-activedescendant')
+    }
   })
 
   return (
     <Popup editor={editor}>
       <div
+        id={id}
         role="listbox"
         aria-label={t('editor.blocks')}
         className="max-h-[min(21rem,40dvh)] w-56 overflow-y-auto"
@@ -187,6 +196,7 @@ function BlockMenu({ editor, items, dismiss }: { editor: Editor; items: Action[]
             key={label}
             ref={i === index ? active : undefined}
             type="button"
+            id={id + '-' + i}
             role="option"
             tabIndex={-1}
             aria-selected={i === index}

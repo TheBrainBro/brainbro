@@ -14,7 +14,7 @@ import type { LiveNote } from './live'
 
 // BrainBro renders these in the source editor. Never interpret raw HTML or
 // load a remote image from the note in the browser.
-const needsSource = /!\[|\[\[|^\s*:::|<\/?[a-z!]|^\[\^.+?\]:/im
+const needsSource = /!\[|\[\[|^\s*:::|<\/?[a-z!]|^\[\^.+?\]:|\s"(?:card|embed)"\)/im
 
 /** Parse off the editing surface. A lossy conversion must never reach Y.Text. */
 function readMarkdown(editor: Editor, body: string) {
@@ -49,7 +49,7 @@ function receive(editor: Editor, body: string) {
 // A temporary marker accounts for Markdown delimiters before the caret.
 // This transaction only measures the offset. It is never dispatched.
 function sourceOffset(editor: Editor, pos: number) {
-  const marker = crypto.randomUUID()
+  const marker = 'brainbro' + crypto.getRandomValues(new Uint32Array(4)).join('')
   const { doc } = editor.state.tr.insertText(marker, pos, pos)
   const at = editor.markdown!.serialize(doc.toJSON()).indexOf(marker)
   return at < 0 ? editor.getMarkdown().length : at
