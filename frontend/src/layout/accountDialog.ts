@@ -9,6 +9,17 @@ export function dialogState(background: Location): DialogState {
   return { background, depth: 1 }
 }
 
+/**
+ * The state of a dialog opened from `location`. Over another dialog it keeps
+ * that one's page underneath, one more step back, never the dialog's own
+ * address (`/about` would read as a public page). A dialog opened from a link
+ * has none, and shows over the inbox like it.
+ */
+export function nextDialogState(location: Location, open: AccountDialog): DialogState | null {
+  if (!open) return dialogState(location)
+  return open.state && { ...open.state, depth: open.state.depth + 1 }
+}
+
 export type AccountDialog = {
   name: 'settings' | 'about' | 'getting-started'
   page?: string
