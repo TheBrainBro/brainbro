@@ -29,7 +29,7 @@ import {
 } from '../items/api'
 import { undoTriage, useUndoAction } from '../items/triage'
 import { ApiError } from '../lib/api'
-import { NoteEditor } from '../notes/NoteEditor'
+import { PageEditor } from '../notes/PageEditor'
 import { NotePrint } from '../notes/NotePrint'
 import { PageSettingsDialog } from '../notes/PageSettingsDialog'
 import { Peers } from '../notes/Peers'
@@ -357,7 +357,7 @@ function NoteWorkspace({
           onUploadError={(message) => toast({ message, tone: 'error' })}
         />
       ) : newNote ? (
-        <NoteEditor
+        <PageEditor
           initial={newNote.saver.body}
           autoFocus
           firstLineIsTitle
@@ -400,7 +400,7 @@ function NoteTitleInput({ item, onError }: { item: Item; onError: (error: Error)
   return (
     <input
       aria-label={t('note.titleLabel')}
-      className="mb-2 w-full border-0 border-b border-transparent bg-transparent px-0 py-1 text-2xl font-semibold outline-none placeholder:text-zinc-400 focus:border-zinc-300 dark:focus:border-zinc-700"
+      className="mt-6 w-full border-0 border-b border-transparent bg-transparent px-0 py-1 text-3xl font-bold tracking-tight sm:text-4xl outline-none placeholder:text-zinc-400 focus:border-zinc-300 dark:focus:border-zinc-700"
       maxLength={500}
       placeholder={t('note.titlePlaceholder')}
       value={title}
@@ -436,7 +436,7 @@ function LiveNoteEditor({
   // Once, before the editor reads the text; doing it again changes nothing.
   useState(() => handover !== undefined && live.setText(handover))
   return (
-    <NoteEditor
+    <PageEditor
       live={live}
       autoFocus
       firstLineIsTitle={!item?.title}

@@ -10,7 +10,7 @@ import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next'
 
 import { t } from '../i18n/i18n'
 import type { NoteImages, NoteLinks } from '../items/api'
-import { imageUploads } from './imageUploads'
+import { imageUploads, insertImages } from './imageUploads'
 import { setNoteLinks } from './linkWidgets'
 import type { LiveNote } from './live'
 import { livePreview, setNoteImages } from './livePreview'
@@ -72,6 +72,9 @@ const theme = EditorView.theme({
   '.cm-ySelectionInfo': { fontFamily: 'var(--font-sans)', fontSize: '0.7rem', borderRadius: '0.25rem' },
 })
 
+// A handoff from the visual editor when the note needs a Markdown-only feature.
+export type SourcePosition = { at: number; to?: number; files?: File[]; text?: string }
+
 const titling = new Compartment()
 
 function titlingOf(firstLineIsTitle: boolean) {
@@ -93,6 +96,7 @@ function titlingOf(firstLineIsTitle: boolean) {
  */
 export function NoteEditor({
   initial = '',
+  position,
   live,
   onChange,
   onSave,
@@ -104,6 +108,7 @@ export function NoteEditor({
   onUploadError,
 }: {
   initial?: string
+  position?: SourcePosition
   live?: LiveNote
   onChange?: (body: string) => void
   /** Mod-S: save now instead of waiting for the debounce. */
@@ -122,6 +127,7 @@ export function NoteEditor({
   const titles = useNoteTitles()
   const startup = useRef({
     initial,
+    position,
     live,
     autoFocus,
     firstLineIsTitle,
@@ -179,7 +185,22 @@ export function NoteEditor({
     view.current = editor
     if (startup.current.autoFocus) {
       editor.focus()
-      editor.dispatch({ selection: { anchor: editor.state.doc.length } })
+      const target = startup.current.position
+      const anchor = Math.min(target?.at ?? editor.state.doc.length, editor.state.doc.length)
+      editor.dispatch({ selection: { anchor }, scrollIntoView: Boolean(target) })
+      if (target) {
+        // Strict Mode can dispose the first view immediately. Only paste once.
+        queueMicrotask(() => {
+          if (view.current !== editor) return
+          const { files, text = '', to = anchor } = target
+          editor.dispatch({
+            changes: { from: anchor, to: Math.min(to, editor.state.doc.length), insert: text },
+            selection: { anchor: anchor + text.length },
+            userEvent: 'input.type',
+          })
+          if (files) insertImages(editor, files, anchor, { upload, onError: uploadFailed })
+        })
+      }
     }
     return () => {
       view.current = null

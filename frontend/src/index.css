@@ -548,6 +548,73 @@ h3 {
   }
 }
 
+/* The page editor shares the note renderer's Markdown styles. */
+@layer components {
+  .markdown.visual-note {
+    @apply min-h-[60vh] pb-16 text-base leading-7 wrap-anywhere outline-none;
+
+    & > * + * {
+      @apply mt-2;
+    }
+    & :is(h1, h2, h3) {
+      @apply mt-6 font-bold tracking-tight;
+    }
+    & h1 {
+      @apply text-3xl;
+    }
+    & h2 {
+      @apply text-2xl;
+    }
+    & h3 {
+      @apply text-xl;
+    }
+    & > :first-child {
+      @apply mt-0;
+    }
+    & hr {
+      @apply my-5;
+    }
+    & pre {
+      @apply p-4 text-sm;
+    }
+    & ul[data-type='taskList'] {
+      @apply list-none pl-0;
+    }
+    & ul[data-type='taskList'] > li {
+      @apply flex items-start gap-2;
+      & > div {
+        @apply min-w-0 flex-1;
+      }
+      & input {
+        @apply size-4 cursor-pointer align-middle accent-accent-600;
+      }
+      &[data-checked='true'] > div > p {
+        @apply text-zinc-500 line-through;
+      }
+    }
+    & .is-empty::before {
+      content: attr(data-placeholder);
+      @apply pointer-events-none float-left h-0 text-sm font-normal tracking-normal text-zinc-400;
+    }
+  }
+  .visual-title {
+    @apply relative;
+    & .visual-note > :is(p, h1):first-child {
+      @apply mb-5 text-3xl leading-tight font-bold tracking-tight sm:text-4xl;
+      &::before {
+        font: inherit;
+        letter-spacing: inherit;
+      }
+    }
+    & .visual-hint {
+      @apply absolute top-10 hidden;
+    }
+    &:has(.visual-note > p.is-editor-empty:only-child) .visual-hint {
+      @apply block;
+    }
+  }
+}
+
 /* The note editor: layout lives in its EditorView.theme (CodeMirror's own
    styles are unlayered and would win); these are the colors. */
 @layer components {

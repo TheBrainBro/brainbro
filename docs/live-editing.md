@@ -2,8 +2,22 @@
 
 A note open in several places at once (a laptop, a phone, a board card, an
 assistant's edit) is one shared document: everyone's edits merge on their
-own, each session sees the others' cursors with a name and color, and no one
+own, each session shows who else is present, and no one
 ever has to pick a version.
+
+## Writing a note
+
+Full-page notes open in the Tiptap visual editor. Type `/` at the start of a
+block to pick a heading, list, task, quote, code block or divider. Filter by
+typing, move with the arrow keys, press Enter to insert or Escape to dismiss.
+Select text for bold, italic, strikethrough or inline code.
+
+Choose **Markdown** to edit the source directly. **Visual editor** switches
+back. The browser remembers your choice. If a note uses a feature such as
+`[[wikilinks]]`, attachments or Markdown that Tiptap cannot reproduce exactly,
+it opens in the source editor automatically, without changing that preference.
+Pasting or dropping a file also switches to source for the upload. Board cards
+use the compact source editor.
 
 ## How it works
 
@@ -11,7 +25,9 @@ Edits travel as small operations instead of the whole text, and merge as a
 CRDT ([Yjs](https://yjs.dev)):
 
 - **Browser** (`frontend/src/notes/live.ts`): a `Y.Doc` per open note, bound to
-  the CodeMirror editor (`y-codemirror.next`), synced over a WebSocket
+  the same Markdown `Y.Text` in both editors. Tiptap applies local edits with
+  `LiveNote.setText` and maps incoming changes through the selection. CodeMirror
+  uses `y-codemirror.next` and shows remote cursors. The document is synced over a WebSocket
   (`y-websocket`) and kept on the device in IndexedDB (`y-indexeddb`), so edits
   made offline merge when it reconnects. Undo (Cmd+Z) undoes this session's
   edits only.

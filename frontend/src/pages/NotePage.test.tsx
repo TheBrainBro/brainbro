@@ -1,5 +1,6 @@
 import { EditorView } from '@codemirror/view'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { Editor } from '@tiptap/core'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { IDBFactory } from 'fake-indexeddb'
@@ -160,7 +161,94 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+async function visualEditor() {
+  const dom = await screen.findByRole('textbox', { name: 'Note' }, { timeout: 3000 })
+  expect(dom).toHaveClass('visual-note')
+  return (dom as HTMLElement & { editor: Editor }).editor
+}
+
+describe('Visual note editor', () => {
+  // ProseMirror measures the caret to place the menus. jsdom has no layout.
+  beforeEach(() => {
+    Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList
+    Range.prototype.getBoundingClientRect ??= () => new DOMRect()
+  })
+
+  it('offers blocks on a new note and hands Markdown to the live session', async () => {
+    renderAt('/notes/new')
+    const rich = await visualEditor()
+    act(() => {
+      rich.view.focus()
+      rich.commands.insertContent('/hea')
+    })
+    expect(await screen.findByRole('option', { name: 'Heading 2' })).toBeVisible()
+    fireEvent.keyDown(rich.view.dom, { key: 'ArrowDown' })
+    fireEvent.keyDown(rich.view.dom, { key: 'Enter' })
+    act(() => { rich.commands.insertContent('Checklist') })
+    expect(rich.view.dom.querySelector('h2')).toHaveTextContent('Checklist')
+    fireEvent.keyDown(rich.view.dom, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(captures).toEqual([{ text: '## Checklist', kind: 'note' }]))
+    await waitFor(() => expect(rich.isDestroyed).toBe(true), { timeout: 3000 })
+    expect((await visualEditor()).getMarkdown()).toBe('## Checklist')
+  })
+
+  it('formats a selection, accepts a remote edit and undoes only the local change', async () => {
+    items = [makeItem({ id: 'n1', body: 'Trip plan' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    act(() => {
+      rich.view.focus()
+      rich.commands.setTextSelection({ from: 1, to: 5 })
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Bold' }))
+    await waitFor(() => expect(server.text('n1')).toBe('**Trip** plan'))
+    server.edit('n1', (text) => text.insert(text.length, '!'))
+    await waitFor(() => expect(rich.getMarkdown()).toBe('**Trip** plan!'))
+    fireEvent.keyDown(rich.view.dom, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(server.text('n1')).toBe('Trip plan!'))
+    expect(patches).toEqual([])
+  })
+
+  it('switches modes without rewriting the document or losing draft text', async () => {
+    renderAt('/notes/new')
+    const rich = await visualEditor()
+    act(() => { rich.commands.insertContent('Draft') })
+    fireEvent.click(screen.getByRole('button', { name: 'Markdown' }))
+    const source = await editor()
+    expect(source.state.doc.toString()).toBe('Draft')
+    type(source, ' **plan**')
+    fireEvent.click(screen.getByRole('button', { name: 'Visual editor' }))
+    expect((await visualEditor()).view.dom.querySelector('strong')).toHaveTextContent('plan')
+  })
+
+  it('falls back on a remote attachment without dropping the original text', async () => {
+    items = [makeItem({ id: 'n1', body: 'Plan' })]
+    renderAt('/notes/n1')
+    await visualEditor()
+    const attachment = '\n\n![Map](attachments/map.png)'
+    server.edit('n1', (text) => text.insert(4, attachment))
+    await screen.findByText('Using Markdown to preserve this note’s formatting.')
+    expect((await editor()).state.doc.toString()).toBe('Plan' + attachment)
+    expect(server.text('n1')).toBe('Plan' + attachment)
+  })
+
+  it('keeps wikilinks pasted over a selection as literal Markdown', async () => {
+    items = [makeItem({ id: 'n1', body: 'See this' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    act(() => { rich.commands.setTextSelection({ from: 5, to: 9 }) })
+    fireEvent.paste(rich.view.dom, { clipboardData: { getData: () => '[[Trip]]' } })
+    await waitFor(() => expect(server.text('n1')).toBe('See [[Trip]]'))
+    expect((await editor()).state.doc.toString()).toBe('See [[Trip]]')
+  })
+})
+
 describe('NotePage', () => {
+  // These tests drive the source editor directly through CodeMirror's API.
+  beforeEach(() => {
+    localStorage.setItem('brainbro:note-editor', 'markdown')
+  })
+
   it('opens a note from the inbox with its Markdown exactly as stored', async () => {
     items = [makeItem({ id: 'n1', body: MARKDOWN })]
     renderAt('/')
