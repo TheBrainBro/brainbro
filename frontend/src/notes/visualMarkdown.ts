@@ -30,12 +30,20 @@ const SOURCE_ONLY = new RegExp(
   ].join('|'),
   'im',
 )
-// YAML frontmatter, only at the very start of the note.
-const FRONTMATTER = /^---[ \t]*\r?\n(?:[ \t]*\S[^\n]*\n)*?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/
+/** YAML frontmatter: `---` on the note's first line, non-blank lines, then `---` or `...`. */
+function hasFrontmatter(body: string) {
+  const lines = body.split(/\r?\n/)
+  if (!/^---[ \t]*$/.test(lines[0])) return false
+  for (const line of lines.slice(1)) {
+    if (/^(?:---|\.\.\.)[ \t]*$/.test(line)) return true
+    if (!/\S/.test(line)) return false
+  }
+  return false
+}
 
 /** Images, attachments, embeds, HTML, tables, footnotes or frontmatter: the visual editor can't show them. */
 export function sourceOnly(body: string) {
-  return SOURCE_ONLY.test(body) || FRONTMATTER.test(body)
+  return SOURCE_ONLY.test(body) || hasFrontmatter(body)
 }
 
 const WORDS = /[\p{L}\p{N}]+/gu
