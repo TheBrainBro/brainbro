@@ -120,7 +120,13 @@ def title_text(title):
 
 
 def label_text(label):
+    """
+    The name under the title as the card draws it, or "" for a right-to-left
+    one Pillow would draw backwards: the photo shows on its own.
+    """
     text = " ".join(unicodedata.normalize("NFC", label).split())
+    if right_to_left(text) and not lays_out_right_to_left():
+        return ""
     return " ".join("".join(c for c in text if drawable(LABEL_FONT, c)).split())
 
 
