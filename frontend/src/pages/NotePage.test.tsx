@@ -178,6 +178,12 @@ function pasteImage(dom: HTMLElement, name: string) {
   fireEvent.paste(dom, { clipboardData: { files: [file], getData: () => '' } })
 }
 
+/** The note menu's item that switches editors, once the menu is open. */
+async function editorSwitch(name: 'Edit as Markdown' | 'Edit visually') {
+  fireEvent.click(await screen.findByRole('button', { name: 'More actions' }))
+  return screen.findByRole('menuitem', { name })
+}
+
 async function visualEditor() {
   const dom = await screen.findByRole('textbox', { name: 'Note' }, { timeout: 3000 })
   expect(dom).toHaveClass('visual-note')
@@ -400,18 +406,22 @@ describe('Visual note editor', () => {
     renderAt('/notes/new')
     const rich = await visualEditor()
     act(() => { rich.commands.insertContent('Draft') })
-    fireEvent.click(screen.getByRole('button', { name: 'Markdown' }))
+    // The switch is in the note's menu, which a new note gets once it is created and live.
+    await waitFor(() => expect(items).toHaveLength(1))
+    await waitFor(() => expect(server.text(items[0].id)).toBe('Draft'))
+    fireEvent.click(await editorSwitch('Edit as Markdown'))
     const source = await editor()
     expect(source.state.doc.toString()).toBe('Draft')
     type(source, ' **plan**')
-    fireEvent.click(screen.getByRole('button', { name: 'Visual editor' }))
+    fireEvent.click(await editorSwitch('Edit visually'))
     expect((await visualEditor()).view.dom.querySelector('strong')).toHaveTextContent('plan')
   })
 
   it('protects noncanonical source on open without changing the next note’s preference', async () => {
     items = [makeItem({ id: 'n1', body: MARKDOWN })]
     renderAt('/notes/n1')
-    expect(await screen.findByRole('button', { name: 'Visual editor' })).toBeDisabled()
+    await screen.findByText('Using Markdown to preserve this note’s formatting.')
+    expect(await editorSwitch('Edit visually')).toBeDisabled()
     expect((await editor()).state.doc.toString()).toBe(MARKDOWN)
     expect(server.text('n1')).toBe(MARKDOWN)
     expect(localStorage.getItem('brainbro:note-editor')).toBeNull()
@@ -434,18 +444,19 @@ describe('Visual note editor', () => {
     const view = await editor()
     await waitFor(() => expect(uploads).toHaveLength(1))
     act(() => view.dispatch({ changes: { from: 0, insert: 'My ' }, selection: { anchor: 0 } }))
-    const toggle = screen.getByRole('button', { name: 'Visual editor' })
+    const toggle = await editorSwitch('Edit visually')
     expect(toggle).toBeDisabled()
     fireEvent.click(toggle)
     expect(view.dom.isConnected).toBe(true)
+    fireEvent.keyDown(toggle, { key: 'Escape' })
 
     pasteImage(view.contentDOM, 'logo.png')
     await waitFor(() => expect(uploads).toHaveLength(2))
     uploads[1](jsonResponse({ src: 'attachments/logo.png' }))
     await waitFor(() => expect(server.text('n1')).toBe('![logo](attachments/logo.png)My Plan'))
-    expect(toggle).toBeDisabled()
+    expect(await editorSwitch('Edit visually')).toBeDisabled()
     uploads[0](jsonResponse({ src: 'attachments/map.png' }))
-    await waitFor(() => expect(toggle).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Edit visually' })).toBeEnabled())
     expect(server.text('n1')).toBe('![logo](attachments/logo.png)My Plan![map](attachments/map.png)')
   })
 
