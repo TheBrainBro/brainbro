@@ -2,6 +2,7 @@ import {
   Archive,
   Check,
   CloudOff,
+  CodeXml,
   Ellipsis,
   FileDown,
   FileQuestion,
@@ -9,10 +10,11 @@ import {
   History,
   Inbox,
   RotateCw,
+  TextCursorInput,
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 
 import { NoteHistoryDialog } from '../history/HistoryPanel'
@@ -29,7 +31,8 @@ import {
 } from '../items/api'
 import { undoTriage, useUndoAction } from '../items/triage'
 import { ApiError } from '../lib/api'
-import { NoteEditor } from '../notes/NoteEditor'
+import { useEditorSwitch, type EditorSwitch } from '../notes/editorSwitch'
+import { PageEditor } from '../notes/PageEditor'
 import { NotePrint } from '../notes/NotePrint'
 import { PageSettingsDialog } from '../notes/PageSettingsDialog'
 import { Peers } from '../notes/Peers'
@@ -145,7 +148,10 @@ function NoteWorkspace({
   const noteId = initial?.id ?? newNote?.saver.noteId ?? null
   const latest = useItem(noteId ?? undefined).data
   const note = useLiveNote(noteId)
-  const live = note.ready ? note.live : null
+  // The draft owns the upload positions. Let it insert the last link before
+  // handing its Markdown to the live editor, even if creation finishes first.
+  const [draftUploading, setDraftUploading] = useState(false)
+  const live = note.ready && !draftUploading ? note.live : null
   const triage = useTriage()
   const { toast, confirm } = useFeedback()
   const undoAction = useUndoAction()
@@ -155,6 +161,7 @@ function NoteWorkspace({
   const [printing, setPrinting] = useState(false)
   const [history, setHistory] = useState(false)
   const [pageSettings, setPageSettings] = useState(false)
+  const [editorSwitch, editorChoice] = useEditorSwitch()
 
   const current = latest ?? initial
   const status = current?.status
@@ -191,6 +198,16 @@ function NoteWorkspace({
       actions: undoAction(undo),
     })
     if (action === 'archive') goBack()
+  }
+
+  // Some of the note's formatting has no visual form: the user decides whether to rewrite it.
+  async function editVisuallyAnyway() {
+    const confirmed = await confirm({
+      title: t('editor.editVisuallyTitle'),
+      message: t('editor.editVisuallyLossy'),
+      confirm: t('editor.editVisually'),
+    })
+    if (confirmed) editorSwitch.toggle()
   }
 
   async function remove() {
@@ -274,13 +291,20 @@ function NoteWorkspace({
               )}
             >
               {(close) => {
-                const item = (icon: LucideIcon, label: string, run: () => void, danger = false) => {
+                const item = (
+                  icon: LucideIcon,
+                  label: string,
+                  run: () => void,
+                  danger = false,
+                  disabled = false,
+                ) => {
                   const Icon = icon
                   return (
                     <button
                       type="button"
                       role="menuitem"
-                      className={`menu-item ${danger ? 'text-red-600 dark:text-red-400' : ''}`}
+                      disabled={disabled}
+                      className={`menu-item disabled:opacity-50 ${danger ? 'text-red-600 dark:text-red-400' : ''}`}
                       onClick={() => {
                         close()
                         run()
@@ -296,6 +320,22 @@ function NoteWorkspace({
                     {status === 'archived'
                       ? item(Inbox, t('note.moveToInbox'), archive)
                       : item(Archive, t('note.archive'), archive)}
+                    {editorChoice?.mode === 'visual' &&
+                      item(CodeXml, t('editor.editMarkdown'), () => editorSwitch.toggle(), false, editorChoice.uploading)}
+                    {editorChoice && editorChoice.mode !== 'visual' && (
+                      <>
+                        {item(
+                          TextCursorInput,
+                          t('editor.editVisually'),
+                          editorChoice.mode === 'protected' ? editVisuallyAnyway : () => editorSwitch.toggle(),
+                          false,
+                          editorChoice.uploading || editorChoice.sourceOnly,
+                        )}
+                        {editorChoice.sourceOnly && (
+                          <p className="max-w-60 px-3 pb-1.5 text-xs text-zinc-500">{t('editor.sourceOnly')}</p>
+                        )}
+                      </>
+                    )}
                     {item(History, t('note.history'), () => setHistory(true))}
                     {item(FileDown, t('note.exportPdf'), () => setPrinting(true))}
                     <div className="my-1 h-px bg-zinc-200 dark:bg-zinc-800" />
@@ -349,17 +389,20 @@ function NoteWorkspace({
       {live ? (
         <LiveNoteEditor
           live={live}
-          handover={newNote?.saver.body}
+          control={editorSwitch}
+          handover={newNote?.saver}
           item={latest ?? initial}
           onUploadError={(message) => toast({ message, tone: 'error' })}
         />
       ) : newNote ? (
-        <NoteEditor
+        <PageEditor
+          control={editorSwitch}
           initial={newNote.saver.body}
           autoFocus
           firstLineIsTitle
           onChange={(text) => newNote.saver.edit(text)}
           onSave={() => newNote.saver.flush()}
+          onUploadingChange={setDraftUploading}
           uploadImage={uploadNoteImage}
           onUploadError={(message) => toast({ message, tone: 'error' })}
         />
@@ -421,20 +464,26 @@ function NoteTitleInput({ item, onError }: { item: Item; onError: (error: Error)
  */
 function LiveNoteEditor({
   live,
+  control,
   handover,
   item,
   onUploadError,
 }: {
   live: LiveNote
-  handover?: string
+  control: EditorSwitch
+  handover?: NoteSaver<Item>
   item: Item | null | undefined
   onUploadError: (message: string) => void
 }) {
-  // Once, before the editor reads the text; doing it again changes nothing.
-  useState(() => handover !== undefined && live.setText(handover))
+  // Read the draft after its editor writes the last frame in layout cleanup.
+  // The visual editor already observes Y.Text and CodeMirror mounts next.
+  useLayoutEffect(() => {
+    if (handover) live.setText(handover.body)
+  }, [live, handover])
   return (
-    <NoteEditor
+    <PageEditor
       live={live}
+      control={control}
       autoFocus
       firstLineIsTitle={!item?.title}
       images={item?.images}
