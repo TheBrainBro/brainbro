@@ -1,6 +1,6 @@
 # Hermes Agent
 
-For requests like “Find my notes on the garden”, connect Hermes to BrainBro
+For requests like "Find my notes on the garden", connect Hermes to BrainBro
 [as an MCP server](#connect-as-an-mcp-server). To have Hermes look up relevant
 notes before answering, even when you don't ask it to search, use the
 [memory plugin](#use-brainbro-as-memory).
@@ -12,7 +12,7 @@ doesn't restrict what Hermes can do through the other connection.
 ## Give Hermes a collection
 
 Create a [collection](inbox-and-collections.md) called *Hermes memory*.
-Add a note you can test with, such as “The garden shed is painted sage green.”
+Add a note you can test with, such as "The garden shed is painted sage green."
 
 When BrainBro asks what Hermes can access, choose *Only some collections*
 and select *Hermes memory*. Hermes can also see the collections inside it
@@ -42,10 +42,10 @@ skip the command above and run `hermes mcp login brainbro` instead.
 
 Sign in to BrainBro with the collection and permissions above. Keep the
 tools for listing collections, searching and reading notes enabled in Hermes.
-Run `/reload mcp` in Hermes or start a new chat. Ask “Which BrainBro
-collections can you see?” Check that only *Hermes memory* and its
-subcollections appear. Then ask “Search BrainBro for the garden shed.
-What color is it?”
+Run `/reload mcp` in Hermes or start a new chat. Ask "Which BrainBro
+collections can you see?" Check that only *Hermes memory* and its
+subcollections appear. Then ask "Search BrainBro for the garden shed.
+What color is it?"
 
 To let Hermes save new notes, add *Capture*. To change, organize or archive
 existing notes, add *Edit and organize*. With one collection selected, new
@@ -55,7 +55,7 @@ notes go there instead of the inbox.
 
 [Hermes BrainBro](https://github.com/ragnarok22/hermes-brainbro) is a
 separately maintained plugin for Linux and macOS. These steps use BrainBro
-1.4.0 or later for OAuth and Hermes Agent 1.0.0 with its default profile.
+1.4.0 or later and Hermes Agent 1.0.0 with its default profile.
 
 ### Install the plugin
 
@@ -109,7 +109,7 @@ Restart the gateway or relaunch Hermes. In a new chat, ask Hermes to run
 one collection selected, the plugin picks it as the default automatically.
 Ask Hermes to run `brainbro_list_collections` to check what it can see.
 
-In another new chat, ask “What color is the garden shed?” without mentioning
+In another new chat, ask "What color is the garden shed?" without mentioning
 BrainBro. Look for *sage green* and check that Hermes recalled the note.
 
 ### Let Hermes save memories
