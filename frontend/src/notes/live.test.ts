@@ -65,6 +65,25 @@ describe('LiveNote', () => {
     await until(() => server.text('n1') === 'Hello 😃 there')
   })
 
+  it('keeps a concurrent correction inside a formatted phrase through undo and redo', async () => {
+    server = new FakeLiveServer(() => 'A 👋 Hello there')
+    const note = connect()
+    await until(() => note.getSnapshot().status === 'live')
+
+    // Format locally before the socket delivers the server's correction.
+    server.edit('n1', (text) => {
+      const at = 'A 👋 '.length
+      text.delete(at, 1)
+      text.insert(at, 'J')
+    })
+    note.setText('A **👋 Hello** there')
+    await until(() => note.text.toString() === 'A **👋 Jello** there')
+    note.undoManager.undo()
+    await until(() => server.text('n1') === 'A 👋 Jello there')
+    note.undoManager.redo()
+    await until(() => server.text('n1') === 'A **👋 Jello** there')
+  })
+
   it('undoes only its own edits', async () => {
     const mine = connect()
     const theirs = connect()

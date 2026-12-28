@@ -93,6 +93,11 @@ const uploading = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 })
 
+/** Each pending batch owns a placeholder until its links have been dispatched. */
+export function hasPendingUploads(state: EditorState) {
+  return (state.field(uploading, false)?.size ?? 0) > 0
+}
+
 function placeholderAt(state: EditorState, id: number) {
   let found: number | null = null
   state.field(uploading).between(0, state.doc.length, (from, _to, decoration) => {
