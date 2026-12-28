@@ -1,11 +1,8 @@
 import { Editor } from '@tiptap/core'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { Markdown } from '@tiptap/markdown'
-import StarterKit from '@tiptap/starter-kit'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { blocksOf, patchDocument, positionMap } from './visualMarkdown'
-import { Wikilink } from './visualWikilinks'
+import { markdownExtensions } from './visualSchema'
 
 const NOTE = [
   '# Trip',
@@ -24,13 +21,7 @@ let editors: Editor[] = []
 function editorWith(body: string) {
   const editor = new Editor({
     element: document.createElement('div'),
-    extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: false }, underline: false, trailingNode: false }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Markdown,
-      Wikilink,
-    ],
+    extensions: markdownExtensions(),
   })
   editors.push(editor)
   editor.commands.setContent(editor.markdown!.parse(body))
