@@ -42,7 +42,11 @@ keep working. Notes are **Public** (listed) unless their owner says otherwise.
   note's title, the start of its text as plain words (headings and images left out, 160
   characters), its first image. The image can be any of the note's stored images, a new one
   uploaded there (*Upload*), which needn't be in the text, or none; if the chosen one is taken
-  out of the note, the first image is used again.
+  out of the note, the first image is used again. With no image at all (and not set to none),
+  its shared link shows a generated **card**: its title on a light background, signed with its
+  blog's name and photo, or else its author's. Titles are drawn in the app's fonts (Latin,
+  Cyrillic, Hebrew, Vietnamese); what they can't draw, such as emoji, is left out, and a title
+  with nothing left gets no card. The card is never given to search engines as the note's image.
 
 The page is rendered in the browser, but sites that read a link (chat apps, search engines) run
 no JavaScript: the server puts `<title>`, the description, canonical link and `og:*` /
@@ -105,6 +109,7 @@ Nothing links to it for now.
 | `GET` | `/api/public/notes/<handle>/<slug>/` | Anyone: `{slug, handle, title, body, published_at, edited_at, author, avatar_url, images, links, notes}`; `notes` are the `[{url, title}]` its links can lead to. |
 | `GET` | `/api/public/notes/<handle>/<slug>/images/<id>/` | Anyone, while published: one of its images. |
 | `GET` | `/api/public/notes/<handle>/<slug>/links/<id>/image/` | Anyone, while published: a card's image. |
+| `GET` | `/api/public/notes/<handle>/<slug>/card/` | Anyone, while published: its generated social card, a 1200 × 630 JPEG. 404 when its title has nothing to draw. |
 | `GET` | `/api/public/legacy/<slug>/` | Anyone: `{url}`, where `/p/<slug>` lives now, while one published note has that slug. |
 
 A note never published, or taken down, answers 404 everywhere under `/api/public/`.
