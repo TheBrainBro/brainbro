@@ -1019,13 +1019,12 @@ def test_x_reads_its_tags_by_name(client, blog):
     assert 'property="twitter:' not in html
 
 
-def test_without_a_social_image_a_page_shows_none(client, user, blog, writing):
-    publish(note(user, "Hello", collection=writing))
+def test_without_a_social_image_the_index_shows_none(client, blog):
+    html = page(client)
 
-    for html in (page(client), page(client, "/hello")):
-        assert tag(html, "property", "og:image") is None
-        assert tag(html, "name", "twitter:image") is None
-        assert tag(html, "name", "twitter:card") == "summary"
+    assert tag(html, "property", "og:image") is None
+    assert tag(html, "name", "twitter:image") is None
+    assert tag(html, "name", "twitter:card") == "summary"
 
 
 def test_a_blogs_social_image_shows_on_its_index_and_categories(
@@ -1042,7 +1041,7 @@ def test_a_blogs_social_image_shows_on_its_index_and_categories(
         assert tag(html, "name", "twitter:card") == "summary_large_image"
 
 
-def test_a_post_with_no_image_shows_the_blogs_only_when_shared(
+def test_a_post_with_no_image_shows_its_card_only_when_shared(
     api, client, user, blog, writing
 ):
     publish(note(user, "Hello", collection=writing))
@@ -1050,8 +1049,22 @@ def test_a_post_with_no_image_shows_the_blogs_only_when_shared(
 
     html = page(client, "/hello")
 
-    assert "/api/public/site/social-image/" in tag(html, "property", "og:image")
+    url = tag(html, "property", "og:image")
+    assert url.startswith(f"http://{BLOG}/api/public/notes/author/hello/card/?v=")
+    assert tag(html, "name", "twitter:image") == url
     assert tag(html, "name", "twitter:card") == "summary_large_image"
+    assert "image" not in structured(html)
+
+
+def test_a_post_whose_title_the_card_cant_draw_shows_the_blogs_image(
+    api, client, user, blog, writing
+):
+    publish(note(user, "日本", collection=writing))
+    api.post(f"/api/sites/{blog.id}/social-image/", {"file": png()})
+
+    html = page(client, f"/{Item.objects.get().public_slug}")
+
+    assert "/api/public/site/social-image/" in tag(html, "property", "og:image")
     assert "image" not in structured(html)
 
 
