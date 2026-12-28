@@ -87,7 +87,7 @@ export function BoardsPage() {
                 <span className="line-clamp-2 font-medium">{board.title}</span>
               </span>
               <span className="text-xs text-zinc-500">
-                {t('counts.items', { count: board.item_count })} ·{' '}
+                {board.item_count > 0 && `${t('counts.items', { count: board.item_count })} · `}
                 {t('boards.edited', { when: timeAgo(board.updated_at) })}
               </span>
             </Link>

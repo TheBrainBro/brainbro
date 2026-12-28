@@ -69,10 +69,8 @@ export function moveCollection(
 /** "Project · 3 items · 2 collections": what a collection is and holds. */
 export function collectionSummary(collections: Collection[], collection: Collection) {
   const inside = childrenOf(collections, collection.id).length
-  const parts = [
-    collectionKind(collection.kind).label,
-    t('counts.items', { count: collection.item_count }),
-  ]
+  const parts = [collectionKind(collection.kind).label]
+  if (collection.item_count) parts.push(t('counts.items', { count: collection.item_count }))
   if (inside) parts.push(t('counts.collections', { count: inside }))
   return parts.join(' · ')
 }
