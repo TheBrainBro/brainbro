@@ -152,6 +152,11 @@ h3 {
   @apply font-display;
 }
 
+/* Use the reading face for headings inside the editor. */
+.visual-note :is(h1, h2, h3) {
+  @apply font-sans;
+}
+
 @layer components {
   .kbd {
     @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-b-2 border-zinc-300 bg-white px-1 font-sans text-[11px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300;
@@ -557,7 +562,7 @@ h3 {
       @apply mt-2;
     }
     & :is(h1, h2, h3) {
-      @apply mt-6 font-bold tracking-tight;
+      @apply mt-6 font-semibold tracking-tight;
     }
     & h1 {
       @apply text-3xl;
@@ -597,8 +602,23 @@ h3 {
       @apply pointer-events-none float-left h-0 text-sm font-normal tracking-normal text-zinc-400;
     }
   }
+  .block-controls {
+    @apply absolute -top-11 left-0 flex items-center text-zinc-500 dark:text-zinc-400;
+    @apply md:top-(--block-top) md:right-full md:left-auto md:pr-1;
+    & > button {
+      @apply grid size-8 shrink-0 place-items-center rounded-md transition-colors md:h-7 md:w-6;
+      @apply hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100;
+      @apply aria-expanded:bg-accent-100 aria-expanded:text-accent-700 dark:aria-expanded:bg-accent-500/20 dark:aria-expanded:text-accent-300;
+      &[data-dragging] {
+        @apply bg-accent-100 text-accent-700 dark:bg-accent-500/20 dark:text-accent-300;
+      }
+      @apply disabled:pointer-events-none disabled:opacity-30;
+    }
+    &:not(:focus-within, [data-visible]) {
+      @apply md:pointer-events-none md:opacity-0;
+    }
+  }
   .visual-title {
-    @apply relative;
     & .visual-note > :is(p, h1):first-child {
       @apply mb-5 text-3xl leading-tight font-bold tracking-tight sm:text-4xl;
       &::before {

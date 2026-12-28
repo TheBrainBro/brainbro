@@ -48,13 +48,15 @@ const MARKS: (Action & { mark: string })[] = [
   { mark: 'code', label: 'editor.inlineCode', icon: Code, run: (c) => c.toggleCode() },
 ]
 
-function Popup({ editor, above, children }: { editor: Editor; above?: boolean; children: ReactNode }) {
+type PopupProps = { editor: Editor; above?: boolean; block?: HTMLElement; children: ReactNode }
+
+function Popup({ editor, above, block, children }: PopupProps) {
   const panel = useRef<HTMLDivElement>(null)
   const { from, to } = editor.state.selection
 
   useLayoutEffect(() => {
     const element = panel.current!
-    const anchor = {
+    const anchor = block ?? {
       contextElement: editor.view.dom,
       getBoundingClientRect: () => {
         const { from, to } = editor.state.selection
@@ -71,7 +73,7 @@ function Popup({ editor, above, children }: { editor: Editor; above?: boolean; c
         Object.assign(element.style, { left: x + 'px', top: y + 'px', visibility: 'visible' })
       })
     })
-  }, [editor, above, from, to])
+  }, [editor, above, block, from, to])
 
   return createPortal(
     <div
@@ -135,7 +137,14 @@ export function EditorMenus({ editor }: { editor: Editor }) {
   ) : null
 }
 
-function BlockMenu({ editor, items, dismiss }: { editor: Editor; items: Action[]; dismiss: () => void }) {
+type BlockMenuProps = {
+  editor: Editor
+  items?: Action[]
+  insert?: { after: number; block: HTMLElement; trigger: HTMLButtonElement }
+  dismiss: () => void
+}
+
+export function BlockMenu({ editor, items = BLOCKS, insert, dismiss }: BlockMenuProps) {
   const t = useT()
   const id = useId()
   const [index, select] = useState(0)
@@ -143,12 +152,23 @@ function BlockMenu({ editor, items, dismiss }: { editor: Editor; items: Action[]
 
   function choose(item: Action) {
     const { $from, to } = editor.state.selection
-    const chain = editor.chain().focus().deleteRange({ from: $from.start(), to })
+    // The + menu never writes a temporary slash or an empty block on cancel.
+    const chain = editor.chain()
+    if (insert) {
+      chain.insertContentAt(insert.after, { type: 'paragraph' }).setTextSelection(insert.after + 1)
+    } else {
+      chain.focus().deleteRange({ from: $from.start(), to })
+    }
     item.run(chain).run()
+    if (insert) {
+      // Keep focus inside the tap gesture. A deferred focus can lose the first keystrokes.
+      editor.view.focus()
+      dismiss()
+    }
   }
 
   useLayoutEffect(() => {
-    const dom = editor.view.dom
+    const dom = insert?.trigger ?? editor.view.dom
     function keydown(event: KeyboardEvent) {
       if (event.isComposing) return
       switch (event.key) {
@@ -183,7 +203,7 @@ function BlockMenu({ editor, items, dismiss }: { editor: Editor; items: Action[]
   })
 
   return (
-    <Popup editor={editor}>
+    <Popup editor={editor} block={insert?.block}>
       <div
         id={id}
         role="listbox"

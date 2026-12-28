@@ -7,6 +7,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 
 import { claimEvent, isClaimed } from '../capture/claims'
 import { t } from '../i18n/i18n'
+import { BlockControls } from './BlockControls'
 import { EditorMenus } from './EditorMenus'
 import type { SourcePosition } from './NoteEditor'
 import { noteFilesOf } from './imageUploads'
@@ -205,12 +206,17 @@ export function VisualEditor({ initial, live, firstLineIsTitle, onChange, onSave
   }, [live])
 
   return (
-    <div className={firstLineIsTitle ? 'visual-title' : undefined}>
+    <div className={firstLineIsTitle ? 'relative visual-title' : 'relative'}>
       <div ref={host} />
       {firstLineIsTitle && (
         <p className="visual-hint pointer-events-none mt-5 text-sm text-zinc-400">{t('editor.blockHint')}</p>
       )}
-      {editor && <EditorMenus editor={editor} />}
+      {editor && (
+        <>
+          <BlockControls editor={editor} />
+          <EditorMenus editor={editor} />
+        </>
+      )}
     </div>
   )
 }

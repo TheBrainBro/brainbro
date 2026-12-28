@@ -194,6 +194,52 @@ describe('Visual note editor', () => {
     expect((await visualEditor()).getMarkdown()).toBe('## Checklist')
   })
 
+  it('opens + without editing, then inserts below the hovered block instead of the caret', async () => {
+    const body = 'Trip\n\nDay one\n\nDay two'
+    items = [makeItem({ id: 'n1', body })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    const add = screen.getByRole('button', { name: 'Add block below' })
+    fireEvent.pointerMove(screen.getByText('Day one'))
+    fireEvent.click(add)
+    expect(await screen.findByRole('listbox', { name: 'Basic blocks' })).toBeInTheDocument()
+    fireEvent.keyDown(add, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(rich.getMarkdown()).toBe(body)
+    fireEvent.click(add)
+    fireEvent.click(screen.getByRole('option', { name: 'Heading 2' }))
+    act(() => { rich.commands.insertContent('Plans') })
+    await waitFor(() => expect(server.text('n1')).toBe('Trip\n\nDay one\n\n## Plans\n\nDay two'))
+  })
+
+  it('moves a formatted block past an entire list and undoes in one step', async () => {
+    const body = 'Trip\n\n**Pack** bags\n\n- [x] Map\n- [ ] Keys'
+    items = [makeItem({ id: 'n1', body })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    const handle = screen.getByRole('button', { name: /Drag to move/ })
+    fireEvent.pointerMove(screen.getByText('Trip'))
+    expect(handle).toBeDisabled()
+    fireEvent.pointerMove(rich.view.dom.querySelector('strong')!)
+    fireEvent.keyDown(handle, { key: 'ArrowUp' })
+    expect(rich.getMarkdown()).toBe(body)
+    fireEvent.keyDown(handle, { key: 'ArrowDown' })
+    await waitFor(() => expect(server.text('n1')).toBe('Trip\n\n- [x] Map\n- [ ] Keys\n\n**Pack** bags'))
+    fireEvent.keyDown(rich.view.dom, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(server.text('n1')).toBe(body))
+  })
+
+  it('dismisses the block picker when another session changes its insertion point', async () => {
+    items = [makeItem({ id: 'n1', body: 'Trip\n\nLunch' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Add block below' }))
+    await screen.findByRole('listbox')
+    server.edit('n1', (text) => text.insert(6, 'Walk\n\n'))
+    await waitFor(() => expect(rich.getMarkdown()).toBe('Trip\n\nWalk\n\nLunch'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
   it('formats a selection, accepts a remote edit and undoes only the local change', async () => {
     items = [makeItem({ id: 'n1', body: 'Trip plan' })]
     renderAt('/notes/n1')

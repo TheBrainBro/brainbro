@@ -12,6 +12,12 @@ block to pick a heading, list, task, quote, code block or divider. Filter by
 typing, move with the arrow keys, press Enter to insert or Escape to dismiss.
 Select text for bold, italic, strikethrough or inline code.
 
+Hover a block to see **+** and the six-dot handle. On narrow screens the
+controls above the note follow the block you tap. **+** opens the same menu
+to insert below that block. Drag the handle to a line between blocks, or
+focus it and press ↑ or ↓. Lists, quotes and code blocks move as a unit.
+When the first line is the note title, it stays at the top.
+
 Choose **Markdown** to edit the source directly. **Visual editor** switches
 back. The browser remembers your choice. If a note uses a feature such as
 `[[wikilinks]]`, attachments or Markdown that Tiptap cannot reproduce exactly,
