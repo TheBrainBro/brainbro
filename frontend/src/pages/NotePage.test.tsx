@@ -501,7 +501,7 @@ describe('Visual note editor', () => {
     renderAt('/notes/n1')
     await editor()
     expect(await editorSwitch('Edit visually')).toBeDisabled()
-    expect(screen.getByText('This note has images, attachments or HTML that only the Markdown editor shows.')).toBeInTheDocument()
+    expect(screen.getByText('This note has images, attachments, tables or HTML that only the Markdown editor shows.')).toBeInTheDocument()
   })
 
   it('writes task checkboxes back to Markdown', async () => {
@@ -565,6 +565,29 @@ describe('Visual note editor', () => {
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Note' })).not.toHaveClass('visual-note'))
     expect((await editor()).state.doc.toString()).toBe('Plan' + attachment)
     expect(server.text('n1')).toBe('Plan' + attachment)
+  })
+
+  it('keeps a note with a table in Markdown without offering the visual editor', async () => {
+    const body = 'intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\noutro'
+    items = [makeItem({ id: 'n1', body })]
+    renderAt('/notes/n1')
+    expect((await editor()).state.doc.toString()).toBe(body)
+    expect(await editorSwitch('Edit visually')).toBeDisabled()
+  })
+
+  it('hands a note edited visually anyway to Markdown when a table arrives', async () => {
+    items = [makeItem({ id: 'n1', body: MARKDOWN })]
+    renderAt('/notes/n1')
+    await editor()
+    fireEvent.click(await editorSwitch('Edit visually'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Edit this note visually?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit visually' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveClass('visual-note'))
+    const table = '| a | b |\n|---|---|\n| 1 | 2 |\n\n'
+    server.edit('n1', (text) => text.insert(0, table))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Note' })).not.toHaveClass('visual-note'))
+    expect((await editor()).state.doc.toString()).toBe(table + MARKDOWN)
+    expect(server.text('n1')).toBe(table + MARKDOWN)
   })
 
   it('turns a wikilink pasted over a selection into a link', async () => {
