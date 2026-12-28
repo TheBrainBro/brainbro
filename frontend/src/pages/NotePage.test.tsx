@@ -371,6 +371,51 @@ describe('Visual note editor', () => {
     }
   })
 
+  it('hands a paste to Markdown past a remote change it cannot show in the same frame', async () => {
+    items = [makeItem({ id: 'n1', body: 'Trip plan' })]
+    const live = new LiveNote('n1')
+    await waitFor(() => expect(live.getSnapshot().ready).toBe(true))
+    const view = render(<PageEditor live={live} autoFocus />)
+    try {
+      const rich = await visualEditor()
+      act(() => {
+        rich.commands.setTextSelection({ from: 6, to: 10 })
+        live.doc.transact(() => live.text.insert(0, '![Map](attachments/map.png)\n\n'), 'peer')
+        fireEvent.paste(rich.view.dom, {
+          clipboardData: { getData: (type: string) => (type === 'text/plain' ? '<kbd>map</kbd>' : '') },
+        })
+      })
+      await waitFor(() => expect(server.text('n1')).toBe('![Map](attachments/map.png)\n\nTrip <kbd>map</kbd>'))
+      // Changes after the fallback reach the Markdown editor without breaking the old one.
+      act(() => { live.doc.transact(() => live.text.insert(live.text.length, ' and more'), 'peer') })
+      expect(server.text('n1')).toBe('![Map](attachments/map.png)\n\nTrip <kbd>map</kbd> and more')
+    } finally {
+      view.unmount()
+      live.destroy()
+    }
+  })
+
+  it('keeps writing every frame after a write fails', async () => {
+    items = [makeItem({ id: 'n1', body: 'Plan' })]
+    const live = new LiveNote('n1')
+    await waitFor(() => expect(live.getSnapshot().ready).toBe(true))
+    const view = render(<PageEditor live={live} />)
+    const swallow = (event: ErrorEvent) => event.preventDefault()
+    window.addEventListener('error', swallow)
+    try {
+      const rich = await visualEditor()
+      const write = vi.spyOn(live, 'setText').mockImplementationOnce(() => { throw new Error('write failed') })
+      act(() => { rich.commands.insertContentAt(5, 's') })
+      await waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+      act(() => { rich.commands.insertContentAt(6, '!') })
+      await waitFor(() => expect(server.text('n1')).toBe('Plans!'))
+    } finally {
+      window.removeEventListener('error', swallow)
+      view.unmount()
+      live.destroy()
+    }
+  })
+
   it('flushes before undo, hiding the page or unmounting between frames', async () => {
     items = [makeItem({ id: 'n1', body: 'Trip' })]
     const view = renderAt('/notes/n1')
