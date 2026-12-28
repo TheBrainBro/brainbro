@@ -634,8 +634,9 @@ h3 {
     }
   }
   .visual-title {
+    /* The same title as the Markdown editor's (NoteEditor's .cm-note-title). */
     & .visual-note > :is(p, h1):first-child {
-      @apply mb-5 text-3xl leading-tight font-bold tracking-tight sm:text-4xl;
+      @apply mt-0 mb-0 pb-2 text-2xl leading-[1.35] font-semibold tracking-normal;
       &::before {
         font: inherit;
         letter-spacing: inherit;
