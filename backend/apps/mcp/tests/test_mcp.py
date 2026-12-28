@@ -244,6 +244,8 @@ def test_tools_are_listed_with_their_schemas(mcp):
         "import_file",
     }
     assert tools["capture"]["inputSchema"]["required"] == ["text"]
+    # A URL or a file from the conversation.
+    assert tools["import_file"]["inputSchema"]["required"] == []
     assert tools["get_item"]["annotations"]["readOnlyHint"] is True
     destructive = {
         name for name, tool in tools.items() if tool["annotations"]["destructiveHint"]
@@ -1812,6 +1814,131 @@ def test_what_isn_t_imported(call, web, answer, error):
 
 def test_only_web_addresses_are_imported(call, web):
     assert "url" in failure(call("import_file", url="ftp://example.com/a.png"))
+
+
+CHAT_FILE = {
+    "download_url": "https://files.example/download/abc?sig=1",
+    "file_id": "file_abc",
+    "mime_type": "image/png",
+    "file_name": "cover.png",
+}
+
+
+def test_import_a_file_from_the_conversation(call, user, web):
+    web[CHAT_FILE["download_url"]] = png()
+
+    result = structured(call("import_file", file=CHAT_FILE))
+
+    image = NoteImage.objects.get()
+    assert result["src"] == f"attachments/{image.id}.png"
+    assert result["filename"] == "cover.png"
+    # Its address is temporary: it is known by its id instead.
+    assert result["source_url"] is None
+    assert image.metadata["chat_file_id"] == "file_abc"
+
+
+def test_the_same_file_twice_is_one_image(call, user, web):
+    web[CHAT_FILE["download_url"]] = png()
+
+    first = structured(call("import_file", file=CHAT_FILE))
+    again = structured(call("import_file", file=CHAT_FILE))
+
+    assert first["src"] == again["src"]
+    assert web["asked"] == [CHAT_FILE["download_url"]]
+
+
+def test_import_takes_a_url_or_a_file(call, web):
+    assert "Send url" in failure(call("import_file"))
+    assert "Send url" in failure(call("import_file", url=PNG, file=CHAT_FILE))
+
+
+def test_import_says_which_argument_takes_a_chat_file(mcp):
+    response = mcp({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+
+    tools = {tool["name"]: tool for tool in response.json()["result"]["tools"]}
+    tool = tools["import_file"]
+    assert tool["_meta"] == {"openai/fileParams": ["file"]}
+    assert tool["inputSchema"]["properties"]["file"]["required"] == [
+        "download_url",
+        "file_id",
+    ]
+    # The rest have no client extensions.
+    assert "_meta" not in tools["capture"]
+
+
+def test_an_imported_image_becomes_a_cover_outside_the_text(call, user, web):
+    web[PNG] = png()
+    item = publish(note(user, "Trip plan"))
+    src = structured(call("import_file", url=PNG))["src"]
+
+    page = structured(call("update_page", id=str(item.id), image=src))
+
+    assert page["image"] == src
+    image = NoteImage.objects.get()
+    assert image.note == item
+    assert image.unused_since is None
+    # Editing the text, without it, keeps it.
+    call("edit_note", id=str(item.id), append="More.")
+    image.refresh_from_db()
+    assert image.unused_since is None
+
+
+def test_a_cover_replaced_is_let_go(call, user, web):
+    web[PNG] = png()
+    item = publish(note(user, "Trip plan"))
+    src = structured(call("import_file", url=PNG))["src"]
+    call("update_page", id=str(item.id), image=src)
+
+    call("update_page", id=str(item.id), image="none")
+
+    image = NoteImage.objects.get()
+    assert image.unused_since is not None
+
+
+def test_a_cover_in_the_text_stays_when_replaced(call, user, web):
+    web[PNG] = png()
+    src = structured(call("import_file", url=PNG))["src"]
+    item = Item.objects.get(
+        id=structured(call("capture", text=f"Trip\n\n![]({src})"))["id"]
+    )
+    publish(item)
+    call("update_page", id=str(item.id), image=src)
+
+    call("update_page", id=str(item.id), image="")
+
+    assert NoteImage.objects.get().unused_since is None
+
+
+def test_a_cover_can_t_be_another_note_s_image(call, user, web):
+    web[PNG] = png()
+    src = structured(call("import_file", url=PNG))["src"]
+    call("capture", text=f"![]({src})")
+    item = publish(note(user, "Trip plan"))
+
+    text = failure(call("update_page", id=str(item.id), image=src))
+
+    assert text.startswith("image:")
+    item.refresh_from_db()
+    assert item.public_image == ""
+
+
+def test_a_cover_can_t_be_made_up(call, user):
+    item = publish(note(user, "Trip plan"))
+
+    made_up = "attachments/0f8fad5b-d9cb-469f-a165-70867728950e.png"
+    assert "image:" in failure(call("update_page", id=str(item.id), image=made_up))
+    assert "image:" in failure(
+        call("update_page", id=str(item.id), image="https://x.example/a.png")
+    )
+
+
+def test_a_cover_can_t_be_someone_else_s_upload(call, other_user, user, web):
+    web[PNG] = png()
+    src = structured(call("import_file", url=PNG))["src"]
+    NoteImage.objects.update(owner=other_user)
+    item = publish(note(user, "Trip plan"))
+
+    assert "image:" in failure(call("update_page", id=str(item.id), image=src))
 
 
 # Permissions

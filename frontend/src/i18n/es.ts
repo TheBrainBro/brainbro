@@ -1107,6 +1107,8 @@ export const es: Messages = {
     image: 'Imagen',
     firstImage: 'Primera imagen de la nota',
     noImage: 'Sin imagen',
+    upload: 'Subir una imagen',
+    uploading: 'Subiendo…',
     preview: 'Vista previa',
     linkPreview: 'Vista previa del enlace',
   },

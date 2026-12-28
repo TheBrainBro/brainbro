@@ -303,7 +303,7 @@ See `apps/mcp/tools.py`.
 | `publish_note` | Makes a note public, optionally at a slug and with its original date, and returns its address |
 | `unpublish_note` | Makes a public note private again |
 | `get_page` | A published note's page settings: slug, address, title, description, image |
-| `update_page` | Changes some of them, as *Page settings* in the app, and the date it shows |
+| `update_page` | Changes some of them, as *Page settings* in the app, and the date it shows; the image can be a new one from `import_file`, not in the text |
 | `list_blogs` | Every blog: domain, collection, status, categories and the DNS records to add |
 | `create_blog` | A new blog on the user's domain, unverified until its records are added |
 | `update_blog` | Changes a blog's domain, collection, title, description, author, whether the author shows, links or *Powered by* |
@@ -311,7 +311,7 @@ See `apps/mcp/tools.py`.
 | `list_blog_posts` | A blog's notes, published (newest first) and drafts, with slug, date and addresses |
 | `set_redirects` | Sends old addresses on a blog's domain to new ones (301) |
 | `list_redirects` | A blog's redirects |
-| `import_file` | Downloads a file from a URL (image, video, audio, PDF or any other), as if pasted, and returns how to link it in a note |
+| `import_file` | Downloads a file from a URL or from the conversation (image, video, audio, PDF or any other), as if pasted, and returns how to link it in a note |
 
 A note saved without a title still comes back with one, worked out from its
 body as the app shows it: its first line, shortened. It
@@ -384,6 +384,17 @@ assistant knows at once whether it worked. Files go up to the upload limit
 (`UPLOAD_MAX_SIZE`, 50 MB by default) and images up to 20 MB; web pages are
 refused, they are saved as links. A file no note links within a week is
 deleted, like a pasted one.
+
+Instead of `url`, `import_file` takes `file`, a file from the conversation
+(one the user uploaded, or one the assistant made), in the shape OpenAI's
+clients send: `{download_url, file_id, mime_type?, file_name?}`. The tool
+lists it in `_meta["openai/fileParams"]`, so ChatGPT knows to fill it. The
+same `file_id` asked again gives the same file while no note uses it.
+
+Covers: `update_page` takes as `image` the `src` of an image from
+`import_file`, which the note then keeps as its page's image without it
+being in the text. So an assistant sets a post's cover in two calls,
+`import_file` and `update_page`. An image another note uses is refused.
 `publish_note` and `update_page` take `published_at`, the date the post
 shows and its blog sorts by, so it keeps its original date; it can't be in
 the future. `list_blog_posts` lists what is on a blog, drafts included (notes

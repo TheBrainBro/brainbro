@@ -263,7 +263,8 @@ class Item(OwnedModel):
     public_listed = models.BooleanField(default=True, db_default=True)
     # How the page shows in search results and shared links (OpenGraph). Empty
     # means the default: the note's title, the start of its text, its first
-    # image. `public_image` is the `src` of one of its images, or "none".
+    # image. `public_image` is the `src` of one of its images, in its text or
+    # uploaded for the page only, or "none".
     # Defaults in the database too, for rows written without these columns.
     public_title = models.CharField(
         max_length=200, blank=True, default="", db_default=""

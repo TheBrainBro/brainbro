@@ -125,4 +125,34 @@ describe('PageSettingsDialog', () => {
       'Another note already has this address.',
     )
   })
+
+  it('uploads an image that is not in the note and saves it as the cover', async () => {
+    const cover = 'attachments/0f8fad5b-d9cb-469f-a165-70867728950e.png'
+    const onClose = vi.fn()
+    const fetchMock = renderDialog(() => jsonResponse({ ...page, image: cover }), onClose)
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/note-images/') {
+        return jsonResponse({ id: '0f', src: cover, status: 'pending', url: null, kind: 'image' })
+      }
+      return init?.method === 'PATCH' ? jsonResponse({ ...page, image: cover }) : jsonResponse(page)
+    })
+
+    await screen.findByLabelText('Title')
+    const file = new File(['png'], 'cover.png', { type: 'image/png' })
+    fireEvent.change(screen.getByTestId('page-image-file'), { target: { files: [file] } })
+
+    const choice = await screen.findByRole('button', { name: cover })
+    expect(choice).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Link preview').querySelector('img')).toHaveAttribute(
+      'src',
+      '/api/note-images/0f/original/',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/items/n1/page/',
+      expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ image: cover }) }),
+    )
+  })
 })
