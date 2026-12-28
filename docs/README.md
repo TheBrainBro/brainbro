@@ -52,6 +52,7 @@ API and how it is built, for whoever works on the code.
 | Page | What it covers |
 |---|---|
 | [AI assistants (MCP)](mcp.md) | Connecting Claude, ChatGPT and others, their permissions and tools |
+| [Hermes Agent](hermes.md) | Connecting Hermes, choosing permissions and using a collection as its memory |
 | [Who made an item](origin.md) | How items say whether you or an assistant made or edited them |
 
 **Publishing**
