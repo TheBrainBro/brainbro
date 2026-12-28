@@ -420,11 +420,42 @@ describe('Visual note editor', () => {
   it('protects noncanonical source on open without changing the next note’s preference', async () => {
     items = [makeItem({ id: 'n1', body: MARKDOWN })]
     renderAt('/notes/n1')
-    await screen.findByText('Using Markdown to preserve this note’s formatting.')
-    expect(await editorSwitch('Edit visually')).toBeDisabled()
     expect((await editor()).state.doc.toString()).toBe(MARKDOWN)
     expect(server.text('n1')).toBe(MARKDOWN)
     expect(localStorage.getItem('brainbro:note-editor')).toBeNull()
+  })
+
+  it('lets the user edit noncanonical source visually after confirming the rewrite', async () => {
+    items = [makeItem({ id: 'n1', body: MARKDOWN })]
+    renderAt('/notes/n1')
+    await editor()
+    fireEvent.click(await editorSwitch('Edit visually'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Edit this note visually?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit visually' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveClass('visual-note'))
+    const rich = await visualEditor()
+    // Opening rewrites nothing; the first edit does.
+    expect(server.text('n1')).toBe(MARKDOWN)
+    act(() => { rich.commands.insertContentAt(rich.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'More' }] }) })
+    // The visual form of the note, with its final blank line kept.
+    await waitFor(() => expect(server.text('n1')).toBe(rich.getMarkdown() + '\n'))
+    expect(server.text('n1')).toContain('More')
+  })
+
+  it('opens a note that ends in blank lines visually and keeps them', async () => {
+    items = [makeItem({ id: 'n1', body: 'Plan\n\n\n\n' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    act(() => { rich.commands.insertContentAt(5, ' ahead') })
+    await waitFor(() => expect(server.text('n1')).toBe('Plan ahead\n\n\n\n'))
+  })
+
+  it('keeps a note with images in Markdown and says why', async () => {
+    items = [makeItem({ id: 'n1', body: 'Plan\n\n![Map](attachments/map.png)' })]
+    renderAt('/notes/n1')
+    await editor()
+    expect(await editorSwitch('Edit visually')).toBeDisabled()
+    expect(screen.getByText('This note has images, attachments or HTML that only the Markdown editor shows.')).toBeInTheDocument()
   })
 
   it('writes task checkboxes back to Markdown', async () => {
@@ -485,7 +516,7 @@ describe('Visual note editor', () => {
     await visualEditor()
     const attachment = '\n\n![Map](attachments/map.png)'
     server.edit('n1', (text) => text.insert(4, attachment))
-    await screen.findByText('Using Markdown to preserve this note’s formatting.')
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Note' })).not.toHaveClass('visual-note'))
     expect((await editor()).state.doc.toString()).toBe('Plan' + attachment)
     expect(server.text('n1')).toBe('Plan' + attachment)
   })
@@ -519,7 +550,7 @@ describe('Visual note editor', () => {
     })
     fireEvent.click(await screen.findByRole('option', { name: 'Trip planning' }))
     await waitFor(() => expect(server.text('n1')).toBe('See [[Trip|the trip]] and [[Nowhere]] [[Trip planning]]'))
-    expect(screen.queryByText('Using Markdown to preserve this note’s formatting.')).toBeNull()
+    expect(rich.view.dom.isConnected).toBe(true)
 
     fireEvent.click(rich.view.dom.querySelectorAll('[data-wikilink]')[2], { metaKey: true })
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/notes/n2'))
