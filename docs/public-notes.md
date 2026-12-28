@@ -43,7 +43,7 @@ keep working. Notes are **Public** (listed) unless their owner says otherwise.
   characters), its first image. The image can be any of the note's stored images, a new one
   uploaded there (*Upload*), which needn't be in the text, or none; if the chosen one is taken
   out of the note, the first image is used again. With no image at all (and not set to none),
-  its shared link shows a generated **card**: its title over BrainBro's colors, signed with its
+  its shared link shows a generated **card**: its title on a light background, signed with its
   blog's name and photo, or else its author's. Titles are drawn in the app's fonts (Latin,
   Cyrillic, Hebrew, Vietnamese); what they can't draw, such as emoji, is left out, and a title
   with nothing left gets no card. The card is never given to search engines as the note's image.

@@ -1,6 +1,6 @@
 """
 A published note's social card: the image its shared link shows when the
-note has no image of its own. Its title over the brand's colors, with the
+note has no image of its own. Its title on the app's off-white, with the
 blog's (or author's) name and photo under it, drawn with Pillow.
 
 The fonts are the app's own (`fonts/`, OFL). Fredoka draws Latin and Hebrew,
@@ -23,7 +23,7 @@ from .social_images import SIZE
 logger = logging.getLogger(__name__)
 
 # Change it when the card's look changes, so shared links pick up the new one.
-DESIGN_VERSION = "1"
+DESIGN_VERSION = "2"
 
 FONTS = Path(__file__).parent / "fonts"
 TITLE_FONTS = ("Fredoka.ttf", "Nunito.ttf")
@@ -40,11 +40,15 @@ LABEL_SIZE = 34
 LABEL_GAP = 22
 TITLE_GAP = 48
 
-# `--color-accent-*` in the app's CSS.
-BACKGROUND = ("#4b1fa8", "#1b0a3f")
+# The app's colors: its off-white and near-black (`--color-zinc-50`, `-950`),
+# a mid gray (`-600`) and the accent (`--color-accent-*`).
+BACKGROUND = "#fbf8f3"
+TEXT = "#141218"
+LABEL_TEXT = "#52525b"
+ACCENT = "#7c5bd6"
+ACCENT_BAR = 10
 LETTER_BACKGROUND = ("#9b80e0", "#6339c4")
-TEXT = (255, 255, 255)
-LABEL_TEXT = (237, 230, 251)
+LETTER_TEXT = "#ffffff"
 
 
 @functools.cache
@@ -172,7 +176,7 @@ def letter_image(initial):
     if name and letter.strip():
         face = font(name, PICTURE // 2, "SemiBold")
         ImageDraw.Draw(image).text(
-            (PICTURE / 2, PICTURE / 2), letter, font=face, fill=TEXT, anchor="mm"
+            (PICTURE / 2, PICTURE / 2), letter, font=face, fill=LETTER_TEXT, anchor="mm"
         )
     return image
 
@@ -187,8 +191,9 @@ def render_card(title, label, picture=None, initial=""):
     if not text:
         return None
     width, height = SIZE
-    card = gradient(SIZE, BACKGROUND)
+    card = Image.new("RGB", SIZE, BACKGROUND)
     draw = ImageDraw.Draw(card)
+    draw.rectangle((0, 0, width, ACCENT_BAR - 1), fill=ACCENT)
 
     footer_top = height - MARGIN - PICTURE
     photo = (picture_image(picture) if picture else None) or letter_image(initial)
