@@ -4,12 +4,21 @@ import re
 import pytest
 from django.core.files.base import ContentFile
 from PIL import Image
+from redis.exceptions import RedisError
 
 from apps.accounts.models import Profile
 from apps.items.models import Collection, Item
+from apps.public import social_cards
 from apps.public.models import Site
 from apps.public.publishing import publish, unpublish
-from apps.public.social_cards import fit_title, render_card, title_text
+from apps.public.social_cards import (
+    fit_title,
+    font,
+    render_card,
+    shorten,
+    title_text,
+    wrap,
+)
 
 BLOG = "blog.example.com"
 INDEX = "<html><head><title>BrainBro</title></head><body></body></html>"
@@ -62,6 +71,37 @@ def as_image(data):
     return Image.open(io.BytesIO(data))
 
 
+@pytest.fixture
+def no_raqm(monkeypatch):
+    monkeypatch.setattr(social_cards, "lays_out_right_to_left", lambda: False)
+
+
+@pytest.fixture
+def renders(monkeypatch):
+    """The titles of the cards drawn, one per time one is."""
+    drawn = []
+    real = social_cards.render_card
+
+    def counted(title, *args, **kwargs):
+        drawn.append(title)
+        return real(title, *args, **kwargs)
+
+    monkeypatch.setattr(social_cards, "render_card", counted)
+    return drawn
+
+
+class Measured:
+    """A font that counts how many times it measures text."""
+
+    def __init__(self, face):
+        self.face = face
+        self.measures = 0
+
+    def getlength(self, text):
+        self.measures += 1
+        return self.face.getlength(text)
+
+
 # Drawing
 
 
@@ -72,7 +112,6 @@ def as_image(data):
         "Ten days in Japan: what to pack, where to stay and what to skip " * 4,
         "Árbol, niño y pingüino",
         "Привет, мир",
-        "שלום עולם",
         "Tiếng Việt",
         "Launch day 🚀🎉",
         "Supercalifragilisticexpialidocious" * 5,
@@ -109,6 +148,42 @@ def test_a_long_title_is_cut_on_a_word_with_an_ellipsis():
 
     assert len(lines) == 4
     assert lines[-1].endswith("word…")
+
+
+def test_a_long_word_is_cut_with_few_measures():
+    face = Measured(font("Fredoka.ttf", 76, "SemiBold"))
+
+    lines = wrap("x" * 500, face, 1040)
+
+    assert "".join(lines) == "x" * 500
+    assert all(face.face.getlength(line) <= 1040 for line in lines)
+    assert face.measures < 300
+
+
+def test_a_long_line_is_shortened_with_few_measures():
+    face = Measured(font("Nunito.ttf", 34, "Bold"))
+
+    line = shorten("x" * 2000, face, 500)
+
+    assert line.endswith("…")
+    assert face.face.getlength(line) <= 500
+    assert face.measures < 30
+
+
+def test_a_card_with_a_very_long_word_still_draws():
+    assert render_card("x" * 500, "Alex", initial="A") is not None
+
+
+@pytest.mark.parametrize("title", ["שלום עולם", "مرحبا بالعالم", "Hello שלום"])
+def test_a_right_to_left_title_has_no_card_without_raqm(no_raqm, title):
+    assert title_text(title)[1] == ""
+    assert render_card(title, "Alex", initial="A") is None
+
+
+def test_a_right_to_left_title_draws_when_pillow_can_lay_it_out(monkeypatch):
+    monkeypatch.setattr(social_cards, "lays_out_right_to_left", lambda: True)
+
+    assert title_text("שלום עולם")[1] == "שלום עולם"
 
 
 # Pages
@@ -163,6 +238,14 @@ def test_a_post_whose_title_the_card_cant_draw_shares_no_image(
     assert card_url(client, f"/{item.public_slug}") is None
 
 
+def test_a_right_to_left_post_shares_no_card_without_raqm(
+    client, user, blog, writing, no_raqm
+):
+    item = post(user, "שלום עולם", writing)
+
+    assert card_url(client, f"/{item.public_slug}") is None
+
+
 # The card itself
 
 
@@ -213,3 +296,47 @@ def test_a_title_with_nothing_to_draw_has_no_card_to_read(client, user, blog, wr
     )
 
     assert response.status_code == 404
+
+
+def test_a_card_is_drawn_once_per_version(client, user, blog, writing, renders):
+    post(user, "Hello", writing)
+    url = card_url(client, "/hello")
+
+    first = client.get(url, HTTP_HOST=BLOG)
+    again = client.get(url, HTTP_HOST=BLOG)
+    other = client.get(
+        "/api/public/notes/author/hello/card/?v=anything", HTTP_HOST=BLOG
+    )
+
+    assert renders == ["Hello"]
+    assert first.content == again.content == other.content
+    assert other.status_code == 200
+
+
+def test_a_card_is_drawn_again_when_what_it_shows_changes(
+    client, user, blog, writing, renders
+):
+    item = post(user, "Hello", writing)
+    client.get("/api/public/notes/author/hello/card/", HTTP_HOST=BLOG)
+
+    item.public_title = "Hello again"
+    item.save(update_fields=["public_title"])
+    client.get("/api/public/notes/author/hello/card/", HTTP_HOST=BLOG)
+
+    assert renders == ["Hello", "Hello again"]
+
+
+def test_a_card_still_draws_while_the_cache_is_down(
+    client, user, blog, writing, renders, monkeypatch
+):
+    def down(*args, **kwargs):
+        raise RedisError("down")
+
+    monkeypatch.setattr(social_cards.cache, "get", down)
+    monkeypatch.setattr(social_cards.cache, "set", down)
+    post(user, "Hello", writing)
+
+    response = client.get("/api/public/notes/author/hello/card/", HTTP_HOST=BLOG)
+
+    assert response.status_code == 200
+    assert renders == ["Hello"]
