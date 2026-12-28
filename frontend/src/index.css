@@ -152,6 +152,11 @@ h3 {
   @apply font-display;
 }
 
+/* Use the reading face for headings inside the editor. */
+.visual-note :is(h1, h2, h3) {
+  @apply font-sans;
+}
+
 @layer components {
   .kbd {
     @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-b-2 border-zinc-300 bg-white px-1 font-sans text-[11px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300;
@@ -544,6 +549,106 @@ h3 {
     @apply aspect-auto bg-transparent;
     & iframe {
       @apply block h-50 w-full;
+    }
+  }
+}
+
+/* The page editor shares the note renderer's Markdown styles. */
+@layer components {
+  /* Spaced as the Markdown editor reads (NoteEditor's theme): the same top
+     padding and line height, and one blank line between blocks. */
+  .markdown.visual-note {
+    @apply min-h-[60vh] pt-2 pb-16 text-base leading-[1.65] wrap-anywhere outline-none;
+
+    & > * + * {
+      @apply mt-[1.65rem];
+    }
+    & :is(h1, h2, h3) {
+      @apply font-semibold tracking-tight;
+    }
+    & h1 {
+      @apply text-3xl;
+    }
+    & h2 {
+      @apply text-2xl;
+    }
+    & h3 {
+      @apply text-xl;
+    }
+    & > :first-child {
+      @apply mt-0;
+    }
+    & hr {
+      @apply my-5;
+    }
+    & pre {
+      @apply p-4 text-sm;
+    }
+    & ul[data-type='taskList'] {
+      @apply list-none pl-0;
+    }
+    & ul[data-type='taskList'] > li {
+      @apply flex items-start gap-2;
+      & > div {
+        @apply min-w-0 flex-1;
+      }
+      & input {
+        @apply size-4 cursor-pointer align-middle accent-accent-600;
+      }
+      &[data-checked='true'] > div > p {
+        @apply text-zinc-500 line-through;
+      }
+    }
+    /* `[[Title]]`: reads as a link; Mod-click opens the note. */
+    & .wikilink {
+      @apply underline decoration-zinc-400 underline-offset-2;
+      color: var(--md-link);
+    }
+    & .wikilink.ProseMirror-selectednode {
+      @apply rounded-sm bg-accent-100 dark:bg-accent-500/20;
+    }
+    /* Someone else's cursor, with their name above it. */
+    & .visual-remote-caret {
+      @apply pointer-events-none relative -mx-px border-l-2;
+    }
+    & .visual-remote-name {
+      @apply absolute bottom-full -left-0.5 rounded px-1 py-px font-sans text-[0.7rem] leading-tight font-normal tracking-normal whitespace-nowrap text-white;
+    }
+    & .is-empty::before {
+      content: attr(data-placeholder);
+      @apply pointer-events-none float-left h-0 text-sm font-normal tracking-normal text-zinc-400;
+    }
+  }
+  .block-controls {
+    @apply absolute -top-11 left-0 flex items-center text-zinc-500 dark:text-zinc-400;
+    @apply md:top-(--block-top) md:right-full md:left-auto md:pr-1;
+    & > button {
+      @apply grid size-8 shrink-0 place-items-center rounded-md transition-colors md:h-7 md:w-6;
+      @apply hover:bg-zinc-200/70 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100;
+      @apply aria-expanded:bg-accent-100 aria-expanded:text-accent-700 dark:aria-expanded:bg-accent-500/20 dark:aria-expanded:text-accent-300;
+      &[data-dragging] {
+        @apply bg-accent-100 text-accent-700 dark:bg-accent-500/20 dark:text-accent-300;
+      }
+      @apply disabled:pointer-events-none disabled:opacity-30;
+    }
+    &:not(:focus-within, [data-visible]) {
+      @apply md:pointer-events-none md:opacity-0;
+    }
+  }
+  .visual-title {
+    /* The same title as the Markdown editor's (NoteEditor's .cm-note-title). */
+    & .visual-note > :is(p, h1):first-child {
+      @apply mt-0 mb-0 pb-2 text-2xl leading-[1.35] font-semibold tracking-normal;
+      &::before {
+        font: inherit;
+        letter-spacing: inherit;
+      }
+    }
+    & .visual-hint {
+      @apply absolute top-10 hidden;
+    }
+    &:has(.visual-note > p.is-editor-empty:only-child) .visual-hint {
+      @apply block;
     }
   }
 }

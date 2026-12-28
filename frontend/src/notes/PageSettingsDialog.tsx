@@ -1,7 +1,8 @@
-import { ImageOff, Sparkles } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { ImageOff, ImageUp, Sparkles } from 'lucide-react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 
 import {
+  uploadNoteImage,
   usePageSettings,
   useSavePage,
   type Item,
@@ -13,11 +14,14 @@ import { useAppHost } from '../lib/address'
 import { ErrorState, Loading } from '../ui/states'
 
 const NO_IMAGE = 'none'
+// What the server keeps as an image; SVG can carry scripts and never is.
+const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,image/avif,image/heic,image/heif'
 
 /**
  * A public note's page: its address, and how it shows in search results and
  * when its link is shared (OpenGraph). Empty fields take the defaults shown
  * as placeholders: the note's title, the start of its text, its first image.
+ * The image can also be a new upload, which needn't be in the note's text.
  */
 export function PageSettingsDialog({ note, onClose }: { note: Item; onClose: () => void }) {
   const t = useT()
@@ -72,12 +76,35 @@ function SettingsForm({
   const [description, setDescription] = useState(page.description)
   const [image, setImage] = useState(page.image)
   const [error, setError] = useState<string>()
+  const [uploads, setUploads] = useState<{ src: string; url: string }[]>([])
+  const [uploading, setUploading] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
   const ids = { slug: useId(), title: useId(), description: useId() }
 
-  // The note's images that have a stored copy, to pick from.
-  const images = Object.entries(note.images ?? {}).flatMap(([src, stored]) =>
-    stored.url ? [{ src, url: stored.url }] : [],
+  // The note's images that have a stored copy, and new uploads, to pick from.
+  const stored = Object.entries(note.images ?? {}).flatMap(([src, copy]) =>
+    copy.url ? [{ src, url: copy.url }] : [],
   )
+  const images = [
+    ...stored,
+    ...uploads.filter((upload) => !stored.some((candidate) => candidate.src === upload.src)),
+  ]
+
+  async function upload(file: File) {
+    setError(undefined)
+    setUploading(true)
+    try {
+      const { id, src } = await uploadNoteImage(file)
+      // The upload as it came: its display copy is still being made.
+      const url = `/api/note-images/${encodeURIComponent(id)}/original/`
+      setUploads((current) => [...current, { src, url }])
+      setImage(src)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setUploading(false)
+    }
+  }
   const chosen = image === NO_IMAGE ? null : image || page.defaults.image
   const previewImage = images.find((candidate) => candidate.src === chosen)?.url ?? null
 
@@ -93,7 +120,7 @@ function SettingsForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!changed || !slug.trim() || save.isPending) return
+        if (!changed || !slug.trim() || save.isPending || uploading) return
         setError(undefined)
         save.mutate(changes, { onSuccess: onClose, onError: (failure) => setError(failure.message) })
       }}
@@ -166,6 +193,26 @@ function SettingsForm({
           >
             <ImageOff className="size-4" aria-hidden="true" />
           </ImageChoice>
+          <ImageChoice
+            label={uploading ? t('pageSettings.uploading') : t('pageSettings.upload')}
+            selected={false}
+            disabled={uploading}
+            onClick={() => fileInput.current?.click()}
+          >
+            <ImageUp className="size-4" aria-hidden="true" />
+          </ImageChoice>
+          <input
+            ref={fileInput}
+            type="file"
+            accept={IMAGE_TYPES}
+            className="hidden"
+            data-testid="page-image-file"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void upload(file)
+            }}
+          />
         </div>
       </fieldset>
 
@@ -200,7 +247,7 @@ function SettingsForm({
         <button
           type="submit"
           className="button-primary"
-          disabled={!changed || !slug.trim() || save.isPending}
+          disabled={!changed || !slug.trim() || save.isPending || uploading}
         >
           {t('common.save')}
         </button>
@@ -234,11 +281,13 @@ function Field({
 function ImageChoice({
   label,
   selected,
+  disabled = false,
   onClick,
   children,
 }: {
   label: string
   selected: boolean
+  disabled?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -248,6 +297,7 @@ function ImageChoice({
       aria-label={label}
       aria-pressed={selected}
       title={label}
+      disabled={disabled}
       className={`flex size-14 items-center justify-center overflow-hidden rounded-lg border text-zinc-500 transition ${
         selected
           ? 'border-accent-500 ring-2 ring-accent-500'

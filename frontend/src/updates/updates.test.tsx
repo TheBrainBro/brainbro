@@ -76,7 +76,7 @@ describe('a newer release, for admins', () => {
     const noop = () => {}
     renderWith(
       { update_available: update },
-      <TopBar onSearch={noop} onShortcuts={noop} onSettings={noop} onWelcome={noop} onAbout={noop} />,
+      <TopBar onSearch={noop} onShortcuts={noop} />,
     )
 
     fireEvent.click(await screen.findByRole('button', { name: 'Account (new version available)' }))
@@ -88,7 +88,7 @@ describe('a newer release, for admins', () => {
     const noop = () => {}
     renderWith(
       { update_available: null },
-      <TopBar onSearch={noop} onShortcuts={noop} onSettings={noop} onWelcome={noop} onAbout={noop} />,
+      <TopBar onSearch={noop} onShortcuts={noop} />,
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Account' }))
     expect(screen.queryByTestId('update-dot')).not.toBeInTheDocument()

@@ -123,6 +123,33 @@ def test_page_settings_replace_the_defaults(api, user):
     assert data["preview"]["title"] == "Trip"
 
 
+def test_the_page_image_can_be_an_upload_not_in_the_text(api, user):
+    item = publish(note(user, title="Trip", body="text"))
+    upload = NoteImage.objects.create(
+        owner=user, source=NoteImage.Source.PASTED, src="attachments/x.png"
+    )
+    upload.src = f"attachments/{upload.id}.png"
+    upload.save()
+    upload.image.save("image.webp", ContentFile(b"img"))
+
+    data = page(api, item, image=upload.src).json()
+
+    assert data["image"] == upload.src
+    assert data["preview"]["image_url"].startswith("/api/note-images/")
+    upload.refresh_from_db()
+    assert upload.note == item
+    assert upload.unused_since is None
+
+
+def test_the_page_image_must_be_one_the_note_can_use(api, user):
+    item = publish(note(user, title="Trip", body="text"))
+
+    response = page(api, item, image="https://x/unknown.png")
+
+    assert response.status_code == 400
+    assert "image" in response.json()
+
+
 def test_unpublishing_takes_it_down(api, anyone, user):
     item = publish(note(user, title="Plan"))
 

@@ -21,7 +21,11 @@ function board(id: string, title: string): BoardSummary {
 let fetchMock: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
-  const boards = [board('a', 'Alpha'), board('b', 'Beta'), board('c', 'Gamma')]
+  const boards = [
+    { ...board('a', 'Alpha'), item_count: 2 },
+    board('b', 'Beta'),
+    board('c', 'Gamma'),
+  ]
   fetchMock = vi.fn(async (url: string) => {
     if (url.endsWith('/move/')) return new Response(null, { status: 204 })
     return new Response(JSON.stringify({ count: boards.length, results: boards }), {
@@ -62,15 +66,22 @@ const transfer = () => ({
   setData: () => {},
 })
 
+describe('BoardsPage cards', () => {
+  it('counts the items a board holds, and says nothing when it has none', async () => {
+    renderPage()
+    const alpha = await screen.findByRole('link', { name: /Alpha/ })
+    expect(alpha).toHaveTextContent('2 items')
+    expect(screen.getByRole('link', { name: /Beta/ })).not.toHaveTextContent('items')
+  })
+})
+
 describe('BoardsPage sorting', () => {
   it('makes way while dragging, and drops the board where it is shown', async () => {
     renderPage()
     await screen.findByRole('link', { name: /Alpha/ })
     const list = screen.getByRole('list', { name: 'Boards' })
     const card = (title: string) =>
-      within(list)
-        .getByRole('link', { name: new RegExp(title) })
-        .closest('li')!
+      within(list).getByRole('link', { name: new RegExp(title) }).closest('li')!
     const dataTransfer = transfer()
     fireEvent.dragStart(card('Alpha'), { dataTransfer })
     fireEvent.dragOver(card('Gamma'), { dataTransfer })

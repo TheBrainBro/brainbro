@@ -19,6 +19,7 @@ from apps.public.pages import default_image, default_title, excerpt, page_previe
 from apps.public.publishing import (
     MAX_SLUG,
     SlugTaken,
+    UnknownImage,
     is_valid_slug,
     publish,
     save_page,
@@ -120,7 +121,7 @@ class PageSerializer(serializers.Serializer):
     description = serializers.CharField(
         max_length=300, required=False, allow_blank=True
     )
-    # The `src` of one of the note's images, or "none".
+    # The `src` of one of the note's images, or of a new upload, or "none".
     image = serializers.CharField(max_length=2048, required=False, allow_blank=True)
 
     def validate_slug(self, value):
@@ -594,6 +595,10 @@ class ItemViewSet(
             except SlugTaken:
                 raise serializers.ValidationError(
                     {"slug": "Another note already has this address."}
+                ) from None
+            except UnknownImage:
+                raise serializers.ValidationError(
+                    {"image": "This image isn't in the note, or another note uses it."}
                 ) from None
         return Response(page_settings(note))
 
