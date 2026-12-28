@@ -14,6 +14,7 @@ from apps.public.publishing import publish, unpublish
 from apps.public.social_cards import (
     fit_title,
     font,
+    label_text,
     render_card,
     shorten,
     title_text,
@@ -178,6 +179,12 @@ def test_a_card_with_a_very_long_word_still_draws():
 def test_a_right_to_left_title_has_no_card_without_raqm(no_raqm, title):
     assert title_text(title)[1] == ""
     assert render_card(title, "Alex", initial="A") is None
+
+
+def test_a_right_to_left_name_is_left_off_the_card_without_raqm(no_raqm):
+    assert label_text("הבלוג שלי") == ""
+    assert label_text("Alex") == "Alex"
+    assert render_card("Trip plan", "הבלוג שלי", initial="A") is not None
 
 
 def test_a_right_to_left_title_draws_when_pillow_can_lay_it_out(monkeypatch):
