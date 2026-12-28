@@ -70,9 +70,11 @@ description.
 
 **In search results and shared links**: every page says what it is, and which blog it is on. A
 blog with no description uses a generated one ("Posts from <name>."), in its page tags only. Its
-**social image** (Settings › Blogs, cropped to 1200 × 630) shows when a link to its index, a
-category or a post with no image of its own is shared. A post set to no image stays without one,
-and the blog's image is never given to search engines as the post's. The **author's website**,
+**social image** (Settings › Blogs, cropped to 1200 × 630) shows when a link to its index or a
+category is shared. A post with no image of its own shows its generated card instead (see
+[public-notes.md](public-notes.md)), and the blog's image only when the card can't draw its title.
+A post set to no image stays without one, and neither image is given to search engines as the
+post's. The **author's website**,
 optional, identifies the author of its posts to search engines.
 
 **Icon**: what the browser tab, bookmarks and a phone's home screen show for the blog (Settings ›

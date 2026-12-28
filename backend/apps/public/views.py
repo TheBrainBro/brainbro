@@ -33,12 +33,14 @@ from .models import Site
 from .pages import (
     author_name,
     cover_image,
+    default_title,
     excerpt,
     letter_icon,
     public_avatar_url,
     public_image_url,
     public_site_avatar_url,
     site_author,
+    social_card,
 )
 from .site_icons import make_site_icon
 from .sites import (
@@ -53,6 +55,7 @@ from .sites import (
     site_url,
     verified_sites,
 )
+from .social_cards import render_card
 from .social_images import make_social_image
 from .tasks import verify_site
 
@@ -327,6 +330,28 @@ class PublicNoteLinkImageView(APIView):
         note = published_note(request, handle, slug)
         link = get_object_or_404(NoteLink, id=link_id, note=note)
         return image_response(link.image)
+
+
+class PublicNoteCardView(APIView):
+    """
+    A published note's social card: the image its shared link shows when it
+    has none of its own. 404 when its title has nothing the card can draw.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, handle, slug):
+        note = published_note(request, handle, slug)
+        title = note.public_title or default_title(note)
+        card = social_card(request, note, title)
+        image = card and render_card(card.title, card.label, card.picture, card.initial)
+        if not image:
+            raise Http404
+        response = HttpResponse(image, content_type="image/jpeg")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = f"public, max-age={IMAGE_MAX_AGE}"
+        return response
 
 
 class PublicAuthorView(APIView):

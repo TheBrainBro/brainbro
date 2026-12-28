@@ -34,6 +34,11 @@ public_patterns = [
         name="public-note-link-image",
     ),
     path(
+        "public/notes/<slug:handle>/<slug:slug>/card/",
+        views.PublicNoteCardView.as_view(),
+        name="public-note-card",
+    ),
+    path(
         "public/legacy/<slug:slug>/",
         views.LegacyPublicNoteView.as_view(),
         name="public-legacy-note",
