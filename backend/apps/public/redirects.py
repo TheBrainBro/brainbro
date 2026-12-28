@@ -1,7 +1,8 @@
 """
 Permanent redirects on a blog: an old address (`/mi-viaje`, from where its
 posts lived before) answers 301 to a new one. They are checked before the
-blog's own pages, and can't take an address its own pages use.
+blog's own pages, and can't take an address its own pages use. A published
+post at the same address wins over its redirect.
 """
 
 from urllib.parse import unquote, urlsplit
@@ -93,16 +94,45 @@ def save_redirects(site, pairs):
     return Redirect.objects.filter(site=site, path__in=cleaned)
 
 
+def delete_redirects(site, paths):
+    """
+    Deletes the redirects at `paths` on `site`, all at once. Returns the
+    paths deleted and those that had none, normalized.
+    """
+    wanted = list(dict.fromkeys(normalize_path(value) for value in paths))
+    with transaction.atomic():
+        redirects = Redirect.objects.filter(site=site, path__in=wanted)
+        found = set(redirects.values_list("path", flat=True))
+        redirects.delete()
+    deleted = [path for path in wanted if path in found]
+    missing = [path for path in wanted if path not in found]
+    return deleted, missing
+
+
+def has_live_post(site, path):
+    """Whether a published post on `site` lives at `path` (`/<slug>`)."""
+    slug = path[1:]
+    if not slug or "/" in slug:
+        return False
+    return site_notes(site).filter(public_slug=slug).exists()
+
+
 def redirect_target(site, request_path):
-    """Where a request for `request_path` on `site` goes, or None."""
+    """
+    Where a request for `request_path` on `site` goes, or None: also when a
+    published post lives there (it moved back, or was published there later).
+    """
     path = normalize_path(request_path)
     if is_reserved(path):
         return None
-    return (
+    target = (
         Redirect.objects.filter(site=site, path=path)
         .values_list("target", flat=True)
         .first()
     )
+    if target is None or has_live_post(site, path):
+        return None
+    return target
 
 
 class RedirectMiddleware:
