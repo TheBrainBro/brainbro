@@ -1,6 +1,6 @@
 import { CloudOff } from 'lucide-react'
 import { useEffect } from 'react'
-import { Navigate, Outlet, useLocation } from 'react-router'
+import { Navigate, Outlet } from 'react-router'
 
 import { useT } from '../i18n/i18n'
 import { useSessionLanguage } from '../i18n/settings'
@@ -9,9 +9,8 @@ import { useSessionTheme } from '../theme/theme'
 import { EmptyState, Loading } from '../ui/states'
 import { useSession } from './session'
 
-export function RequireAuth() {
+export function RequireAuth({ from }: { from: string }) {
   const { data, isPending, isError, fetchStatus, refetch } = useSession()
-  const location = useLocation()
   useSessionTheme(data?.theme)
   useSessionLanguage(data?.language)
   const t = useT()
@@ -38,7 +37,7 @@ export function RequireAuth() {
   }
   if (isPending) return <Loading />
   if (!data.authenticated) {
-    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
+    return <Navigate to="/login" replace state={{ from }} />
   }
   return <Outlet />
 }

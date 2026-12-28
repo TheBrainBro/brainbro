@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { AppRoutes } from './App'
@@ -12,11 +12,25 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+// Outside AppRoutes so this sees the URL in the address bar, not the page under a dialog.
+function HistoryControls() {
+  const { pathname, search, hash } = useLocation()
+  const navigate = useNavigate()
+  return (
+    <>
+      <output data-testid="url">{pathname + search + hash}</output>
+      <button onClick={() => navigate(-1)}>Browser back</button>
+      <button onClick={() => navigate(1)}>Browser forward</button>
+    </>
+  )
+}
+
 function renderAt(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
+        <HistoryControls />
         <AppRoutes />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -81,16 +95,6 @@ describe('auth routing', () => {
     expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
   })
 
-  it('opens the settings from the account menu', async () => {
-    vi.stubGlobal('fetch', vi.fn(signedIn))
-    renderAt('/boards')
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Account' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
-
-    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
-  })
-
   it('goes back to the login page after signing out', async () => {
     let signedIn = true
     vi.stubGlobal(
@@ -131,6 +135,104 @@ describe('auth routing', () => {
       RequestInit,
     ]
     expect(new Headers(init.headers).get('X-CSRFToken')).toBe('abc123')
+  })
+})
+
+describe('account dialog routes', () => {
+  async function at(url: string) {
+    await waitFor(() => expect(screen.getByTestId('url').textContent).toBe(url))
+  }
+
+  it('keeps the page mounted, follows tab history and closes to the original URL', async () => {
+    vi.stubGlobal('fetch', vi.fn(signedIn))
+    renderAt('/boards?view=all#recent')
+    const boards = await screen.findByRole('heading', { name: 'Boards' })
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
+    await at('/settings/profile')
+    const dialog = screen.getByRole('dialog', { name: 'Settings' })
+    const appearance = within(dialog).getByRole('link', { name: 'Appearance' })
+    expect(appearance).toHaveAttribute('href', '/settings/appearance')
+    fireEvent.click(appearance)
+    await at('/settings/appearance')
+    expect(appearance).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(screen.getByText('Browser back'))
+    await at('/settings/profile')
+    expect(within(dialog).getByRole('heading', { name: 'Profile' })).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Browser forward'))
+    await at('/settings/appearance')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await at('/boards?view=all#recent')
+    expect(dialog).not.toBeInTheDocument()
+    expect(boards).toBeInTheDocument()
+  })
+
+  it.each([
+    ['About', '/about'],
+    ['Getting started', '/getting-started'],
+  ])('opens %s from the menu, from history and as a fresh link', async (label, url) => {
+    vi.stubGlobal('fetch', vi.fn(signedIn))
+    const view = renderAt('/boards')
+    fireEvent.click(await screen.findByRole('button', { name: 'Account' }))
+    const link = screen.getByRole('menuitem', { name: label })
+    expect(link).toHaveAttribute('href', url)
+    fireEvent.click(link)
+    await at(url)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Browser back'))
+    await at('/boards')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByText('Browser forward'))
+    await at(url)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    view.unmount()
+
+    renderAt(url)
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveAttribute('aria-labelledby', label === 'About' ? 'about-title' : 'welcome-title')
+  })
+
+  it('opens a shared tab over the inbox even on a first visit and closes inside the app', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url.includes('/auth/session/')
+        ? jsonResponse({ authenticated: true, user, welcome_seen: false })
+        : signedIn(url),
+    ))
+    renderAt('/settings/language')
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' })
+    expect(within(dialog).getByRole('heading', { name: 'Language' })).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await at('/')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it.each(['/settings', '/settings/unknown', '/settings/email', '/settings/sample-content'])(
+    'replaces unavailable or missing pages with Profile for %s',
+    async (url) => {
+      vi.stubGlobal('fetch', vi.fn(async (path: string) =>
+        path.includes('/auth/session/')
+          ? jsonResponse({ authenticated: true, user: { ...user, is_staff: false } })
+          : signedIn(path),
+      ))
+      renderAt(url)
+      await at('/settings/profile')
+      expect(screen.getByRole('heading', { name: 'Profile' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Email' })).toBeNull()
+    },
+  )
+
+  it('returns to the requested settings tab after signing in', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/auth/session/')) return jsonResponse({ authenticated: false, user: null })
+      if (url.endsWith('/auth/login/')) return jsonResponse({ authenticated: true, user })
+      return signedIn(url)
+    }))
+    renderAt('/settings/appearance')
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'alex' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('heading', { name: 'Appearance' })).toBeInTheDocument()
+    await at('/settings/appearance')
   })
 })
 

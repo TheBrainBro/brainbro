@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { RequireAuth } from './auth/RequireAuth'
+import { useAccountDialog } from './layout/accountDialog'
 import { AppLayout } from './layout/AppLayout'
 import { AuthorizePage } from './pages/AuthorizePage'
 import { BoardsPage } from './pages/BoardsPage'
@@ -47,8 +48,13 @@ const queryClient = new QueryClient({
 })
 
 export function AppRoutes() {
+  const location = useLocation()
+  const dialog = useAccountDialog()
+  // Keep the current page mounted under account dialogs. A pasted link has
+  // no background in history, so it opens over the inbox.
+  const background = dialog ? dialog.state?.background ?? '/' : location
   return (
-    <Routes>
+    <Routes location={background}>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/join/:token" element={<JoinPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -59,9 +65,9 @@ export function AppRoutes() {
       {/* `/@<handle>` and `/@<handle>/<slug>`: the pages check the `@`. */}
       <Route path="/:handle" element={<PublicAuthorPage />} />
       <Route path="/:handle/:slug" element={<PublicNotePage />} />
-      <Route element={<RequireAuth />}>
+      <Route element={<RequireAuth from={location.pathname + location.search} />}>
         <Route path="/oauth/authorize" element={<AuthorizePage />} />
-        <Route element={<AppLayout />}>
+        <Route element={<AppLayout dialog={dialog} />}>
           <Route index element={<InboxPage />} />
           <Route path="archive" element={<InboxPage archived />} />
           <Route path="deleted" element={<TrashPage />} />

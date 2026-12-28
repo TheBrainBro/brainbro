@@ -18,6 +18,7 @@ import { useLogout, useSession } from '../auth/session'
 import { useT, type MessageKey } from '../i18n/i18n'
 import { Avatar } from '../settings/Avatar'
 import { combo } from '../lib/keys'
+import { dialogState } from './accountDialog'
 import { Logo, Wordmark } from './Logo'
 
 type Section = {
@@ -40,15 +41,9 @@ const sections: Section[] = [
 export function TopBar({
   onSearch,
   onShortcuts,
-  onSettings,
-  onWelcome,
-  onAbout,
 }: {
   onSearch: () => void
   onShortcuts: () => void
-  onSettings: () => void
-  onWelcome: () => void
-  onAbout: () => void
 }) {
   const t = useT()
   return (
@@ -78,12 +73,7 @@ export function TopBar({
             {t('layout.search')} {combo('K')}
           </span>
         </button>
-        <AccountMenu
-          onShortcuts={onShortcuts}
-          onSettings={onSettings}
-          onWelcome={onWelcome}
-          onAbout={onAbout}
-        />
+        <AccountMenu onShortcuts={onShortcuts} />
       </div>
     </header>
   )
@@ -114,17 +104,8 @@ function SectionLink({ to, label, icon: Icon, end, within = [] }: Section) {
   )
 }
 
-function AccountMenu({
-  onShortcuts,
-  onSettings,
-  onWelcome,
-  onAbout,
-}: {
-  onShortcuts: () => void
-  onSettings: () => void
-  onWelcome: () => void
-  onAbout: () => void
-}) {
+function AccountMenu({ onShortcuts }: { onShortcuts: () => void }) {
+  const state = dialogState(useLocation())
   const t = useT()
   const { data: session } = useSession()
   const logout = useLogout()
@@ -181,18 +162,16 @@ function AccountMenu({
             <div className="truncate text-sm font-medium">{username}</div>
           </div>
           <div className="my-1 h-px bg-zinc-200 dark:bg-zinc-800" />
-          <button
-            type="button"
+          <Link
+            to="/settings/profile"
+            state={state}
             role="menuitem"
             className="menu-item"
-            onClick={() => {
-              setOpen(false)
-              onSettings()
-            }}
+            onClick={() => setOpen(false)}
           >
             <Settings className="size-4" aria-hidden="true" />
             {t('layout.settings')}
-          </button>
+          </Link>
           {/* Phones have no keyboard to speak of. */}
           <button
             type="button"
@@ -207,26 +186,22 @@ function AccountMenu({
             <span className="mr-auto">{t('layout.shortcuts')}</span>
             <kbd className="kbd">?</kbd>
           </button>
-          <button
-            type="button"
+          <Link
+            to="/getting-started"
+            state={state}
             role="menuitem"
             className="menu-item"
-            onClick={() => {
-              setOpen(false)
-              onWelcome()
-            }}
+            onClick={() => setOpen(false)}
           >
             <Info className="size-4" aria-hidden="true" />
             {t('layout.welcomeTour')}
-          </button>
-          <button
-            type="button"
+          </Link>
+          <Link
+            to="/about"
+            state={state}
             role="menuitem"
             className="menu-item"
-            onClick={() => {
-              setOpen(false)
-              onAbout()
-            }}
+            onClick={() => setOpen(false)}
           >
             <CircleHelp className="size-4" aria-hidden="true" />
             <span className="mr-auto">{t('layout.about')}</span>
@@ -234,7 +209,7 @@ function AccountMenu({
             {update && (
               <span role="img" className="size-2 rounded-full bg-accent-500" aria-label={t('updates.newVersion')} />
             )}
-          </button>
+          </Link>
 
           <div className="my-1 h-px bg-zinc-200 dark:bg-zinc-800" />
           <button

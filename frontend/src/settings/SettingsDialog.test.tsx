@@ -1,9 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { useAccountDialog } from '../layout/accountDialog'
 import { FeedbackProvider } from '../ui/FeedbackProvider'
 import { SettingsDialog } from './SettingsDialog'
+
+function RoutedSettings({ onClose }: { onClose: () => void }) {
+  const dialog = useAccountDialog()
+  return <SettingsDialog page={dialog?.page} state={null} onClose={onClose} />
+}
 
 function renderDialog(onClose = () => {}, { staff = false, hasSamples = false } = {}) {
   let samplesPresent = hasSamples
@@ -31,7 +38,9 @@ function renderDialog(onClose = () => {}, { staff = false, hasSamples = false } 
   render(
     <QueryClientProvider client={queryClient}>
       <FeedbackProvider>
-        <SettingsDialog onClose={onClose} />
+        <MemoryRouter initialEntries={['/settings/profile']}>
+          <RoutedSettings onClose={onClose} />
+        </MemoryRouter>
       </FeedbackProvider>
     </QueryClientProvider>,
   )
@@ -44,14 +53,14 @@ describe('SettingsDialog', () => {
     renderDialog()
 
     expect(screen.getByRole('heading', { name: 'Profile' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Profile' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute(
       'aria-current',
       'page',
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Export' }))
 
-    expect(screen.getByRole('heading', { name: 'Export' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Export' })).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Create export' })).toBeInTheDocument()
   })
 
@@ -65,7 +74,8 @@ describe('SettingsDialog', () => {
     fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Alex' } })
     expect(save).toBeEnabled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Appearance' }))
+    await screen.findByRole('heading', { name: 'Appearance' })
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   })
 
@@ -80,25 +90,25 @@ describe('SettingsDialog', () => {
 
   it('shows invitations to admins only', async () => {
     renderDialog(() => {}, { staff: true })
-    fireEvent.click(await screen.findByRole('button', { name: 'Invitations' }))
-    expect(screen.getByRole('heading', { name: 'Invitations' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('link', { name: 'Invitations' }))
+    expect(await screen.findByRole('heading', { name: 'Invitations' })).toBeInTheDocument()
   })
 
   it('hides invitations from everyone else', async () => {
     renderDialog()
-    await screen.findByRole('button', { name: 'Import' })
-    expect(screen.queryByRole('button', { name: 'Invitations' })).not.toBeInTheDocument()
+    await screen.findByRole('link', { name: 'Import' })
+    expect(screen.queryByRole('link', { name: 'Invitations' })).not.toBeInTheDocument()
   })
 
   it('hides the sample content section when the account has none', async () => {
     renderDialog()
-    await screen.findByRole('button', { name: 'Import' })
-    expect(screen.queryByRole('button', { name: 'Sample content' })).not.toBeInTheDocument()
+    await screen.findByRole('link', { name: 'Import' })
+    expect(screen.queryByRole('link', { name: 'Sample content' })).not.toBeInTheDocument()
   })
 
   it('hides the sample content section after its content is removed', async () => {
     renderDialog(() => {}, { hasSamples: true })
-    fireEvent.click(await screen.findByRole('button', { name: 'Sample content' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Sample content' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Remove sample content' }))
     const confirmation = await screen.findByRole('alertdialog', {
       name: 'Remove sample content?',
@@ -106,7 +116,7 @@ describe('SettingsDialog', () => {
     fireEvent.click(confirmation.querySelector('button.button-danger')!)
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Sample content' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Sample content' })).not.toBeInTheDocument()
       expect(screen.getByRole('heading', { name: 'Profile' })).toBeInTheDocument()
     })
   })
