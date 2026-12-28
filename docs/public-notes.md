@@ -23,9 +23,11 @@ keep working. Notes are **Public** (listed) unless their owner says otherwise.
   display name the first time they publish (`author` without one), and changed in Settings ›
   Profile. Lowercase letters, numbers and hyphens, 2 to 40, unique on the server; never the
   username, which is half of the login. Changing it breaks links to the old address.
-- Slugs are lowercase letters, numbers and hyphens, up to 80 characters, and unique among each
-  user's notes: two people can both have an `about`. A slug in use gets a number (`plan-2`);
-  one typed by hand that is in use is refused.
+- Slugs are lowercase letters, numbers, hyphens and periods, up to 80 characters, starting and
+  ending with a letter or number (`trip-plan`, `time.is`, `private-chat-v1.2.1`), and unique
+  among each user's notes: two people can both have an `about`. A slug in use gets a number
+  (`plan-2`); one typed by hand that is in use is refused. The slug made from a title has no
+  periods: type one in the page settings to keep an address like `time.is`.
 - `/p/<slug>`, the address notes had before handles, redirects to where the note is now while
   only one published note on the server has that slug.
 - A private note keeps its slug: making it public again brings back the same address, and no
