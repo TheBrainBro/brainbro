@@ -96,6 +96,7 @@ describe('visual Markdown', () => {
     ['a table', 'intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\noutro'],
     ['a table without outer pipes', 'a | b\n--|--\n1 | 2'],
     ['frontmatter', '---\ntitle: Trip\ntags: [a]\n---\n\nbody'],
+    ['frontmatter closed with dots', '---\r\ntitle: Trip\r\n...\r\nbody'],
     ['a link definition', 'see [the map][map]\n\n[map]: https://example.com'],
     ['a link definition in a quote', '> [map]: https://example.com'],
     ['a footnote', 'text[^1]\n\n[^1]: note'],
@@ -107,6 +108,8 @@ describe('visual Markdown', () => {
 
   it.each([
     ['dividers', '---\n\ntext\n\n---'],
+    ['an unclosed divider at the start', '---\ntitle: Trip'],
+    ['a divider after the first line', 'intro\n---\ntitle: Trip\n---'],
     ['a pipe in text', 'a | b'],
     ['escaped markers', '\\---\n\n\\--|--'],
     ['a link', '[map](https://example.com)'],
