@@ -1149,6 +1149,7 @@ export const es: Messages = {
     protected: 'Se usa Markdown para conservar el formato de esta nota.',
     blockHint: 'Escribe / para insertar bloques',
     blocks: 'Bloques básicos',
+    linkToNote: 'Enlazar una nota',
     addBlock: 'Añadir bloque debajo',
     moveBlock: 'Arrastra para mover o usa las flechas arriba y abajo',
     moveUp: 'Subir bloque',

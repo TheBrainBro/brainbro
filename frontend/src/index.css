@@ -597,6 +597,21 @@ h3 {
         @apply text-zinc-500 line-through;
       }
     }
+    /* `[[Title]]`: reads as a link; Mod-click opens the note. */
+    & .wikilink {
+      @apply underline decoration-zinc-400 underline-offset-2;
+      color: var(--md-link);
+    }
+    & .wikilink.ProseMirror-selectednode {
+      @apply rounded-sm bg-accent-100 dark:bg-accent-500/20;
+    }
+    /* Someone else's cursor, with their name above it. */
+    & .visual-remote-caret {
+      @apply pointer-events-none relative -mx-px border-l-2;
+    }
+    & .visual-remote-name {
+      @apply absolute bottom-full -left-0.5 rounded px-1 py-px font-sans text-[0.7rem] leading-tight font-normal tracking-normal whitespace-nowrap text-white;
+    }
     & .is-empty::before {
       content: attr(data-placeholder);
       @apply pointer-events-none float-left h-0 text-sm font-normal tracking-normal text-zinc-400;

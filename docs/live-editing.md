@@ -10,7 +10,10 @@ ever has to pick a version.
 Full-page notes open in the Tiptap visual editor. Type `/` at the start of a
 block to pick a heading, list, task, quote, code block or divider. Filter by
 typing, move with the arrow keys, press Enter to insert or Escape to dismiss.
-Select text for bold, italic, strikethrough or inline code.
+Select text for bold, italic, strikethrough or inline code. Type `[[` to link
+another note: pick its title from the list, or finish typing `[[Title]]`. A
+link reads as its text; Cmd-click (Ctrl-click) opens the note, and a link to no
+note shows muted.
 
 Hover a block to see **+** and the six-dot handle. On narrow screens the
 controls above the note follow the block you tap. **+** opens the same menu
@@ -20,8 +23,8 @@ When the first line is the note title, it stays at the top.
 
 Choose **Markdown** to edit the source directly. **Visual editor** switches
 back. The browser remembers your choice. If a note uses a feature such as
-`[[wikilinks]]`, attachments or Markdown that Tiptap cannot reproduce exactly,
-it opens in the source editor automatically, without changing that preference.
+attachments, embeds or Markdown that Tiptap cannot reproduce exactly, it opens
+in the source editor automatically, without changing that preference.
 Pasting or dropping a file also switches to source for the upload. Board cards
 use the compact source editor.
 
@@ -32,8 +35,11 @@ CRDT ([Yjs](https://yjs.dev)):
 
 - **Browser** (`frontend/src/notes/live.ts`): a `Y.Doc` per open note, bound to
   the same Markdown `Y.Text` in both editors. Tiptap applies local edits with
-  `LiveNote.setText` and maps incoming changes through the selection. CodeMirror
-  uses `y-codemirror.next` and shows remote cursors. The document is synced over a WebSocket
+  `LiveNote.setText` and maps incoming changes through the selection, parsing
+  again only the blocks around a change (`notes/visualMarkdown.ts`). CodeMirror
+  uses `y-codemirror.next`. Both editors show the others' cursors and publish
+  their own the same way, as positions in the Markdown, so people see each
+  other whichever editor they use. The document is synced over a WebSocket
   (`y-websocket`) and kept on the device in IndexedDB (`y-indexeddb`), so edits
   made offline merge when it reconnects. Undo (Cmd+Z) undoes this session's
   edits only.

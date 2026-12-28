@@ -43,7 +43,7 @@ export function forgetLiveNote(id: string) {
 }
 
 /** Where `before` and `after` start and stop differing, never inside a surrogate pair. */
-function differingRange(before: string, after: string) {
+export function differingRange(before: string, after: string) {
   const limit = Math.min(before.length, after.length)
   let start = 0
   while (start < limit && before[start] === after[start]) start++

@@ -1135,6 +1135,7 @@ export const en = {
     protected: 'Using Markdown to preserve this note’s formatting.',
     blockHint: 'Type / for blocks',
     blocks: 'Basic blocks',
+    linkToNote: 'Link to a note',
     addBlock: 'Add block below',
     moveBlock: 'Drag to move, or use the up and down arrow keys',
     moveUp: 'Move block up',

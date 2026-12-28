@@ -1,5 +1,6 @@
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom'
 import { posToDOMRect, type ChainedCommands, type Editor } from '@tiptap/core'
+import type { Transaction } from '@tiptap/pm/state'
 import {
   Bold,
   Code,
@@ -21,6 +22,8 @@ import { useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode, t
 import { createPortal } from 'react-dom'
 
 import { useT, type MessageKey } from '../i18n/i18n'
+import type { WikilinkStorage } from './visualWikilinks'
+import type { NoteTitle } from './wikilinks'
 
 type Action = {
   label: MessageKey
@@ -94,8 +97,9 @@ export function EditorMenus({ editor }: { editor: Editor }) {
   const [dismissed, setDismissed] = useState(false)
 
   useLayoutEffect(() => {
-    function update() {
-      setDismissed(false)
+    function update({ transaction }: { transaction: Transaction }) {
+      // Others' cursors and link colors don't bring back a menu the user closed.
+      if (transaction.docChanged || transaction.selectionSet) setDismissed(false)
       refresh()
     }
     editor.on('transaction', update)
@@ -126,6 +130,15 @@ export function EditorMenus({ editor }: { editor: Editor }) {
         </div>
       </Popup>
     )
+  }
+
+  const link = typedLink(editor)
+  if (link) {
+    const titles = (editor.storage as { wikilink?: WikilinkStorage }).wikilink?.titles?.titles ?? []
+    const options = suggestedTitles(titles, link.query)
+    return options.length ? (
+      <LinkMenu key={link.query} editor={editor} from={link.from} options={options} dismiss={() => setDismissed(true)} />
+    ) : null
   }
 
   const line = $from.parent.textContent
@@ -167,39 +180,15 @@ export function BlockMenu({ editor, items = BLOCKS, insert, dismiss }: BlockMenu
     }
   }
 
-  useLayoutEffect(() => {
-    const dom = insert?.trigger.current ?? editor.view.dom
-    function keydown(event: KeyboardEvent) {
-      if (event.isComposing) return
-      switch (event.key) {
-        case 'ArrowDown':
-          select((index + 1) % items.length)
-          break
-        case 'ArrowUp':
-          select((index + items.length - 1) % items.length)
-          break
-        case 'Escape':
-          dismiss()
-          break
-        case 'Enter':
-          choose(items[index])
-          break
-        default:
-          return
-      }
-      event.preventDefault()
-      event.stopPropagation()
-    }
-    // Keep focus and typing in the editor while announcing the active option.
-    dom.setAttribute('aria-controls', id)
-    dom.setAttribute('aria-activedescendant', id + '-' + index)
-    active.current?.scrollIntoView({ block: 'nearest' })
-    dom.addEventListener('keydown', keydown, true)
-    return () => {
-      dom.removeEventListener('keydown', keydown, true)
-      dom.removeAttribute('aria-controls')
-      dom.removeAttribute('aria-activedescendant')
-    }
+  useMenuKeys({
+    dom: insert?.trigger.current ?? editor.view.dom,
+    id,
+    index,
+    count: items.length,
+    active,
+    select,
+    choose: (i) => choose(items[i]),
+    dismiss,
   })
 
   return (
@@ -228,6 +217,138 @@ export function BlockMenu({ editor, items = BLOCKS, insert, dismiss }: BlockMenu
               <Icon className="size-4" aria-hidden="true" />
             </span>
             {t(label)}
+          </button>
+        ))}
+      </div>
+    </Popup>
+  )
+}
+
+type MenuKeys = {
+  dom: HTMLElement
+  id: string
+  index: number
+  count: number
+  active: RefObject<HTMLButtonElement | null>
+  select: (index: number) => void
+  choose: (index: number) => void
+  dismiss: () => void
+}
+
+/** Arrow keys, Enter and Escape drive a listbox while focus and typing stay in the editor. */
+function useMenuKeys({ dom, id, index, count, active, select, choose, dismiss }: MenuKeys) {
+  useLayoutEffect(() => {
+    function keydown(event: KeyboardEvent) {
+      if (event.isComposing) return
+      switch (event.key) {
+        case 'ArrowDown':
+          select((index + 1) % count)
+          break
+        case 'ArrowUp':
+          select((index + count - 1) % count)
+          break
+        case 'Escape':
+          dismiss()
+          break
+        case 'Enter':
+          choose(index)
+          break
+        default:
+          return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    // Keep focus and typing in the editor while announcing the active option.
+    dom.setAttribute('aria-controls', id)
+    dom.setAttribute('aria-activedescendant', id + '-' + index)
+    active.current?.scrollIntoView({ block: 'nearest' })
+    dom.addEventListener('keydown', keydown, true)
+    return () => {
+      dom.removeEventListener('keydown', keydown, true)
+      dom.removeAttribute('aria-controls')
+      dom.removeAttribute('aria-activedescendant')
+    }
+  })
+}
+
+// Titles a link can't hold: they would end it early.
+const UNLINKABLE = /[[\]|#\n]/
+// Shown at most: typing narrows them down.
+const SUGGESTED = 50
+
+/** The `[[` being typed before the caret, outside code. */
+function typedLink(editor: Editor) {
+  const { $from } = editor.state.selection
+  if ($from.parent.type.spec.code || editor.isActive('code')) return null
+  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
+  const match = /(?<!!)\[\[([^\]|#\n\ufffc]*)$/.exec(before)
+  return match ? { from: $from.pos - match[0].length, query: match[1] } : null
+}
+
+/** The note titles that match what is typed, those starting with it first. */
+function suggestedTitles(titles: NoteTitle[], query: string) {
+  const typed = query.trim().toLowerCase()
+  const seen = new Set<string>()
+  const starts: string[] = []
+  const contains: string[] = []
+  for (const { title } of titles) {
+    const key = title.toLowerCase()
+    if (seen.has(key) || UNLINKABLE.test(title) || !key.includes(typed)) continue
+    seen.add(key)
+    ;(key.startsWith(typed) ? starts : contains).push(title)
+  }
+  return [...starts, ...contains].slice(0, SUGGESTED)
+}
+
+type LinkMenuProps = { editor: Editor; from: number; options: string[]; dismiss: () => void }
+
+/** After `[[`, the notes to link to: picking one puts the link in. */
+function LinkMenu({ editor, from, options, dismiss }: LinkMenuProps) {
+  const t = useT()
+  const id = useId()
+  const [index, select] = useState(0)
+  const active = useRef<HTMLButtonElement>(null)
+
+  function choose(title: string) {
+    const { to } = editor.state.selection
+    // Over a `]]` already typed after the caret.
+    const end = editor.state.doc.textBetween(to, Math.min(to + 2, editor.state.selection.$to.end())) === ']]' ? to + 2 : to
+    editor
+      .chain()
+      .focus()
+      .insertContentAt({ from, to: end }, { type: 'wikilink', attrs: { target: title } })
+      .run()
+  }
+
+  useMenuKeys({
+    dom: editor.view.dom,
+    id,
+    index,
+    count: options.length,
+    active,
+    select,
+    choose: (i) => choose(options[i]),
+    dismiss,
+  })
+
+  return (
+    <Popup editor={editor}>
+      <div id={id} role="listbox" aria-label={t('editor.linkToNote')} className="max-h-[min(15rem,40dvh)] w-64 overflow-y-auto">
+        {options.map((title, i) => (
+          <button
+            key={title}
+            ref={i === index ? active : undefined}
+            type="button"
+            id={id + '-' + i}
+            role="option"
+            tabIndex={-1}
+            aria-selected={i === index}
+            onMouseEnter={() => select(i)}
+            onClick={() => choose(title)}
+            className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-sm aria-selected:bg-zinc-100 dark:aria-selected:bg-zinc-800"
+          >
+            {title}
           </button>
         ))}
       </div>
