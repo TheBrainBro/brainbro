@@ -253,10 +253,17 @@ describe('Visual note editor', () => {
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Bold' }))
     await waitFor(() => expect(server.text('n1')).toBe('**Trip** plan'))
-    server.edit('n1', (text) => text.insert(text.length, '!'))
-    await waitFor(() => expect(rich.getMarkdown()).toBe('**Trip** plan!'))
+    // Edit inside the formatted range as well as outside it. Undo must
+    // remove only the markers, never resurrect the original first letter.
+    server.edit('n1', (text) => {
+      text.delete(2, 1)
+      text.insert(2, 'G')
+      text.insert(text.length, '!')
+    })
+    await waitFor(() => expect(rich.getMarkdown()).toBe('**Grip** plan!'))
     fireEvent.keyDown(rich.view.dom, { key: 'z', ctrlKey: true })
-    await waitFor(() => expect(server.text('n1')).toBe('Trip plan!'))
+    await waitFor(() => expect(server.text('n1')).toBe('Grip plan!'))
+    expect(rich.getMarkdown()).toBe('Grip plan!')
     expect(patches).toEqual([])
   })
 

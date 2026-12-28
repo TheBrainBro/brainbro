@@ -1,3 +1,4 @@
+import { diffChars } from 'diff'
 import { useMemo, useSyncExternalStore } from 'react'
 import { IndexeddbPersistence, clearDocument } from 'y-indexeddb'
 import { WebsocketProvider } from 'y-websocket'
@@ -107,16 +108,33 @@ export class LiveNote {
 
   getSnapshot = () => this.state
 
-  /**
-   * Makes the text read `target`, changing only what differs: what was
-   * typed into a new note while it was being created and connected.
-   */
+  /** Keep the Yjs identities of unchanged characters, even between Markdown markers. */
   setText(target: string) {
-    const { start, removed, inserted } = differingRange(this.text.toString(), target)
+    const before = this.text.toString()
+    const { start, removed, inserted } = differingRange(before, target)
     if (!removed && !inserted) return
+
+    // Ordinary typing needs no diff. Bound the search for a wholesale rewrite,
+    // but a pair of formatting markers costs just a few edits even on long notes.
+    const changes = removed && inserted
+      ? diffChars(before.slice(start, start + removed), inserted, { maxEditLength: 1024 })
+      : undefined
     this.doc.transact(() => {
-      if (removed) this.text.delete(start, removed)
-      if (inserted) this.text.insert(start, inserted)
+      if (!changes) {
+        if (removed) this.text.delete(start, removed)
+        if (inserted) this.text.insert(start, inserted)
+        return
+      }
+      let at = start
+      for (const change of changes) {
+        // diffChars counts code points. Y.Text offsets are UTF-16 code units.
+        const size = change.value.length
+        if (change.removed) this.text.delete(at, size)
+        else {
+          if (change.added) this.text.insert(at, change.value)
+          at += size
+        }
+      }
     })
   }
 
