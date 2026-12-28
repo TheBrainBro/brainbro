@@ -1146,7 +1146,10 @@ export const es: Messages = {
   editor: {
     editMarkdown: 'Editar como Markdown',
     editVisually: 'Editar en modo visual',
-    protected: 'Se usa Markdown para conservar el formato de esta nota.',
+    editVisuallyTitle: '¿Editar esta nota en modo visual?',
+    editVisuallyLossy:
+      'El editor visual no puede conservar exactamente parte del formato de esta nota, así que lo reescribirá la próxima vez que escribas. Puedes recuperar la versión actual desde el historial.',
+    sourceOnly: 'Esta nota tiene imágenes, adjuntos o HTML que solo muestra el editor Markdown.',
     blockHint: 'Escribe / para insertar bloques',
     blocks: 'Bloques básicos',
     linkToNote: 'Enlazar una nota',

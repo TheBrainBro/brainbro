@@ -14,6 +14,15 @@ import { differingRange } from './live'
 
 const SEPARATOR = '\n\n'
 
+// Only the source editor shows these. Never interpret raw HTML or load a
+// remote image from the note in the browser.
+const SOURCE_ONLY = /!\[|^\s*:::|<\/?[a-z!]|^\[\^.+?\]:|\s"(?:card|embed)"\)/im
+
+/** Images, attachments, embeds, HTML or footnotes: the visual editor can't show them. */
+export function sourceOnly(body: string) {
+  return SOURCE_ONLY.test(body)
+}
+
 const rendered = new WeakMap<PMNode, { previous: PMNode | null; markdown: string }>()
 
 function blockMarkdown(editor: Editor, node: PMNode, previous: PMNode | null) {

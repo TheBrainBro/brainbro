@@ -1132,7 +1132,10 @@ export const en = {
   editor: {
     editMarkdown: 'Edit as Markdown',
     editVisually: 'Edit visually',
-    protected: 'Using Markdown to preserve this note’s formatting.',
+    editVisuallyTitle: 'Edit this note visually?',
+    editVisuallyLossy:
+      'The visual editor can’t keep some of this note’s formatting exactly, so it will rewrite it the next time you type. You can bring back the current version from History.',
+    sourceOnly: 'This note has images, attachments or HTML that only the Markdown editor shows.',
     blockHint: 'Type / for blocks',
     blocks: 'Basic blocks',
     linkToNote: 'Link to a note',

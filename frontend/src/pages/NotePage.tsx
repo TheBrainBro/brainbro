@@ -203,6 +203,16 @@ function NoteWorkspace({
     if (action === 'archive') goBack()
   }
 
+  // Some of the note's formatting has no visual form: the user decides whether to rewrite it.
+  async function editVisuallyAnyway() {
+    const confirmed = await confirm({
+      title: t('editor.editVisuallyTitle'),
+      message: t('editor.editVisuallyLossy'),
+      confirm: t('editor.editVisually'),
+    })
+    if (confirmed) editorSwitch.toggle()
+  }
+
   async function remove() {
     if (!noteId) return
     const confirmed = await confirm({
@@ -313,16 +323,22 @@ function NoteWorkspace({
                     {status === 'archived'
                       ? item(Inbox, t('note.moveToInbox'), archive)
                       : item(Archive, t('note.archive'), archive)}
-                    {editorChoice &&
-                      (editorChoice.mode === 'visual'
-                        ? item(CodeXml, t('editor.editMarkdown'), () => editorSwitch.toggle(), false, editorChoice.uploading)
-                        : item(
-                            TextCursorInput,
-                            t('editor.editVisually'),
-                            () => editorSwitch.toggle(),
-                            false,
-                            editorChoice.uploading || editorChoice.mode === 'protected',
-                          ))}
+                    {editorChoice?.mode === 'visual' &&
+                      item(CodeXml, t('editor.editMarkdown'), () => editorSwitch.toggle(), false, editorChoice.uploading)}
+                    {editorChoice && editorChoice.mode !== 'visual' && (
+                      <>
+                        {item(
+                          TextCursorInput,
+                          t('editor.editVisually'),
+                          editorChoice.mode === 'protected' ? editVisuallyAnyway : () => editorSwitch.toggle(),
+                          false,
+                          editorChoice.uploading || editorChoice.sourceOnly,
+                        )}
+                        {editorChoice.sourceOnly && (
+                          <p className="max-w-60 px-3 pb-1.5 text-xs text-zinc-500">{t('editor.sourceOnly')}</p>
+                        )}
+                      </>
+                    )}
                     {item(History, t('note.history'), () => setHistory(true))}
                     {item(FileDown, t('note.exportPdf'), () => setPrinting(true))}
                     <div className="my-1 h-px bg-zinc-200 dark:bg-zinc-800" />

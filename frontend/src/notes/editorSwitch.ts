@@ -4,7 +4,12 @@ import { useState, useSyncExternalStore } from 'react'
 export type EditorMode = 'visual' | 'markdown' | 'protected'
 
 /** Which editor the note is in, for the page's menu; null while no editor is up. */
-export type EditorChoice = { mode: EditorMode; uploading: boolean } | null
+export type EditorChoice = {
+  mode: EditorMode
+  uploading: boolean
+  /** Images, attachments or HTML: the visual editor can't show this note at all. */
+  sourceOnly: boolean
+} | null
 
 /** Lets the page switch the note's editor from its menu. */
 export class EditorSwitch {

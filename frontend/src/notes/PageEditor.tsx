@@ -1,12 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react'
 
-import { useT } from '../i18n/i18n'
 import type { EditorMode as Mode, EditorSwitch } from './editorSwitch'
 import { NoteEditor, type SourcePosition } from './NoteEditor'
 import { VisualEditor } from './VisualEditor'
+import { sourceOnly } from './visualMarkdown'
 
 const PREFERENCE = 'brainbro:note-editor'
-type Surface = { mode: Mode; initial: string; position?: SourcePosition }
+// `lossy`: in the visual editor although it rewrites some formatting, as the user chose.
+type Surface = { mode: Mode; initial: string; position?: SourcePosition; lossy?: boolean }
 
 function preferredMode(): Mode {
   try {
@@ -21,27 +22,29 @@ export function PageEditor({
   control,
   ...props
 }: ComponentProps<typeof NoteEditor> & { control?: EditorSwitch }) {
-  const t = useT()
-  const [{ mode, initial, position }, setSurface] = useState<Surface>(() => ({
+  const [{ mode, initial, position, lossy }, setSurface] = useState<Surface>(() => ({
     mode: preferredMode(),
     initial: props.initial ?? '',
   }))
   const [uploading, setUploading] = useState(false)
+  const [hasSourceOnly, setHasSourceOnly] = useState(() =>
+    sourceOnly(props.live?.text.toString() ?? props.initial ?? ''),
+  )
   const draft = useRef(initial)
   const flushRef = useRef<(() => void) | null>(null)
   const visual = mode === 'visual'
 
   function change(body: string) {
     draft.current = body
-    // Let the user retry after editing out an unsupported construct.
-    if (mode === 'protected') setSurface({ mode: 'markdown', initial: body })
+    setHasSourceOnly(sourceOnly(body))
     props.onChange?.(body)
   }
 
   function toggle() {
     flushRef.current?.()
     const next = visual ? 'markdown' : 'visual'
-    setSurface({ mode: next, initial: draft.current })
+    // From a note kept in Markdown, the user asked for the visual editor anyway.
+    setSurface({ mode: next, initial: draft.current, lossy: mode === 'protected' })
     try {
       localStorage.setItem(PREFERENCE, next)
     } catch {
@@ -50,21 +53,19 @@ export function PageEditor({
   }
 
   const switcher = useEffectEvent(toggle)
+  // What the page's menu can offer. Images, attachments or HTML keep the note in Markdown.
+  const locked = mode === 'protected' && hasSourceOnly
   useEffect(() => {
-    control?.attach({ mode, uploading }, mode === 'protected' || uploading ? null : switcher)
-  }, [control, mode, uploading])
+    control?.attach({ mode, uploading, sourceOnly: locked }, locked || uploading ? null : switcher)
+  }, [control, mode, uploading, locked])
   useEffect(() => () => control?.attach(null, null), [control])
 
   return (
     <div className="relative">
-      {mode === 'protected' && (
-        <p role="status" className="mb-3 text-xs text-zinc-500">
-          {t('editor.protected')}
-        </p>
-      )}
       {visual ? (
         <VisualEditor
           flushRef={flushRef}
+          lossy={lossy}
           initial={initial}
           live={props.live}
           firstLineIsTitle={props.firstLineIsTitle}

@@ -22,9 +22,13 @@ focus it and press ↑ or ↓. Lists, quotes and code blocks move as a unit.
 When the first line is the note title, it stays at the top.
 
 Choose **Edit as Markdown** in the note's **⋯** menu to edit the source
-directly; **Edit visually** switches back. The browser remembers your choice. If a note uses a feature such as
-attachments, embeds or Markdown that Tiptap cannot reproduce exactly, it opens
-in the source editor automatically, without changing that preference.
+directly; **Edit visually** switches back. The browser remembers your choice.
+A note with images, attachments, embeds or HTML opens in the source editor,
+without changing that preference: the menu says why. So does a note with
+Markdown the visual editor would write differently (`*` bullets, `__bold__`);
+**Edit visually** still opens it after a confirmation, and its formatting is
+rewritten the next time you type (History keeps the version before). Blank
+lines at the end of a note are kept as they are.
 Pasting or dropping a file also switches to source for the upload. Board cards
 use the compact source editor.
 
