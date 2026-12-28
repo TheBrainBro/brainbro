@@ -30,6 +30,7 @@ from .pages import (
     site_head_tags,
     site_initial,
 )
+from .publishing import SLUG_PATH
 from .sites import current_site, site_categories, site_notes, site_url
 from .views import (
     linked_notes,
@@ -46,7 +47,7 @@ DEFAULT_LANGUAGE = "en"
 DAY_FORMATS = {"en": "F j, Y", "es": r"j \d\e F \d\e Y"}
 STYLESHEET = re.compile(r'<link rel="stylesheet"[^>]*href="([^"]+)"')
 CATEGORY_PAGE = re.compile(r"c/(?P<slug>[a-z0-9-]+)/?")
-NOTE_PAGE = re.compile(r"(?P<slug>[a-z0-9-]+)/?")
+NOTE_PAGE = re.compile(rf"(?P<slug>{SLUG_PATH})/?")
 BRAND = mark_safe(
     '<a href="https://brainbro.app" class="font-medium hover:text-accent-700 '
     'dark:hover:text-accent-300">BrainBro</a>'

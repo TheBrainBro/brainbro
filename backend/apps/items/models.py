@@ -256,7 +256,8 @@ class Item(OwnedModel):
     # Notes only: published at `/@<handle>/<public_slug>` while `published_at`
     # is set (see `apps.public`). Slugs are unique per owner. Unpublished, a
     # note keeps its slug, so publishing it again brings back the same address.
-    public_slug = models.SlugField(max_length=80, null=True, blank=True)
+    # Not a SlugField: slugs can have periods (`apps.public.publishing.SLUG`).
+    public_slug = models.CharField(max_length=80, null=True, blank=True, db_index=True)
     published_at = models.DateTimeField(null=True, blank=True)
     # Unlisted (False): read at its address, but in no list, feed or sitemap,
     # and not indexed. Kept while private, for when it is published again.

@@ -49,6 +49,7 @@ from apps.items.views import PageSerializer, capture_text, page_settings, triage
 from apps.mcp.models import CaptureKey, capture_keys_since
 from apps.public.models import Redirect, Site
 from apps.public.publishing import (
+    SLUG_RULE,
     NotPublished,
     SlugTaken,
     UnknownImage,
@@ -1010,7 +1011,6 @@ def publication(note):
     }
 
 
-SLUG_RULE = "Use lowercase letters, numbers and hyphens."
 SLUG_TAKEN = (
     "slug: Another of the user's notes already has this address: pick another. "
     "Nothing was saved."
@@ -1933,7 +1933,7 @@ TOOLS = {
                 "slug": {
                     "type": "string",
                     "maxLength": 80,
-                    "description": "Lowercase letters, numbers and hyphens.",
+                    "description": SLUG_RULE,
                 },
                 "published_at": PUBLISHED_AT,
                 "listed": LISTED,
@@ -2002,7 +2002,11 @@ TOOLS = {
             arguments=UpdatePageArguments,
             schema={
                 "id": UUID,
-                "slug": {"type": "string", "maxLength": 80},
+                "slug": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": SLUG_RULE,
+                },
                 "title": {"type": "string", "maxLength": 200},
                 "description": {"type": "string", "maxLength": 300},
                 "image": {
