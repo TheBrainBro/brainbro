@@ -1,12 +1,11 @@
-import { CodeXml, TextCursorInput } from 'lucide-react'
-import { useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react'
 
 import { useT } from '../i18n/i18n'
+import type { EditorMode as Mode, EditorSwitch } from './editorSwitch'
 import { NoteEditor, type SourcePosition } from './NoteEditor'
 import { VisualEditor } from './VisualEditor'
 
 const PREFERENCE = 'brainbro:note-editor'
-type Mode = 'visual' | 'markdown' | 'protected'
 type Surface = { mode: Mode; initial: string; position?: SourcePosition }
 
 function preferredMode(): Mode {
@@ -18,7 +17,10 @@ function preferredMode(): Mode {
 }
 
 /** Both editors read the same Markdown. Only an explicit choice changes the next note. */
-export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
+export function PageEditor({
+  control,
+  ...props
+}: ComponentProps<typeof NoteEditor> & { control?: EditorSwitch }) {
   const t = useT()
   const [{ mode, initial, position }, setSurface] = useState<Surface>(() => ({
     mode: preferredMode(),
@@ -47,20 +49,19 @@ export function PageEditor(props: ComponentProps<typeof NoteEditor>) {
     }
   }
 
+  const switcher = useEffectEvent(toggle)
+  useEffect(() => {
+    control?.attach({ mode, uploading }, mode === 'protected' || uploading ? null : switcher)
+  }, [control, mode, uploading])
+  useEffect(() => () => control?.attach(null, null), [control])
+
   return (
     <div className="relative">
-      <div className="mb-3 flex min-h-8 items-center justify-end gap-2 text-xs text-zinc-500">
-        {mode === 'protected' && <span role="status">{t('editor.protected')}</span>}
-        <button
-          type="button"
-          className="button-ghost shrink-0"
-          disabled={uploading || mode === 'protected'}
-          onClick={toggle}
-        >
-          {visual ? <CodeXml className="size-4" /> : <TextCursorInput className="size-4" />}
-          {visual ? t('editor.source') : t('editor.visual')}
-        </button>
-      </div>
+      {mode === 'protected' && (
+        <p role="status" className="mb-3 text-xs text-zinc-500">
+          {t('editor.protected')}
+        </p>
+      )}
       {visual ? (
         <VisualEditor
           flushRef={flushRef}

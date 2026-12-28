@@ -1144,8 +1144,8 @@ export const es: Messages = {
     back: 'Volver',
   },
   editor: {
-    source: 'Markdown',
-    visual: 'Editor visual',
+    editMarkdown: 'Editar como Markdown',
+    editVisually: 'Editar en modo visual',
     protected: 'Se usa Markdown para conservar el formato de esta nota.',
     blockHint: 'Escribe / para insertar bloques',
     blocks: 'Bloques básicos',

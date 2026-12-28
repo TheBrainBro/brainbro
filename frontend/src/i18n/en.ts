@@ -1130,8 +1130,8 @@ export const en = {
     back: 'Back',
   },
   editor: {
-    source: 'Markdown',
-    visual: 'Visual editor',
+    editMarkdown: 'Edit as Markdown',
+    editVisually: 'Edit visually',
     protected: 'Using Markdown to preserve this note’s formatting.',
     blockHint: 'Type / for blocks',
     blocks: 'Basic blocks',

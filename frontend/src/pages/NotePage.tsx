@@ -2,6 +2,7 @@ import {
   Archive,
   Check,
   CloudOff,
+  CodeXml,
   Ellipsis,
   FileDown,
   FileQuestion,
@@ -9,6 +10,7 @@ import {
   History,
   Inbox,
   RotateCw,
+  TextCursorInput,
   Trash2,
   type LucideIcon,
 } from 'lucide-react'
@@ -29,6 +31,7 @@ import {
 } from '../items/api'
 import { undoTriage, useUndoAction } from '../items/triage'
 import { ApiError } from '../lib/api'
+import { useEditorSwitch, type EditorSwitch } from '../notes/editorSwitch'
 import { PageEditor } from '../notes/PageEditor'
 import { NotePrint } from '../notes/NotePrint'
 import { PageSettingsDialog } from '../notes/PageSettingsDialog'
@@ -161,6 +164,7 @@ function NoteWorkspace({
   const [printing, setPrinting] = useState(false)
   const [history, setHistory] = useState(false)
   const [pageSettings, setPageSettings] = useState(false)
+  const [editorSwitch, editorChoice] = useEditorSwitch()
 
   const current = latest ?? initial
   const status = current?.status
@@ -280,13 +284,20 @@ function NoteWorkspace({
               )}
             >
               {(close) => {
-                const item = (icon: LucideIcon, label: string, run: () => void, danger = false) => {
+                const item = (
+                  icon: LucideIcon,
+                  label: string,
+                  run: () => void,
+                  danger = false,
+                  disabled = false,
+                ) => {
                   const Icon = icon
                   return (
                     <button
                       type="button"
                       role="menuitem"
-                      className={`menu-item ${danger ? 'text-red-600 dark:text-red-400' : ''}`}
+                      disabled={disabled}
+                      className={`menu-item disabled:opacity-50 ${danger ? 'text-red-600 dark:text-red-400' : ''}`}
                       onClick={() => {
                         close()
                         run()
@@ -302,6 +313,16 @@ function NoteWorkspace({
                     {status === 'archived'
                       ? item(Inbox, t('note.moveToInbox'), archive)
                       : item(Archive, t('note.archive'), archive)}
+                    {editorChoice &&
+                      (editorChoice.mode === 'visual'
+                        ? item(CodeXml, t('editor.editMarkdown'), () => editorSwitch.toggle(), false, editorChoice.uploading)
+                        : item(
+                            TextCursorInput,
+                            t('editor.editVisually'),
+                            () => editorSwitch.toggle(),
+                            false,
+                            editorChoice.uploading || editorChoice.mode === 'protected',
+                          ))}
                     {item(History, t('note.history'), () => setHistory(true))}
                     {item(FileDown, t('note.exportPdf'), () => setPrinting(true))}
                     <div className="my-1 h-px bg-zinc-200 dark:bg-zinc-800" />
@@ -355,12 +376,14 @@ function NoteWorkspace({
       {live ? (
         <LiveNoteEditor
           live={live}
+          control={editorSwitch}
           handover={newNote?.saver}
           item={latest ?? initial}
           onUploadError={(message) => toast({ message, tone: 'error' })}
         />
       ) : newNote ? (
         <PageEditor
+          control={editorSwitch}
           initial={newNote.saver.body}
           autoFocus
           firstLineIsTitle
@@ -428,11 +451,13 @@ function NoteTitleInput({ item, onError }: { item: Item; onError: (error: Error)
  */
 function LiveNoteEditor({
   live,
+  control,
   handover,
   item,
   onUploadError,
 }: {
   live: LiveNote
+  control: EditorSwitch
   handover?: NoteSaver<Item>
   item: Item | null | undefined
   onUploadError: (message: string) => void
@@ -445,6 +470,7 @@ function LiveNoteEditor({
   return (
     <PageEditor
       live={live}
+      control={control}
       autoFocus
       firstLineIsTitle={!item?.title}
       images={item?.images}

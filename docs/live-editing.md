@@ -21,8 +21,8 @@ to insert below that block. Drag the handle to a line between blocks, or
 focus it and press ↑ or ↓. Lists, quotes and code blocks move as a unit.
 When the first line is the note title, it stays at the top.
 
-Choose **Markdown** to edit the source directly. **Visual editor** switches
-back. The browser remembers your choice. If a note uses a feature such as
+Choose **Edit as Markdown** in the note's **⋯** menu to edit the source
+directly; **Edit visually** switches back. The browser remembers your choice. If a note uses a feature such as
 attachments, embeds or Markdown that Tiptap cannot reproduce exactly, it opens
 in the source editor automatically, without changing that preference.
 Pasting or dropping a file also switches to source for the upload. Board cards
