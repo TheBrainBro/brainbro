@@ -1151,7 +1151,7 @@ export const es: Messages = {
     editVisuallyTitle: '¿Editar esta nota en modo visual?',
     editVisuallyLossy:
       'El editor visual no puede conservar exactamente parte del formato de esta nota, así que lo reescribirá la próxima vez que escribas. Puedes recuperar la versión actual desde el historial.',
-    sourceOnly: 'Esta nota tiene imágenes, adjuntos o HTML que solo muestra el editor Markdown.',
+    sourceOnly: 'Esta nota tiene imágenes, adjuntos, tablas o HTML que solo muestra el editor Markdown.',
     blockHint: 'Escribe / para insertar bloques',
     blocks: 'Bloques básicos',
     linkToNote: 'Enlazar una nota',

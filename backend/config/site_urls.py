@@ -18,7 +18,7 @@ urlpatterns = [
     path("robots.txt", feeds.robots, name="site-robots"),
     # The index, a note at its slug, and a category at `/c/<slug>`.
     re_path(
-        r"^(?P<path>c/[a-z0-9-]+|[a-z0-9.-]*)/?$",
+        r"^(?P<path>c/[a-z0-9-]+|[a-z0-9._-]*)/?$",
         site_pages.site_page,
         name="site-page",
     ),

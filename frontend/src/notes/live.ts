@@ -154,10 +154,13 @@ export class LiveNote {
 
   getSnapshot = () => this.state
 
-  /** Map local edits over any Y.Text changes that arrived since the last paint. */
-  setText(target: string, before = this.text.toString(), incoming?: ChangeDesc) {
+  /**
+   * Map local edits over any Y.Text changes that arrived since the last paint.
+   * Returns the local edits, from `before` to `target`: null when there are none.
+   */
+  setText(target: string, before = this.text.toString(), incoming?: ChangeDesc): ChangeDesc | null {
     const local = textChanges(before, target)
-    if (local.empty) return
+    if (local.empty) return null
     const changes = incoming ? local.map(incoming) : local
     this.doc.transact(() => {
       changes.iterChanges((from, to, at, _end, inserted) => {
@@ -165,6 +168,7 @@ export class LiveNote {
         if (inserted.length) this.text.insert(at, inserted.toString())
       })
     })
+    return local.desc
   }
 
   private update = () => {

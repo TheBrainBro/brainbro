@@ -1,11 +1,8 @@
 import { Editor } from '@tiptap/core'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { Markdown } from '@tiptap/markdown'
-import StarterKit from '@tiptap/starter-kit'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { blocksOf, patchDocument, positionMap } from './visualMarkdown'
-import { Wikilink } from './visualWikilinks'
+import { blocksOf, keepsText, patchDocument, positionMap, sourceOnly } from './visualMarkdown'
+import { markdownExtensions } from './visualSchema'
 
 const NOTE = [
   '# Trip',
@@ -24,13 +21,7 @@ let editors: Editor[] = []
 function editorWith(body: string) {
   const editor = new Editor({
     element: document.createElement('div'),
-    extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: false }, underline: false, trailingNode: false }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Markdown,
-      Wikilink,
-    ],
+    extensions: markdownExtensions(),
   })
   editors.push(editor)
   editor.commands.setContent(editor.markdown!.parse(body))
@@ -99,5 +90,37 @@ describe('visual Markdown', () => {
   it("won't map Markdown the document doesn't read as", () => {
     const editor = editorWith(NOTE)
     expect(positionMap(editor, editor.state.doc, NOTE + ' changed')).toBeNull()
+  })
+
+  it.each([
+    ['a table', 'intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\noutro'],
+    ['a table without outer pipes', 'a | b\n--|--\n1 | 2'],
+    ['frontmatter', '---\ntitle: Trip\ntags: [a]\n---\n\nbody'],
+    ['frontmatter closed with dots', '---\r\ntitle: Trip\r\n...\r\nbody'],
+    ['a link definition', 'see [the map][map]\n\n[map]: https://example.com'],
+    ['a link definition in a quote', '> [map]: https://example.com'],
+    ['a footnote', 'text[^1]\n\n[^1]: note'],
+    ['an image', '![Map](attachments/map.png)'],
+    ['HTML', 'a <kbd>b</kbd>'],
+  ])('keeps a note with %s in Markdown', (_case, body) => {
+    expect(sourceOnly(body)).toBe(true)
+  })
+
+  it.each([
+    ['dividers', '---\n\ntext\n\n---'],
+    ['an unclosed divider at the start', '---\ntitle: Trip'],
+    ['a divider after the first line', 'intro\n---\ntitle: Trip\n---'],
+    ['a pipe in text', 'a | b'],
+    ['escaped markers', '\\---\n\n\\--|--'],
+    ['a link', '[map](https://example.com)'],
+  ])('shows %s visually', (_case, body) => {
+    expect(sourceOnly(body)).toBe(false)
+  })
+
+  it('tells a rewrite of the syntax from one that drops text', () => {
+    expect(keepsText('* one\n* two\n\n__bold__ &amp; [X]', '- one\n- two\n\n**bold** & \\[x\\]')).toBe(true)
+    expect(keepsText('Heading\n===', '# Heading')).toBe(true)
+    expect(keepsText('intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\noutro', 'intro\n\noutro')).toBe(false)
+    expect(keepsText('see [x][r]\n\n[r]: https://a.com', 'see [x](https://a.com)')).toBe(false)
   })
 })

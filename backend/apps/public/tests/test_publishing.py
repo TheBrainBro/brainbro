@@ -18,6 +18,11 @@ def test_the_slug_comes_from_the_title(user):
     assert suggested_slug(note(user, title="Café & Trip plan!")) == "cafe-trip-plan"
 
 
+def test_underscores_in_the_title_become_hyphens(user):
+    assert suggested_slug(note(user, title="my_note title")) == "my-note-title"
+    assert suggested_slug(note(user, title="Notes on __init__")) == "notes-on-init"
+
+
 def test_an_untitled_note_s_slug_comes_from_its_body(user):
     assert suggested_slug(note(user, body="# Reading list\nmore")) == "reading-list"
 

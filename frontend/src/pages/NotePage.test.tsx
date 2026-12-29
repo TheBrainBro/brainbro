@@ -501,7 +501,7 @@ describe('Visual note editor', () => {
     renderAt('/notes/n1')
     await editor()
     expect(await editorSwitch('Edit visually')).toBeDisabled()
-    expect(screen.getByText('This note has images, attachments or HTML that only the Markdown editor shows.')).toBeInTheDocument()
+    expect(screen.getByText('This note has images, attachments, tables or HTML that only the Markdown editor shows.')).toBeInTheDocument()
   })
 
   it('writes task checkboxes back to Markdown', async () => {
@@ -565,6 +565,85 @@ describe('Visual note editor', () => {
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Note' })).not.toHaveClass('visual-note'))
     expect((await editor()).state.doc.toString()).toBe('Plan' + attachment)
     expect(server.text('n1')).toBe('Plan' + attachment)
+    // Why it can't go back stays up to date, although the visual editor never called onChange.
+    expect(await editorSwitch('Edit visually')).toBeDisabled()
+  })
+
+  it('waits for a half-typed remote change to read back, keeping both edits', async () => {
+    items = [makeItem({ id: 'n1', body: 'Plan' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    server.edit('n1', (text) => text.insert(4, ' **bo'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    expect(rich.view.dom).toHaveClass('visual-note')
+    expect(rich.isEditable).toBe(true)
+    // A local edit meanwhile lands next to theirs, without overwriting it.
+    act(() => { rich.commands.insertContentAt(1, 'My ') })
+    await waitFor(() => expect(server.text('n1')).toBe('My Plan **bo'))
+    server.edit('n1', (text) => text.insert(text.length, 'ld**'))
+    await waitFor(() => expect(rich.view.dom.querySelector('strong')).toHaveTextContent('bold'))
+    expect(server.text('n1')).toBe('My Plan **bold**')
+    expect(rich.getMarkdown()).toBe('My Plan **bold**')
+  })
+
+  it('never rewrites a half-typed remote change in a note edited visually anyway', async () => {
+    items = [makeItem({ id: 'n1', body: MARKDOWN })]
+    renderAt('/notes/n1')
+    await editor()
+    fireEvent.click(await editorSwitch('Edit visually'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Edit this note visually?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit visually' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveClass('visual-note'))
+    const rich = await visualEditor()
+    server.edit('n1', (text) => text.insert('# Title'.length, ' **bo'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    expect(rich.getMarkdown()).toMatch(/^# Title\n/)
+    act(() => { rich.commands.insertContentAt(rich.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'More' }] }) })
+    await waitFor(() => expect(server.text('n1')).toContain('More'))
+    expect(server.text('n1')).toContain('# Title **bo\n')
+    server.edit('n1', (text) => text.insert(text.toString().indexOf('**bo') + 4, 'ld**'))
+    await waitFor(() => expect(rich.view.dom.querySelector('h1 strong')).toHaveTextContent('bold'))
+    expect(server.text('n1')).toBe(rich.getMarkdown() + '\n')
+  })
+
+  it('moves to Markdown at the same place when a remote change never reads back', async () => {
+    items = [makeItem({ id: 'n1', body: 'Plan more' })]
+    renderAt('/notes/n1')
+    const rich = await visualEditor()
+    // The caret after "Pl".
+    act(() => { rich.commands.setTextSelection(3) })
+    server.edit('n1', (text) => text.insert(0, '* '))
+    await waitFor(
+      () => expect(screen.queryByRole('textbox', { name: 'Note' })).not.toHaveClass('visual-note'),
+      { timeout: 5000 },
+    )
+    const view = await editor()
+    expect(view.state.doc.toString()).toBe('* Plan more')
+    expect(view.state.selection.main.head).toBe(4)
+    expect(server.text('n1')).toBe('* Plan more')
+  }, 10000)
+
+  it('keeps a note with a table in Markdown without offering the visual editor', async () => {
+    const body = 'intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\noutro'
+    items = [makeItem({ id: 'n1', body })]
+    renderAt('/notes/n1')
+    expect((await editor()).state.doc.toString()).toBe(body)
+    expect(await editorSwitch('Edit visually')).toBeDisabled()
+  })
+
+  it('hands a note edited visually anyway to Markdown when a table arrives', async () => {
+    items = [makeItem({ id: 'n1', body: MARKDOWN })]
+    renderAt('/notes/n1')
+    await editor()
+    fireEvent.click(await editorSwitch('Edit visually'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Edit this note visually?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit visually' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Note' })).toHaveClass('visual-note'))
+    const table = '| a | b |\n|---|---|\n| 1 | 2 |\n\n'
+    server.edit('n1', (text) => text.insert(0, table))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Note' })).not.toHaveClass('visual-note'))
+    expect((await editor()).state.doc.toString()).toBe(table + MARKDOWN)
+    expect(server.text('n1')).toBe(table + MARKDOWN)
   })
 
   it('turns a wikilink pasted over a selection into a link', async () => {

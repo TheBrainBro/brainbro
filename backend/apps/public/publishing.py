@@ -25,7 +25,8 @@ MAX_SLUG = 80
 # one at either end or two in a row, so never `.`, `..` or a hidden file.
 SLUG = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
 # What a slug in a URL looks like, for the routes: the lookup is the exact check.
-SLUG_PATH = r"[a-z0-9.-]+"
+# Underscores too: addresses suggested before 1.5.0 kept them (`my_note-title`).
+SLUG_PATH = r"[a-z0-9._-]+"
 SLUG_RULE = (
     "Use lowercase letters, numbers, hyphens and periods, starting and ending "
     "with a letter or number."
@@ -87,7 +88,8 @@ def owner_slugs(note):
 def suggested_slug(note):
     """Its title as an address (`Trip plan` is `trip-plan`), free among its owner's."""
     title = note.title or note_title(note.body)
-    base = slugify(title)[:MAX_SLUG].strip("-") or "note"
+    # `slugify` keeps underscores, which a slug can't have: hyphens instead.
+    base = re.sub(r"[_-]+", "-", slugify(title))[:MAX_SLUG].strip("-") or "note"
     taken = set(
         owner_slugs(note)
         .filter(public_slug__startswith=base)

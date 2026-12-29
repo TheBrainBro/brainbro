@@ -253,3 +253,15 @@ def test_an_old_address_can_lead_to_a_slug_with_periods(client, user, blog, writ
 
 def test_a_head_request_answers(client, blog):
     assert client.head("/", HTTP_HOST=BLOG).status_code == 200
+
+
+def test_a_post_published_with_an_underscore_is_at_the_root(
+    client, user, blog, writing
+):
+    item = publish(note(user, "Time", "What time it is.", writing))
+    Item.objects.filter(pk=item.pk).update(public_slug="my_note-title")
+
+    response = get(client, "/my_note-title")
+
+    assert response.status_code == 200
+    assert "What time it is." in response.content.decode()

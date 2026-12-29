@@ -23,11 +23,12 @@ When the first line is the note title, it stays at the top.
 
 Choose **Edit as Markdown** in the note's **⋯** menu to edit the source
 directly; **Edit visually** switches back. The browser remembers your choice.
-A note with images, attachments, embeds or HTML opens in the source editor,
-without changing that preference: the menu says why. So does a note with
-Markdown the visual editor would write differently (`*` bullets, `__bold__`);
-**Edit visually** still opens it after a confirmation, and its formatting is
-rewritten the next time you type (History keeps the version before). Blank
+A note with images, attachments, embeds, HTML, tables, footnotes, link
+definitions or frontmatter opens in the source editor, without changing that
+preference: the menu says why. So does a note with Markdown the visual editor
+would write differently (`*` bullets, `__bold__`); **Edit visually** still
+opens it after a confirmation, and its formatting is rewritten the next time
+you type (History keeps the version before), but never its text. Blank
 lines at the end of a note are kept as they are.
 Pasting or dropping a file also switches to source for the upload. Board cards
 use the compact source editor.
@@ -42,7 +43,11 @@ CRDT ([Yjs](https://yjs.dev)):
   animation frame. It reuses unchanged blocks and parses the blocks around
   incoming changes, checking the result against the full Markdown. If both
   editors write in the same frame, `LiveNote.setText` maps the local edits
-  over the incoming changes before applying them to `Y.Text`. Saving, switching
+  over the incoming changes before applying them to `Y.Text`. An incoming
+  change that doesn't read back yet (someone typing `**` in Markdown) waits
+  the same way, with local edits mapped over it, until a later one does; after
+  a few seconds without one, the note moves to the Markdown editor at the same
+  place. Saving, switching
   editors and leaving the page flush pending edits immediately. CodeMirror
   uses `y-codemirror.next`. Both editors show the others' cursors and publish
   their own the same way, as positions in the Markdown, so people see each
