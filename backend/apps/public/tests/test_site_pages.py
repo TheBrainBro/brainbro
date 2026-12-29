@@ -228,5 +228,40 @@ def test_old_addresses_still_redirect(client, user, blog):
     assert response["Location"] == "/new"
 
 
+def test_a_post_at_a_slug_with_periods_is_at_the_root(client, user, blog, writing):
+    publish(note(user, "Time", "What time it is.", writing), "time.is")
+
+    response = get(client, "/time.is")
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "What time it is." in html
+    assert f'<link rel="canonical" href="https://{BLOG}/time.is"' in html
+
+
+def test_an_old_address_can_lead_to_a_slug_with_periods(client, user, blog, writing):
+    publish(note(user, "Chat", "Notes.", writing), "private-chat-v1.2.1")
+    Redirect.objects.create(
+        owner=user, site=blog, path="/v1.2.1", target="/private-chat-v1.2.1"
+    )
+
+    response = get(client, "/v1.2.1")
+
+    assert response.status_code == 301
+    assert get(client, response["Location"]).status_code == 200
+
+
 def test_a_head_request_answers(client, blog):
     assert client.head("/", HTTP_HOST=BLOG).status_code == 200
+
+
+def test_a_post_published_with_an_underscore_is_at_the_root(
+    client, user, blog, writing
+):
+    item = publish(note(user, "Time", "What time it is.", writing))
+    Item.objects.filter(pk=item.pk).update(public_slug="my_note-title")
+
+    response = get(client, "/my_note-title")
+
+    assert response.status_code == 200
+    assert "What time it is." in response.content.decode()

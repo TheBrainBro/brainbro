@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { useMarkWelcomeSeen, useSession } from '../auth/session'
@@ -22,38 +22,63 @@ import { ShortcutsDialog } from '../ui/ShortcutsDialog'
 import { WhatsNew } from '../updates/WhatsNew'
 import { ViewerProvider } from '../viewer/ViewerProvider'
 import { AboutDialog } from './AboutDialog'
+import { dialogState, nextDialogState, type AccountDialog } from './accountDialog'
 import { TopBar } from './TopBar'
 
+type LayoutProps = { dialog: AccountDialog }
+
 /** The top bar over the page; on phones, a capture button within thumb's reach. */
-export function AppLayout() {
+export function AppLayout({ dialog }: LayoutProps) {
   return (
     <TutorialProvider>
-      <AppLayoutContent />
+      <AppLayoutContent dialog={dialog} />
     </TutorialProvider>
   )
 }
 
-function AppLayoutContent() {
+function AppLayoutContent({ dialog }: LayoutProps) {
   const t = useT()
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   const navigate = useNavigate()
   // Where it would only get in the way: capturing already, or writing.
   const capturing = pathname === '/capture' || pathname.startsWith('/notes/')
   const [shortcuts, setShortcuts] = useState(false)
   const [searching, setSearching] = useState(false)
-  // Open on a page of its own, or on the first one (true).
-  const [settings, setSettings] = useState<string | boolean>(false)
-  const [about, setAbout] = useState(false)
-  // The first visit opens on the welcome screen; the account menu brings it back.
   const { data: session } = useSession()
-  const markWelcomeSeen = useMarkWelcomeSeen()
+  const { mutate: markWelcomeSeen } = useMarkWelcomeSeen()
   const tutorial = useTutorial()
-  const [welcome, setWelcome] = useState(() => session?.welcome_seen === false)
   const queryClient = useQueryClient()
-  const closeWelcome = () => {
-    if (!session?.welcome_seen) markWelcomeSeen.mutate()
-    setWelcome(false)
+
+  function closeDialog() {
+    // The tutorial may ask to close Settings when no dialog is open: stay on the page.
+    if (!dialog) return
+    if (dialog.state) navigate(-dialog.state.depth)
+    else navigate('/', { replace: true })
   }
+
+  // The tour's panel stays usable over a dialog.
+  function openAssistants() {
+    navigate('/settings/assistants', { state: nextDialogState(location, dialog) })
+  }
+
+  // Only offer the tour on entry, and never over an explicit dialog link.
+  const firstVisit = useRef(!dialog && session?.welcome_seen === false)
+  useEffect(() => {
+    if (!firstVisit.current) return
+    firstVisit.current = false
+    navigate('/getting-started', { state: dialogState(location) })
+  }, [location, navigate])
+
+  // Browser Back dismisses a dialog just like Escape or the close button.
+  const previous = useRef(dialog?.name)
+  useEffect(() => {
+    if (previous.current === 'getting-started' && !dialog && session?.welcome_seen === false) {
+      markWelcomeSeen()
+    }
+    if (previous.current === 'settings' && !dialog) tutorial.complete('assistant')
+    previous.current = dialog?.name
+  }, [dialog, session?.welcome_seen, markWelcomeSeen, tutorial])
 
   // What changes elsewhere (other devices, assistants) shows up here as it happens.
   useEffect(() => followChanges(queryClient), [queryClient])
@@ -85,16 +110,14 @@ function AppLayoutContent() {
             {/* Phones show it in the tour pill's corner: one at a time. */}
             {!tutorial.minimized && <WhatsNew />}
             <TutorialGuide
-              onOpenAssistants={() => setSettings('assistants')}
-              onCloseSettings={() => setSettings(false)}
+              onOpenAssistants={openAssistants}
+              onCloseSettings={closeDialog}
             />
-            <div className="flex h-full flex-col">
+            {/* Editors that finish loading behind a dialog must not take focus from it. */}
+            <div className="flex h-full flex-col" inert={dialog !== null}>
               <TopBar
                 onSearch={() => setSearching(true)}
                 onShortcuts={() => setShortcuts(true)}
-                onWelcome={() => setWelcome(true)}
-                onSettings={() => setSettings(true)}
-                onAbout={() => setAbout(true)}
               />
               {/* Inbox, Archive and Deleted keep the scrollbar's space, so switching tabs doesn't shift them. */}
               <main className="min-h-0 min-w-0 flex-1 overflow-auto has-[.keep-gutter]:[scrollbar-gutter:stable]">
@@ -111,28 +134,18 @@ function AppLayoutContent() {
               )}
             </div>
             {searching && <SearchPalette onClose={() => setSearching(false)} />}
-            {settings && (
-              <SettingsDialog
-                page={typeof settings === 'string' ? settings : undefined}
-                onClose={() => {
-                  setSettings(false)
-                  // Closing it is the tutorial's "done here" too.
-                  tutorial.complete('assistant')
-                }}
-              />
+            {dialog?.name === 'settings' && (
+              <SettingsDialog page={dialog.page} state={dialog.state} onClose={closeDialog} />
             )}
-            {about && <AboutDialog onClose={() => setAbout(false)} />}
-            {welcome && (
+            {dialog?.name === 'about' && <AboutDialog onClose={closeDialog} />}
+            {dialog?.name === 'getting-started' && (
               <WelcomeDialog
-                onClose={closeWelcome}
+                onClose={closeDialog}
                 onTour={() => {
-                  closeWelcome()
+                  closeDialog()
                   tutorial.start()
                 }}
-                onExamples={() => {
-                  closeWelcome()
-                  navigate('/')
-                }}
+                onExamples={() => navigate('/', { replace: true })}
               />
             )}
             {shortcuts && (

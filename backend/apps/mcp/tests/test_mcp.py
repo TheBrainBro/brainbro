@@ -240,15 +240,18 @@ def test_tools_are_listed_with_their_schemas(mcp):
         "verify_blog",
         "list_blog_posts",
         "set_redirects",
+        "delete_redirects",
         "list_redirects",
         "import_file",
     }
     assert tools["capture"]["inputSchema"]["required"] == ["text"]
+    # A URL or a file from the conversation.
+    assert tools["import_file"]["inputSchema"]["required"] == []
     assert tools["get_item"]["annotations"]["readOnlyHint"] is True
     destructive = {
         name for name, tool in tools.items() if tool["annotations"]["destructiveHint"]
     }
-    assert destructive == {"delete"}
+    assert destructive == {"delete", "delete_redirects"}
     # Appending twice adds twice.
     assert tools["edit_note"]["annotations"]["idempotentHint"] is False
 
@@ -1131,6 +1134,15 @@ def test_publish_a_note_at_a_slug(call, user):
     assert result["public_url"].endswith("/japan")
 
 
+def test_publish_a_note_at_a_slug_with_periods(call, user):
+    item = note(user, "Chat")
+
+    result = structured(call("publish_note", id=str(item.id), slug="chat-v1.2.1"))
+
+    assert result["slug"] == "chat-v1.2.1"
+    assert result["public_url"].endswith("/@author/chat-v1.2.1")
+
+
 def test_a_slug_is_used_once_and_must_be_one(call, user):
     publish(note(user, "Other"), "japan")
     item = note(user, "Trip plan")
@@ -1431,9 +1443,11 @@ def test_no_tool_deletes_a_blog(mcp):
     response = mcp({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 
     names = {tool["name"] for tool in response.json()["result"]["tools"]}
-    # `delete` takes items, never a blog.
-    assert not any("delete" in name or "remove" in name for name in names - {"delete"})
+    # `delete` takes items, and `delete_redirects` a blog's paths: never a blog.
+    others = names - {"delete", "delete_redirects"}
+    assert not any("delete" in name or "remove" in name for name in others)
     assert TOOLS["delete"].arguments is DeleteArguments
+    assert set(TOOLS["delete_redirects"].arguments().fields) == {"id", "paths"}
 
 
 # Moving a blog in
@@ -1565,6 +1579,9 @@ def test_someone_else_s_blog_posts_are_out_of_reach(call, other_user):
         )
     )
     assert not Redirect.objects.exists()
+    Redirect.objects.create(owner=other_user, site=site, path="/a", target="/b")
+    assert "No blog" in failure(call("delete_redirects", id=str(site.id), paths=["/a"]))
+    assert Redirect.objects.count() == 1
 
 
 def test_set_and_list_redirects(call, user, blog):
@@ -1635,6 +1652,37 @@ def test_a_published_post_s_address_can_t_redirect(call, user, blog):
             redirects=[{"from_path": "/viaje-a-viena", "to": "/other"}],
         )
     )
+
+
+def test_delete_redirects(call, user, blog):
+    for path in ("/a", "/b", "/Café", "/keep"):
+        Redirect.objects.create(owner=user, site=blog, path=path, target="/new")
+
+    result = structured(
+        call(
+            "delete_redirects",
+            id=str(blog.id),
+            paths=["/a/", f"https://{BLOG}/Caf%C3%A9?ref=x", "/missing", "/a"],
+        )
+    )
+
+    assert result["deleted"] == ["/a", "/Café"]
+    assert result["not_found"] == ["/missing"]
+    assert set(Redirect.objects.values_list("path", flat=True)) == {"/b", "/keep"}
+    # Again, safely: nothing left to delete there.
+    again = structured(call("delete_redirects", id=str(blog.id), paths=["/a", "/b"]))
+    assert again["deleted"] == ["/b"]
+    assert again["not_found"] == ["/a"]
+    assert list(Redirect.objects.values_list("path", flat=True)) == ["/keep"]
+
+
+def test_delete_redirects_is_all_or_none(call, user, blog):
+    Redirect.objects.create(owner=user, site=blog, path="/a", target="/new")
+
+    result = call("delete_redirects", id=str(blog.id), paths=["/a", "/" + "x" * 2048])
+
+    assert failure(result)
+    assert Redirect.objects.count() == 1
 
 
 PNG = "https://teletype.example/files/photo.png"
@@ -1812,6 +1860,131 @@ def test_what_isn_t_imported(call, web, answer, error):
 
 def test_only_web_addresses_are_imported(call, web):
     assert "url" in failure(call("import_file", url="ftp://example.com/a.png"))
+
+
+CHAT_FILE = {
+    "download_url": "https://files.example/download/abc?sig=1",
+    "file_id": "file_abc",
+    "mime_type": "image/png",
+    "file_name": "cover.png",
+}
+
+
+def test_import_a_file_from_the_conversation(call, user, web):
+    web[CHAT_FILE["download_url"]] = png()
+
+    result = structured(call("import_file", file=CHAT_FILE))
+
+    image = NoteImage.objects.get()
+    assert result["src"] == f"attachments/{image.id}.png"
+    assert result["filename"] == "cover.png"
+    # Its address is temporary: it is known by its id instead.
+    assert result["source_url"] is None
+    assert image.metadata["chat_file_id"] == "file_abc"
+
+
+def test_the_same_file_twice_is_one_image(call, user, web):
+    web[CHAT_FILE["download_url"]] = png()
+
+    first = structured(call("import_file", file=CHAT_FILE))
+    again = structured(call("import_file", file=CHAT_FILE))
+
+    assert first["src"] == again["src"]
+    assert web["asked"] == [CHAT_FILE["download_url"]]
+
+
+def test_import_takes_a_url_or_a_file(call, web):
+    assert "Send url" in failure(call("import_file"))
+    assert "Send url" in failure(call("import_file", url=PNG, file=CHAT_FILE))
+
+
+def test_import_says_which_argument_takes_a_chat_file(mcp):
+    response = mcp({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+
+    tools = {tool["name"]: tool for tool in response.json()["result"]["tools"]}
+    tool = tools["import_file"]
+    assert tool["_meta"] == {"openai/fileParams": ["file"]}
+    assert tool["inputSchema"]["properties"]["file"]["required"] == [
+        "download_url",
+        "file_id",
+    ]
+    # The rest have no client extensions.
+    assert "_meta" not in tools["capture"]
+
+
+def test_an_imported_image_becomes_a_cover_outside_the_text(call, user, web):
+    web[PNG] = png()
+    item = publish(note(user, "Trip plan"))
+    src = structured(call("import_file", url=PNG))["src"]
+
+    page = structured(call("update_page", id=str(item.id), image=src))
+
+    assert page["image"] == src
+    image = NoteImage.objects.get()
+    assert image.note == item
+    assert image.unused_since is None
+    # Editing the text, without it, keeps it.
+    call("edit_note", id=str(item.id), append="More.")
+    image.refresh_from_db()
+    assert image.unused_since is None
+
+
+def test_a_cover_replaced_is_let_go(call, user, web):
+    web[PNG] = png()
+    item = publish(note(user, "Trip plan"))
+    src = structured(call("import_file", url=PNG))["src"]
+    call("update_page", id=str(item.id), image=src)
+
+    call("update_page", id=str(item.id), image="none")
+
+    image = NoteImage.objects.get()
+    assert image.unused_since is not None
+
+
+def test_a_cover_in_the_text_stays_when_replaced(call, user, web):
+    web[PNG] = png()
+    src = structured(call("import_file", url=PNG))["src"]
+    item = Item.objects.get(
+        id=structured(call("capture", text=f"Trip\n\n![]({src})"))["id"]
+    )
+    publish(item)
+    call("update_page", id=str(item.id), image=src)
+
+    call("update_page", id=str(item.id), image="")
+
+    assert NoteImage.objects.get().unused_since is None
+
+
+def test_a_cover_can_t_be_another_note_s_image(call, user, web):
+    web[PNG] = png()
+    src = structured(call("import_file", url=PNG))["src"]
+    call("capture", text=f"![]({src})")
+    item = publish(note(user, "Trip plan"))
+
+    text = failure(call("update_page", id=str(item.id), image=src))
+
+    assert text.startswith("image:")
+    item.refresh_from_db()
+    assert item.public_image == ""
+
+
+def test_a_cover_can_t_be_made_up(call, user):
+    item = publish(note(user, "Trip plan"))
+
+    made_up = "attachments/0f8fad5b-d9cb-469f-a165-70867728950e.png"
+    assert "image:" in failure(call("update_page", id=str(item.id), image=made_up))
+    assert "image:" in failure(
+        call("update_page", id=str(item.id), image="https://x.example/a.png")
+    )
+
+
+def test_a_cover_can_t_be_someone_else_s_upload(call, other_user, user, web):
+    web[PNG] = png()
+    src = structured(call("import_file", url=PNG))["src"]
+    NoteImage.objects.update(owner=other_user)
+    item = publish(note(user, "Trip plan"))
+
+    assert "image:" in failure(call("update_page", id=str(item.id), image=src))
 
 
 # Permissions

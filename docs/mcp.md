@@ -112,6 +112,9 @@ and `/reload mcp` in Hermes (or start a new session). Hermes signs in through
 an address on its own computer, so BrainBro knows it by name: see
 [Signing in](#signing-in-oauth).
 
+See [Hermes Agent](hermes.md) for which permissions to give it and how to
+use a collection as its memory with the optional plugin.
+
 ### Claude Code
 
 ```sh
@@ -195,7 +198,7 @@ endpoint, not the rest of the API.
 | Read | Search, get and list items, collections, boards, revisions, public pages, blogs and redirects |
 | Capture | `capture`, `import_file` |
 | Edit and organize | `edit_note`, `organize`, `archive`, `create_collection`, `add_to_board` |
-| Publish | `publish_note`, `unpublish_note`, `update_page`, `create_blog`, `update_blog`, `verify_blog`, `set_redirects` |
+| Publish | `publish_note`, `unpublish_note`, `update_page`, `create_blog`, `update_blog`, `verify_blog`, `set_redirects`, `delete_redirects` |
 | Delete | `delete` |
 
 Read, Capture and Edit start on; Publish and Delete start off. Editing,
@@ -303,15 +306,16 @@ See `apps/mcp/tools.py`.
 | `publish_note` | Makes a note public, optionally at a slug and with its original date, and returns its address |
 | `unpublish_note` | Makes a public note private again |
 | `get_page` | A published note's page settings: slug, address, title, description, image |
-| `update_page` | Changes some of them, as *Page settings* in the app, and the date it shows |
+| `update_page` | Changes some of them, as *Page settings* in the app, and the date it shows; the image can be a new one from `import_file`, not in the text |
 | `list_blogs` | Every blog: domain, collection, status, categories and the DNS records to add |
 | `create_blog` | A new blog on the user's domain, unverified until its records are added |
 | `update_blog` | Changes a blog's domain, collection, title, description, author, whether the author shows, links or *Powered by* |
 | `verify_blog` | Looks up a blog's TXT record and says how it went |
 | `list_blog_posts` | A blog's notes, published (newest first) and drafts, with slug, date and addresses |
 | `set_redirects` | Sends old addresses on a blog's domain to new ones (301) |
+| `delete_redirects` | Stops old addresses on a blog's domain from redirecting |
 | `list_redirects` | A blog's redirects |
-| `import_file` | Downloads a file from a URL (image, video, audio, PDF or any other), as if pasted, and returns how to link it in a note |
+| `import_file` | Downloads a file from a URL or from the conversation (image, video, audio, PDF or any other), as if pasted, and returns how to link it in a note |
 
 A note saved without a title still comes back with one, worked out from its
 body as the app shows it: its first line, shortened. It
@@ -384,6 +388,17 @@ assistant knows at once whether it worked. Files go up to the upload limit
 (`UPLOAD_MAX_SIZE`, 50 MB by default) and images up to 20 MB; web pages are
 refused, they are saved as links. A file no note links within a week is
 deleted, like a pasted one.
+
+Instead of `url`, `import_file` takes `file`, a file from the conversation
+(one the user uploaded, or one the assistant made), in the shape OpenAI's
+clients send: `{download_url, file_id, mime_type?, file_name?}`. The tool
+lists it in `_meta["openai/fileParams"]`, so ChatGPT knows to fill it. The
+same `file_id` asked again gives the same file while no note uses it.
+
+Covers: `update_page` takes as `image` the `src` of an image from
+`import_file`, which the note then keeps as its page's image without it
+being in the text. So an assistant sets a post's cover in two calls,
+`import_file` and `update_page`. An image another note uses is refused.
 `publish_note` and `update_page` take `published_at`, the date the post
 shows and its blog sorts by, so it keeps its original date; it can't be in
 the future. `list_blog_posts` lists what is on a blog, drafts included (notes
@@ -391,8 +406,10 @@ filed there but private), to check the move and avoid duplicates. Posts that
 keep their old slug on the same domain need nothing else; for those whose
 address changed, `set_redirects` answers the old path with a 301 to the new
 one once the blog serves the domain. Redirects can't take a published post's
-address or the blog's own pages (`/`, `/c/…`, `/rss`, `/api/…`); no tool
-removes one, `set_redirects` can point it elsewhere.
+address or the blog's own pages (`/`, `/c/…`, `/rss`, `/api/…`), and a post
+published later at a redirected address wins over the redirect.
+`set_redirects` can point one elsewhere, and `delete_redirects` removes them,
+saying which paths had none.
 
 `add_to_board` saves the board like the app does (its revision goes up), so a
 tab with the board open gets the usual conflict on its next save. Assistants

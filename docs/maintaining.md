@@ -49,9 +49,11 @@ directly.
    part of the description that gets published. Check the diff and the required checks.
 5. Merging it runs [`.github/workflows/release.yml`](../.github/workflows/release.yml):
    [`scripts/release.sh`](../scripts/release.sh) tags `vx.y.z` at the merge commit and
-   publishes the GitHub Release with those notes. Then the `images` job publishes `brainbro`,
+   publishes the GitHub Release with those notes. Then it publishes `brainbro`,
    `brainbro-embedder`, `brainbro-extractor` and `brainbro-caddy` to `ghcr.io/thebrainbro/` for amd64 and arm64,
-   tagged `x.y.z`, `x.y` and `latest`.
+   tagged `x.y.z`, `x.y` and `latest`: the `build` job builds each image on a native runner per
+   architecture (no emulation), and `merge` joins both into one multi-arch tag once both are built.
+   Run the workflow by hand with a version to publish an existing tag again.
 6. Close the issues whose whole scope shipped; comment on the partial ones with what remains.
 
 A release deploys nothing. Each install upgrades on its own

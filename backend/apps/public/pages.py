@@ -9,6 +9,7 @@ HTML the server sends for it (`apps.core.views.spa` on the app, and
 `apps.public.site_pages` on a blog).
 """
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ from apps.items.titles import note_title
 
 from .handles import public_handle
 from .sites import current_site, site_url
+from .social_cards import DESIGN_VERSION, title_text
 from .social_images import SIZE as SOCIAL_IMAGE_SIZE
 
 NO_IMAGE = "none"
@@ -108,6 +110,63 @@ def site_social_image_url(request, site):
     )
 
 
+@dataclass
+class SocialCard:
+    """What a note's social card shows (`social_cards.render_card`)."""
+
+    title: str
+    label: str
+    picture: object  # The photo's file, or None.
+    initial: str
+
+    @property
+    def version(self):
+        """Changes with what the card shows, so shared links pick up the new one."""
+        parts = [
+            DESIGN_VERSION,
+            self.title,
+            self.label,
+            self.picture_name,
+            self.initial,
+        ]
+        return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+
+    @property
+    def picture_name(self):
+        return self.picture.name if self.picture else ""
+
+
+def social_card(request, note, title):
+    """
+    The card for a note titled `title`, signed by its blog (or else its
+    author), or None when the title has nothing the card can draw.
+    """
+    if not title_text(title)[1]:
+        return None
+    site = current_site(request)
+    profile = Profile.objects.filter(user_id=note.owner_id).first()
+    if site:
+        label = blog_name(site)
+        picture = site.avatar or (profile.avatar if profile else None)
+        initial = site_initial(site)
+    else:
+        label = (profile.display_name if profile else "") or (
+            f"@{public_handle(note.owner_id)}"
+        )
+        picture = profile.avatar if profile else None
+        initial = label.lstrip("@")[:1]
+    return SocialCard(
+        title=title, label=label, picture=picture or None, initial=initial
+    )
+
+
+def social_card_url(request, note, card):
+    """The card's absolute address, versioned by what it shows."""
+    handle = public_handle(note.owner_id)
+    path = reverse("public-note-card", args=[handle, note.public_slug])
+    return public_address.absolute(request, f"{path}?v={card.version}")
+
+
 def public_avatar_url(profile):
     """Where anyone sees the profile's photo, or None without one."""
     if not profile or not profile.avatar or not profile.handle:
@@ -124,6 +183,29 @@ def public_site_avatar_url(site):
         # The file name changes with the photo, so it doubles as a cache buster.
         return f"{path}?v={site.avatar.name.rsplit('/', 1)[-1]}"
     return public_avatar_url(Profile.objects.filter(user_id=site.owner_id).first())
+
+
+def site_initial(site):
+    """The first letter of the blog's name, its placeholder photo and icon."""
+    name = site.name or site.hostname
+    return name.lstrip("@")[:1] or "?"
+
+
+# The header's placeholder (`site_avatar.html`) as a tab icon: the accent
+# gradient (`--color-accent-400` to `-600`) behind the name's first letter.
+LETTER_ICON = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#9b80e0"/><stop offset="1" stop-color="#6339c4"/>'
+    '</linearGradient></defs><circle cx="16" cy="16" r="16" fill="url(#g)"/>'
+    '<text x="16" y="21.5" text-anchor="middle" font-family="system-ui, sans-serif" '
+    'font-size="17" font-weight="600" fill="#fff">{letter}</text></svg>'
+)
+
+
+def letter_icon(site):
+    """The blog's letter icon, as SVG text."""
+    return LETTER_ICON.format(letter=escape(site_initial(site).upper()))
 
 
 @dataclass
@@ -265,10 +347,16 @@ def note_head_tags(request, note, url):
         )
         with_image(meta, image_url)
         structured["image"] = image_url
-    elif site and note.public_image != NO_IMAGE:
-        # For the link only: the blog's image doesn't illustrate the post, so
-        # the structured data doesn't claim it does.
-        if fallback := site_social_image_url(request, site):
+    elif note.public_image != NO_IMAGE:
+        # For the link only: neither the card nor the blog's image
+        # illustrates the post, so the structured data doesn't claim they do.
+        card = social_card(request, note, preview.title)
+        fallback = (
+            social_card_url(request, note, card)
+            if card
+            else site and site_social_image_url(request, site)
+        )
+        if fallback:
             with_image(meta, fallback, SOCIAL_IMAGE_SIZE)
     return render_tags(
         request,

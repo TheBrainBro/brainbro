@@ -72,7 +72,11 @@ describe('collection tree', () => {
   })
 
   it('says what a collection is and holds', () => {
-    expect(collectionSummary(all, all[1])).toBe('Project · 0 items · 2 collections')
+    expect(collectionSummary(all, all[1])).toBe('Project · 2 collections')
+    expect(collectionSummary(all, { ...all[1], item_count: 3 })).toBe(
+      'Project · 3 items · 2 collections',
+    )
     expect(collectionSummary(all, { ...all[4], item_count: 1 })).toBe('Project · 1 item')
+    expect(collectionSummary(all, all[4])).toBe('Project')
   })
 })

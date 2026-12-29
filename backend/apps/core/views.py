@@ -21,14 +21,15 @@ from apps.public.pages import (
     published_note_for_page,
     with_head_tags,
 )
+from apps.public.publishing import SLUG_PATH
 from apps.public.sites import public_url
 
 from . import public_address
 
 # A published note on the server, and where notes were before handles.
-NOTE_PAGE = re.compile(r"@(?P<handle>[a-z0-9-]+)/(?P<slug>[a-z0-9-]+)/?")
+NOTE_PAGE = re.compile(rf"@(?P<handle>[a-z0-9-]+)/(?P<slug>{SLUG_PATH})/?")
 AUTHOR_PAGE = re.compile(r"@(?P<handle>[a-z0-9-]+)/?")
-LEGACY_PAGE = re.compile(r"p/(?P<slug>[a-z0-9-]+)/?")
+LEGACY_PAGE = re.compile(rf"p/(?P<slug>{SLUG_PATH})/?")
 
 # Build files that must live at the root: the service worker's scope can't be
 # wider than its own path, and the build's assets are under /static/.

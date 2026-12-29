@@ -23,6 +23,11 @@ def site_social_image_path(site, filename):
     return f"social/sites/{site.id}/{uuid.uuid4().hex}.jpg"
 
 
+def site_icon_path(site, filename):
+    # A fresh name per upload, so a new icon never hits a stale cache.
+    return f"icons/sites/{site.id}/{uuid.uuid4().hex}.png"
+
+
 class Site(OwnedModel):
     """
     A blog on its owner's own domain: the published notes filed in
@@ -65,6 +70,8 @@ class Site(OwnedModel):
     social_image = models.ImageField(
         upload_to=site_social_image_path, blank=True, db_default=""
     )
+    # A 180 x 180 PNG for the browser tab. Empty: its avatar, else a default.
+    icon = models.ImageField(upload_to=site_icon_path, blank=True, db_default="")
     # The author's line under the name on its index. Off, its feed and shared
     # links still say who signs it.
     show_author = models.BooleanField(default=True, db_default=True)
@@ -139,6 +146,8 @@ def delete_site_images(sender, instance, **kwargs):
         instance.avatar.delete(save=False)
     if instance.social_image:
         instance.social_image.delete(save=False)
+    if instance.icon:
+        instance.icon.delete(save=False)
 
 
 class Redirect(OwnedModel):

@@ -24,6 +24,7 @@ const blog: Blog = {
   show_author: true,
   avatar_url: null,
   social_image_url: null,
+  icon_url: null,
   links: [],
   powered_by: true,
   status: 'unverified',
@@ -414,6 +415,23 @@ describe('BlogsPanel', () => {
     await vi.waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/sites/s1/social-image/',
+        expect.objectContaining({ method: 'DELETE' }),
+      ),
+    )
+  })
+
+  it('removes the blog’s icon', async () => {
+    const fetchMock = renderPanel([{ ...blog, icon_url: '/api/sites/s1/icon/?v=a' }], {
+      'DELETE /api/sites/s1/icon/': () => jsonResponse({ ...blog, icon_url: null }),
+    })
+    const card = await screen.findByRole('region', { name: 'blog.example.com' })
+
+    expect(card.querySelector('img')).toHaveAttribute('src', '/api/sites/s1/icon/?v=a')
+    fireEvent.click(within(card).getByRole('button', { name: 'Remove' }))
+
+    await vi.waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/sites/s1/icon/',
         expect.objectContaining({ method: 'DELETE' }),
       ),
     )

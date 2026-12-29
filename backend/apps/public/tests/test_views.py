@@ -79,6 +79,15 @@ def test_someone_else_s_slug_is_free(api, user, other_user):
     assert response.json()["address"] == "/@author-2/"
 
 
+def test_the_slug_can_have_periods(api, user):
+    item = publish(note(user, title="Time"))
+
+    response = page(api, item, slug="time.is")
+
+    assert response.status_code == 200
+    assert response.json()["slug"] == "time.is"
+
+
 def test_a_slug_must_be_an_address(api, user):
     item = publish(note(user))
 
@@ -121,6 +130,33 @@ def test_page_settings_replace_the_defaults(api, user):
     data = page(api, item, title="").json()
 
     assert data["preview"]["title"] == "Trip"
+
+
+def test_the_page_image_can_be_an_upload_not_in_the_text(api, user):
+    item = publish(note(user, title="Trip", body="text"))
+    upload = NoteImage.objects.create(
+        owner=user, source=NoteImage.Source.PASTED, src="attachments/x.png"
+    )
+    upload.src = f"attachments/{upload.id}.png"
+    upload.save()
+    upload.image.save("image.webp", ContentFile(b"img"))
+
+    data = page(api, item, image=upload.src).json()
+
+    assert data["image"] == upload.src
+    assert data["preview"]["image_url"].startswith("/api/note-images/")
+    upload.refresh_from_db()
+    assert upload.note == item
+    assert upload.unused_since is None
+
+
+def test_the_page_image_must_be_one_the_note_can_use(api, user):
+    item = publish(note(user, title="Trip", body="text"))
+
+    response = page(api, item, image="https://x/unknown.png")
+
+    assert response.status_code == 400
+    assert "image" in response.json()
 
 
 def test_unpublishing_takes_it_down(api, anyone, user):
@@ -169,6 +205,15 @@ def test_anyone_reads_a_published_note(anyone, user):
         "notes",
     }
     assert str(item.id) not in response.content.decode()
+
+
+def test_anyone_reads_a_note_at_a_slug_with_periods(anyone, user):
+    publish(note(user, title="Chat", body="# Chat\nNotes"), "private-chat-v1.2.1")
+
+    response = anyone.get("/api/public/notes/author/private-chat-v1.2.1/")
+
+    assert response.status_code == 200
+    assert response.json()["slug"] == "private-chat-v1.2.1"
 
 
 def test_the_author_is_the_display_name_never_the_username(anyone, user):
@@ -464,3 +509,32 @@ def test_links_to_an_unlisted_note_keep_working(anyone, user):
     data = anyone.get(f"/api/public/notes/{handle}/shown/").json()
 
     assert {"url": f"/@{handle}/hidden", "title": "Hidden"} in data["notes"]
+
+
+def published_before_1_5(user, title, body="text"):
+    """A note published when suggested slugs kept underscores (`my_note-title`)."""
+    item = publish(note(user, title=title, body=body))
+    Item.objects.filter(pk=item.pk).update(public_slug="my_note-title")
+    item.refresh_from_db()
+    return item
+
+
+def test_a_note_published_with_an_underscore_still_opens(anyone, user):
+    published_before_1_5(user, "my_note title")
+
+    response = anyone.get("/api/public/notes/author/my_note-title/")
+
+    assert response.status_code == 200
+    assert response.json()["slug"] == "my_note-title"
+
+
+def test_a_list_with_an_underscore_note_and_its_cover_still_loads(anyone, user):
+    body = "# Plan\n\nTen days.\n\n![a](https://x/a.png)"
+    item = published_before_1_5(user, "my_note title", body)
+    image = stored_image(item, "https://x/a.png")
+
+    response = anyone.get("/api/public/notes/")
+
+    assert response.status_code == 200
+    path = f"/api/public/notes/author/my_note-title/images/{image.id}/"
+    assert response.json()["results"][0]["image_url"].startswith(path)

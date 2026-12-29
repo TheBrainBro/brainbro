@@ -18,6 +18,11 @@ def test_the_slug_comes_from_the_title(user):
     assert suggested_slug(note(user, title="Café & Trip plan!")) == "cafe-trip-plan"
 
 
+def test_underscores_in_the_title_become_hyphens(user):
+    assert suggested_slug(note(user, title="my_note title")) == "my-note-title"
+    assert suggested_slug(note(user, title="Notes on __init__")) == "notes-on-init"
+
+
 def test_an_untitled_note_s_slug_comes_from_its_body(user):
     assert suggested_slug(note(user, body="# Reading list\nmore")) == "reading-list"
 
@@ -56,6 +61,16 @@ def test_long_titles_make_short_slugs(user):
         ("-trip", False),
         ("trip--plan", False),
         ("a" * 81, False),
+        ("time.is", True),
+        ("private-chat-v1.2.1", True),
+        (".", False),
+        ("..", False),
+        (".hidden", False),
+        ("trip.", False),
+        ("trip..plan", False),
+        ("trip.-plan", False),
+        ("trip/plan", False),
+        ("%2e%2e", False),
     ],
 )
 def test_what_a_slug_can_be(slug, valid):
@@ -96,6 +111,9 @@ def test_unpublished_notes_hold_their_slug(user):
 
 def test_a_blog_s_own_pages_are_never_slugs(user):
     assert is_valid_slug("rss") is False
+    assert is_valid_slug("sitemap.xml") is False
+    assert is_valid_slug("robots.txt") is False
+    assert is_valid_slug("favicon.ico") is False
     assert suggested_slug(note(user, title="RSS")) == "rss-2"
 
 
@@ -111,3 +129,11 @@ def test_publishing_again_keeps_it_unlisted(user):
     unpublish(item)
 
     assert publish(item).public_listed is False
+
+
+def test_a_slug_can_have_periods(user):
+    item = publish(note(user, title="Private chat"), "private-chat-v1.2.1")
+
+    assert item.public_slug == "private-chat-v1.2.1"
+    with pytest.raises(SlugTaken):
+        publish(note(user), "private-chat-v1.2.1")

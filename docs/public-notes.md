@@ -23,9 +23,11 @@ keep working. Notes are **Public** (listed) unless their owner says otherwise.
   display name the first time they publish (`author` without one), and changed in Settings ›
   Profile. Lowercase letters, numbers and hyphens, 2 to 40, unique on the server; never the
   username, which is half of the login. Changing it breaks links to the old address.
-- Slugs are lowercase letters, numbers and hyphens, up to 80 characters, and unique among each
-  user's notes: two people can both have an `about`. A slug in use gets a number (`plan-2`);
-  one typed by hand that is in use is refused.
+- Slugs are lowercase letters, numbers, hyphens and periods, up to 80 characters, starting and
+  ending with a letter or number (`trip-plan`, `time.is`, `private-chat-v1.2.1`), and unique
+  among each user's notes: two people can both have an `about`. A slug in use gets a number
+  (`plan-2`); one typed by hand that is in use is refused. The slug made from a title has no
+  periods: type one in the page settings to keep an address like `time.is`.
 - `/p/<slug>`, the address notes had before handles, redirects to where the note is now while
   only one published note on the server has that slug.
 - A private note keeps its slug: making it public again brings back the same address, and no
@@ -40,8 +42,13 @@ keep working. Notes are **Public** (listed) unless their owner says otherwise.
 - **Title**, **Description** and **Image**: how the page shows in search results and when its
   link is shared (OpenGraph). Left empty, each takes its default, shown as a placeholder: the
   note's title, the start of its text as plain words (headings and images left out, 160
-  characters), its first image. The image can be any of the note's stored images, or none; if
-  the chosen one is taken out of the note, the first image is used again.
+  characters), its first image. The image can be any of the note's stored images, a new one
+  uploaded there (*Upload*), which needn't be in the text, or none; if the chosen one is taken
+  out of the note, the first image is used again. With no image at all (and not set to none),
+  its shared link shows a generated **card**: its title on a light background, signed with its
+  blog's name and photo, or else its author's. Titles are drawn in the app's fonts (Latin,
+  Cyrillic, Hebrew, Vietnamese); what they can't draw, such as emoji, is left out, and a title
+  with nothing left gets no card. The card is never given to search engines as the note's image.
 
 The page is rendered in the browser, but sites that read a link (chat apps, search engines) run
 no JavaScript: the server puts `<title>`, the description, canonical link and `og:*` /
@@ -96,7 +103,7 @@ Nothing links to it for now.
 | `PUT` | `/api/items/<id>/publication/` | Makes the note public; `{"listed": false}` makes it unlisted, `true` lists it, without it stays as it was. Returns the note, with `public_slug`, `published_at`, `public_listed` and `public_url` (`/@<handle>/<slug>`, or its blog's full URL). |
 | `DELETE` | `/api/items/<id>/publication/` | Makes it private. Returns the note. |
 | `GET` | `/api/items/<id>/page/` | `{slug, address, title, description, image, defaults, preview}`: the page settings, what comes before the slug, the defaults and the result. |
-| `PATCH` | `/api/items/<id>/page/` | Any of `slug`, `title`, `description`, `image` (a `src` of the note's images, or `"none"`); empty ones go back to their default. |
+| `PATCH` | `/api/items/<id>/page/` | Any of `slug`, `title`, `description`, `image` (a `src` of the note's images, of a free upload from `POST /api/note-images/`, or `"none"`); empty ones go back to their default. |
 | `PATCH` | `/api/auth/profile/` | `handle` (and `display_name`): the user's public address. |
 | `GET` | `/api/public/notes/` | Anyone: `{slug, title, published_at, url, excerpt, image_url}`, paginated. On a blog's domain, its notes; with `?author=<handle>`, that author's. |
 | `GET` | `/api/public/authors/<handle>/` | Anyone: `{handle, author, avatar_url}`, the author's display name and photo. |
@@ -104,6 +111,7 @@ Nothing links to it for now.
 | `GET` | `/api/public/notes/<handle>/<slug>/` | Anyone: `{slug, handle, title, body, published_at, edited_at, author, avatar_url, images, links, notes}`; `notes` are the `[{url, title}]` its links can lead to. |
 | `GET` | `/api/public/notes/<handle>/<slug>/images/<id>/` | Anyone, while published: one of its images. |
 | `GET` | `/api/public/notes/<handle>/<slug>/links/<id>/image/` | Anyone, while published: a card's image. |
+| `GET` | `/api/public/notes/<handle>/<slug>/card/` | Anyone, while published: its generated social card, a 1200 × 630 JPEG. 404 when its title has nothing to draw. |
 | `GET` | `/api/public/legacy/<slug>/` | Anyone: `{url}`, where `/p/<slug>` lives now, while one published note has that slug. |
 
 A note never published, or taken down, answers 404 everywhere under `/api/public/`.

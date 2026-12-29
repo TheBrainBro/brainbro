@@ -15,6 +15,7 @@ from apps.public.handles import public_handle
 from apps.public.models import Redirect, Site
 from apps.public.pages import NO_IMAGE
 from apps.public.publishing import publish, unpublish
+from apps.public.site_icons import make_site_icon
 from apps.public.sites import DnsUnavailable, normalize_hostname, txt_values
 from apps.public.social_images import make_social_image
 from apps.public.tasks import verify_site
@@ -719,6 +720,16 @@ def test_a_blog_has_a_sitemap_and_robots(client, user, blog, writing):
     assert f"Sitemap: https://{BLOG}/sitemap.xml" in robots
 
 
+def test_a_slug_with_periods_is_in_the_feed_and_sitemap(client, user, blog, writing):
+    publish(note(user, title="Time", collection=writing), "time.is")
+
+    feed = on_blog(client, "/rss").content.decode()
+    sitemap = on_blog(client, "/sitemap.xml").content.decode()
+
+    assert f"<link>https://{BLOG}/time.is</link>" in feed
+    assert f"<loc>https://{BLOG}/time.is</loc>" in sitemap
+
+
 def test_locally_a_blog_is_where_django_serves_it(api, user, blog, writing, settings):
     settings.SITE_SCHEME = "http"
     settings.SITE_PORT = "8000"
@@ -941,6 +952,23 @@ def test_redirects_are_their_blog_s_only(anyone, user, other_user, blog):
     assert on_blog(anyone, "/mi-viaje").status_code == 400
 
 
+def test_a_post_at_a_redirected_address_wins(anyone, user, blog, writing):
+    # Moved from /viena to /viaje-a-viena, then back to its short address.
+    Redirect.objects.create(
+        owner=user, site=blog, path="/viena", target="/viaje-a-viena"
+    )
+    post = publish(note(user, title="Vienna", collection=writing), "viaje-a-viena")
+    assert on_blog(anyone, "/viena").status_code == 301
+
+    post.public_slug = "viena"
+    post.save()
+
+    assert on_blog(anyone, "/viena").status_code == 200
+    # Taken down, its old redirect works again.
+    unpublish(post)
+    assert on_blog(anyone, "/viena").status_code == 301
+
+
 def test_a_blog_s_own_pages_never_redirect(anyone, user, blog):
     # Made by hand: save_redirects refuses them.
     Redirect.objects.create(owner=user, site=blog, path="/rss", target="/elsewhere")
@@ -1018,13 +1046,12 @@ def test_x_reads_its_tags_by_name(client, blog):
     assert 'property="twitter:' not in html
 
 
-def test_without_a_social_image_a_page_shows_none(client, user, blog, writing):
-    publish(note(user, "Hello", collection=writing))
+def test_without_a_social_image_the_index_shows_none(client, blog):
+    html = page(client)
 
-    for html in (page(client), page(client, "/hello")):
-        assert tag(html, "property", "og:image") is None
-        assert tag(html, "name", "twitter:image") is None
-        assert tag(html, "name", "twitter:card") == "summary"
+    assert tag(html, "property", "og:image") is None
+    assert tag(html, "name", "twitter:image") is None
+    assert tag(html, "name", "twitter:card") == "summary"
 
 
 def test_a_blogs_social_image_shows_on_its_index_and_categories(
@@ -1041,7 +1068,7 @@ def test_a_blogs_social_image_shows_on_its_index_and_categories(
         assert tag(html, "name", "twitter:card") == "summary_large_image"
 
 
-def test_a_post_with_no_image_shows_the_blogs_only_when_shared(
+def test_a_post_with_no_image_shows_its_card_only_when_shared(
     api, client, user, blog, writing
 ):
     publish(note(user, "Hello", collection=writing))
@@ -1049,8 +1076,22 @@ def test_a_post_with_no_image_shows_the_blogs_only_when_shared(
 
     html = page(client, "/hello")
 
-    assert "/api/public/site/social-image/" in tag(html, "property", "og:image")
+    url = tag(html, "property", "og:image")
+    assert url.startswith(f"http://{BLOG}/api/public/notes/author/hello/card/?v=")
+    assert tag(html, "name", "twitter:image") == url
     assert tag(html, "name", "twitter:card") == "summary_large_image"
+    assert "image" not in structured(html)
+
+
+def test_a_post_whose_title_the_card_cant_draw_shows_the_blogs_image(
+    api, client, user, blog, writing
+):
+    publish(note(user, "日本", collection=writing))
+    api.post(f"/api/sites/{blog.id}/social-image/", {"file": png()})
+
+    html = page(client, f"/{Item.objects.get().public_slug}")
+
+    assert "/api/public/site/social-image/" in tag(html, "property", "og:image")
     assert "image" not in structured(html)
 
 
@@ -1185,3 +1226,143 @@ def test_only_its_owner_changes_a_blogs_social_image(api, other_user):
     response = api.post(f"/api/sites/{site.id}/social-image/", {"file": png()})
 
     assert response.status_code == 404
+
+
+# Its icon in the browser tab
+
+
+def icons(html):
+    """The `rel="icon"` and `rel="apple-touch-icon"` links of a page, by rel."""
+    found = {}
+    for rel, href in re.findall(r'<link rel="([a-z-]*icon)"[^>]*href="([^"]*)"', html):
+        found.setdefault(rel, []).append(href)
+    return found
+
+
+def test_a_blog_without_icon_or_photo_shows_brainbros(client, blog):
+    assert icons(page(client)) == {
+        "icon": ["/static/favicon.ico", "/static/favicon.svg"],
+        "apple-touch-icon": ["/static/icons/apple-touch-icon-180x180.png"],
+    }
+
+
+def test_a_blogs_icon_shows_in_the_tab_and_on_the_home_screen(
+    api, anyone, client, user, blog, writing
+):
+    publish(note(user, "Hello", collection=writing))
+    api.post(f"/api/sites/{blog.id}/avatar/", {"file": png()})
+
+    response = api.post(f"/api/sites/{blog.id}/icon/", {"file": png()})
+
+    assert response.status_code == 200
+    assert response.json()["icon_url"].startswith(f"/api/sites/{blog.id}/icon/")
+    for html in (page(client), page(client, "/hello"), page(client, "/nope")):
+        found = icons(html)
+        assert found["icon"][0].startswith("/api/public/site/icon/?v=")
+        assert found == {"icon": found["icon"], "apple-touch-icon": found["icon"]}
+        assert 'type="image/png"' in html
+
+
+def test_a_blogs_icon_is_a_180_square_png_anyone_can_read(api, anyone, blog):
+    api.post(f"/api/sites/{blog.id}/icon/", {"file": png()})
+
+    served = on_blog(anyone, "/api/public/site/icon/")
+
+    assert served.status_code == 200
+    assert served["Content-Type"] == "image/png"
+    image = Image.open(io.BytesIO(b"".join(served.streaming_content)))
+    assert (image.format, image.size) == ("PNG", (180, 180))
+
+
+def test_a_see_through_icon_stays_see_through():
+    output = io.BytesIO()
+    Image.new("RGBA", (400, 300), (0, 0, 0, 0)).save(output, format="PNG")
+    file = SimpleUploadedFile("a.png", output.getvalue(), content_type="image/png")
+
+    image = Image.open(io.BytesIO(make_site_icon(file)))
+
+    assert image.getpixel((90, 90))[3] == 0
+
+
+def test_an_icon_must_be_an_image(api, blog):
+    file = SimpleUploadedFile("a.txt", b"nope", content_type="text/plain")
+
+    response = api.post(f"/api/sites/{blog.id}/icon/", {"file": file})
+
+    assert response.status_code == 400
+
+
+def test_without_an_icon_the_tab_shows_the_blogs_photo(api, client, blog):
+    api.post(f"/api/sites/{blog.id}/avatar/", {"file": png()})
+
+    found = icons(page(client))
+
+    assert found["icon"][0].startswith("/api/public/site/avatar/?v=")
+    assert "apple-touch-icon" not in found
+
+
+def test_without_an_icon_the_tab_shows_its_owners_photo(
+    client, anyone, user, blog, writing
+):
+    profile, _ = Profile.objects.get_or_create(user=user)
+    profile.avatar.save("me.webp", SimpleUploadedFile("me.webp", b"img"))
+    publish(note(user, "Hello", collection=writing))
+
+    found = icons(page(client))
+
+    assert found["icon"][0].startswith(
+        f"/api/public/authors/{public_handle(user.id)}/avatar/"
+    )
+
+
+def test_without_brainbro_a_blog_with_no_images_shows_its_letter(anyone, client, blog):
+    blog.powered_by = False
+    blog.save()
+
+    found = icons(page(client))
+
+    assert found == {"icon": ["/api/public/site/letter-icon/?v=A"]}
+    served = on_blog(anyone, found["icon"][0])
+    assert served.status_code == 200
+    assert served["Content-Type"] == "image/svg+xml"
+    assert ">A</text>" in served.content.decode()
+
+
+def test_a_letter_icon_escapes_the_name(anyone, blog):
+    blog.title = "<b>"
+    blog.save()
+
+    svg = on_blog(anyone, "/api/public/site/letter-icon/").content.decode()
+
+    assert ">&lt;</text>" in svg
+
+
+def test_removing_an_icon(api, anyone, blog, settings):
+    api.post(f"/api/sites/{blog.id}/icon/", {"file": png()})
+
+    response = api.delete(f"/api/sites/{blog.id}/icon/")
+
+    assert response.json()["icon_url"] is None
+    assert on_blog(anyone, "/api/public/site/icon/").status_code == 404
+    assert list((settings.MEDIA_ROOT / "icons" / "sites").rglob("*.png")) == []
+
+
+def test_deleting_a_blog_deletes_its_icon(api, blog, settings):
+    api.post(f"/api/sites/{blog.id}/icon/", {"file": png()})
+
+    api.delete(f"/api/sites/{blog.id}/")
+
+    assert list((settings.MEDIA_ROOT / "icons" / "sites").rglob("*.png")) == []
+
+
+def test_only_its_owner_changes_a_blogs_icon(api, other_user):
+    site = Site.objects.create(owner=other_user, hostname=BLOG)
+
+    response = api.post(f"/api/sites/{site.id}/icon/", {"file": png()})
+
+    assert response.status_code == 404
+
+
+def test_off_a_blog_there_is_no_icon(anyone):
+    assert anyone.get("/api/public/site/icon/").status_code == 404
+    assert anyone.get("/api/public/site/letter-icon/").status_code == 404

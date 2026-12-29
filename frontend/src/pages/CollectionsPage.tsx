@@ -515,91 +515,93 @@ export function CollectionPage() {
   }, [destination, id, name])
 
   return (
-    <div className="px-4 py-8">
-      {/* The header keeps one width; only what is below follows the view mode. */}
-      <div className={`mx-auto ${MODE_WIDTH.cards}`}>
-        {ancestors.length === 0 ? (
-          <BackLink to="/collections" label={t('collections.title')} />
-        ) : (
-          <nav
-            aria-label={t('collections.breadcrumb')}
-            className="flex min-w-0 items-center gap-0.5 text-sm"
-          >
+    <div className="px-4 pb-8">
+      {/* The header keeps one width and stays pinned; only what is below follows the view mode. */}
+      <div className="sticky top-0 z-10 -mx-4 bg-zinc-50/90 px-4 pt-8 pb-4 backdrop-blur dark:bg-zinc-950/90">
+        <div className={`mx-auto ${MODE_WIDTH.cards}`}>
+          {ancestors.length === 0 ? (
             <BackLink to="/collections" label={t('collections.title')} />
-            {ancestors.map((ancestor) => (
-              <Fragment key={ancestor.id}>
-                <ChevronRight className="size-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
-                <AncestorLink collection={ancestor} />
-              </Fragment>
-            ))}
-          </nav>
-        )}
-        <div className="mt-1 mb-4 flex items-center gap-2">
-          <h1
-            className="mr-auto min-w-0 flex-1 truncate text-2xl font-semibold"
-            aria-label={collection?.name}
-          >
-            {collection ? (
-              <span className="flex items-center gap-3">
-                <CollectionAvatar collection={collection} />
-                <NameField key={`${collection.id}:${collection.name}`} collection={collection} />
-              </span>
-            ) : missing ? (
-              t('collections.collection')
-            ) : (
-              <span
-                className="skeleton inline-block h-7 w-48 align-middle"
-                aria-label={t('common.loading')}
-              />
-            )}
-          </h1>
-          {collection && (
-            <>
-              <Link
-                to={`/collections/${id}/mindmap`}
-                aria-label={t('collections.mindMap')}
-                className="button-icon group/tip"
-              >
-                <Workflow className="size-4" aria-hidden="true" />
-                <span className="tooltip top-full mt-1.5">{t('collections.mindMap')}</span>
-              </Link>
-              <button
-                type="button"
-                aria-label={t('collections.newInside')}
-                className="button-icon group/tip"
-                onClick={() => setAdding(true)}
-              >
-                <FolderPlus className="size-4" aria-hidden="true" />
-                <span className="tooltip top-full mt-1.5">{t('collections.newInside')}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={t('collections.edit')}
-                className="button-icon group/tip"
-                onClick={() => setEditing(true)}
-              >
-                <Pencil className="size-4" aria-hidden="true" />
-                <span className="tooltip top-full mt-1.5">{t('collections.edit')}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={t('collections.delete')}
-                className="button-icon group/tip"
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                <span className="tooltip top-full mt-1.5">{t('collections.delete')}</span>
-              </button>
-            </>
+          ) : (
+            <nav
+              aria-label={t('collections.breadcrumb')}
+              className="flex min-w-0 items-center gap-0.5 text-sm"
+            >
+              <BackLink to="/collections" label={t('collections.title')} />
+              {ancestors.map((ancestor) => (
+                <Fragment key={ancestor.id}>
+                  <ChevronRight className="size-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+                  <AncestorLink collection={ancestor} />
+                </Fragment>
+              ))}
+            </nav>
           )}
-          {!missing && <ViewModeSwitch mode={mode} onChange={setMode} />}
-        </div>
-        {/* Only once it is known: until then a capture would land in the inbox. */}
-        {collection && (
-          <div className="mb-4">
-            <CaptureBox into={{ id, name: collection.name }} />
+          <div className="mt-1 flex items-center gap-2">
+            <h1
+              className="mr-auto min-w-0 flex-1 truncate text-2xl font-semibold"
+              aria-label={collection?.name}
+            >
+              {collection ? (
+                <span className="flex items-center gap-3">
+                  <CollectionAvatar collection={collection} />
+                  <NameField key={`${collection.id}:${collection.name}`} collection={collection} />
+                </span>
+              ) : missing ? (
+                t('collections.collection')
+              ) : (
+                <span
+                  className="skeleton inline-block h-7 w-48 align-middle"
+                  aria-label={t('common.loading')}
+                />
+              )}
+            </h1>
+            {collection && (
+              <>
+                <Link
+                  to={`/collections/${id}/mindmap`}
+                  aria-label={t('collections.mindMap')}
+                  className="button-icon group/tip"
+                >
+                  <Workflow className="size-4" aria-hidden="true" />
+                  <span className="tooltip top-full mt-1.5">{t('collections.mindMap')}</span>
+                </Link>
+                <button
+                  type="button"
+                  aria-label={t('collections.newInside')}
+                  className="button-icon group/tip"
+                  onClick={() => setAdding(true)}
+                >
+                  <FolderPlus className="size-4" aria-hidden="true" />
+                  <span className="tooltip top-full mt-1.5">{t('collections.newInside')}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('collections.edit')}
+                  className="button-icon group/tip"
+                  onClick={() => setEditing(true)}
+                >
+                  <Pencil className="size-4" aria-hidden="true" />
+                  <span className="tooltip top-full mt-1.5">{t('collections.edit')}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('collections.delete')}
+                  className="button-icon group/tip"
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                  <span className="tooltip top-full mt-1.5">{t('collections.delete')}</span>
+                </button>
+              </>
+            )}
+            {!missing && <ViewModeSwitch mode={mode} onChange={setMode} />}
           </div>
-        )}
+          {/* Only once it is known: until then a capture would land in the inbox. */}
+          {collection && (
+            <div className="mt-4">
+              <CaptureBox into={{ id, name: collection.name }} />
+            </div>
+          )}
+        </div>
       </div>
       {editing && collection && (
         <CollectionDialog

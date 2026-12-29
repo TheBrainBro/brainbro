@@ -256,14 +256,16 @@ class Item(OwnedModel):
     # Notes only: published at `/@<handle>/<public_slug>` while `published_at`
     # is set (see `apps.public`). Slugs are unique per owner. Unpublished, a
     # note keeps its slug, so publishing it again brings back the same address.
-    public_slug = models.SlugField(max_length=80, null=True, blank=True)
+    # Not a SlugField: slugs can have periods (`apps.public.publishing.SLUG`).
+    public_slug = models.CharField(max_length=80, null=True, blank=True, db_index=True)
     published_at = models.DateTimeField(null=True, blank=True)
     # Unlisted (False): read at its address, but in no list, feed or sitemap,
     # and not indexed. Kept while private, for when it is published again.
     public_listed = models.BooleanField(default=True, db_default=True)
     # How the page shows in search results and shared links (OpenGraph). Empty
     # means the default: the note's title, the start of its text, its first
-    # image. `public_image` is the `src` of one of its images, or "none".
+    # image. `public_image` is the `src` of one of its images, in its text or
+    # uploaded for the page only, or "none".
     # Defaults in the database too, for rows written without these columns.
     public_title = models.CharField(
         max_length=200, blank=True, default="", db_default=""
