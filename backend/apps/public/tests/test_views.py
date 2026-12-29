@@ -509,3 +509,32 @@ def test_links_to_an_unlisted_note_keep_working(anyone, user):
     data = anyone.get(f"/api/public/notes/{handle}/shown/").json()
 
     assert {"url": f"/@{handle}/hidden", "title": "Hidden"} in data["notes"]
+
+
+def published_before_1_5(user, title, body="text"):
+    """A note published when suggested slugs kept underscores (`my_note-title`)."""
+    item = publish(note(user, title=title, body=body))
+    Item.objects.filter(pk=item.pk).update(public_slug="my_note-title")
+    item.refresh_from_db()
+    return item
+
+
+def test_a_note_published_with_an_underscore_still_opens(anyone, user):
+    published_before_1_5(user, "my_note title")
+
+    response = anyone.get("/api/public/notes/author/my_note-title/")
+
+    assert response.status_code == 200
+    assert response.json()["slug"] == "my_note-title"
+
+
+def test_a_list_with_an_underscore_note_and_its_cover_still_loads(anyone, user):
+    body = "# Plan\n\nTen days.\n\n![a](https://x/a.png)"
+    item = published_before_1_5(user, "my_note title", body)
+    image = stored_image(item, "https://x/a.png")
+
+    response = anyone.get("/api/public/notes/")
+
+    assert response.status_code == 200
+    path = f"/api/public/notes/author/my_note-title/images/{image.id}/"
+    assert response.json()["results"][0]["image_url"].startswith(path)

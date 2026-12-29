@@ -22,7 +22,7 @@ import { ShortcutsDialog } from '../ui/ShortcutsDialog'
 import { WhatsNew } from '../updates/WhatsNew'
 import { ViewerProvider } from '../viewer/ViewerProvider'
 import { AboutDialog } from './AboutDialog'
-import { dialogState, type AccountDialog } from './accountDialog'
+import { dialogState, nextDialogState, type AccountDialog } from './accountDialog'
 import { TopBar } from './TopBar'
 
 type LayoutProps = { dialog: AccountDialog }
@@ -55,6 +55,11 @@ function AppLayoutContent({ dialog }: LayoutProps) {
     if (!dialog) return
     if (dialog.state) navigate(-dialog.state.depth)
     else navigate('/', { replace: true })
+  }
+
+  // The tour's panel stays usable over a dialog.
+  function openAssistants() {
+    navigate('/settings/assistants', { state: nextDialogState(location, dialog) })
   }
 
   // Only offer the tour on entry, and never over an explicit dialog link.
@@ -105,7 +110,7 @@ function AppLayoutContent({ dialog }: LayoutProps) {
             {/* Phones show it in the tour pill's corner: one at a time. */}
             {!tutorial.minimized && <WhatsNew />}
             <TutorialGuide
-              onOpenAssistants={() => navigate('/settings/assistants', { state: dialogState(location) })}
+              onOpenAssistants={openAssistants}
               onCloseSettings={closeDialog}
             />
             {/* Editors that finish loading behind a dialog must not take focus from it. */}
@@ -137,7 +142,7 @@ function AppLayoutContent({ dialog }: LayoutProps) {
               <WelcomeDialog
                 onClose={closeDialog}
                 onTour={() => {
-                  navigate('/', { replace: true })
+                  closeDialog()
                   tutorial.start()
                 }}
                 onExamples={() => navigate('/', { replace: true })}

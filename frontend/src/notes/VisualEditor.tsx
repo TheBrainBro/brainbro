@@ -1,10 +1,7 @@
 import type { ChangeDesc } from '@codemirror/state'
 import { Editor } from '@tiptap/core'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
-import { Markdown } from '@tiptap/markdown'
 import type { Transaction } from '@tiptap/pm/state'
-import StarterKit from '@tiptap/starter-kit'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { YTextEvent } from 'yjs'
 
@@ -16,8 +13,9 @@ import type { SourcePosition } from './NoteEditor'
 import { noteFilesOf } from './imageUploads'
 import { differingRange, remoteChange, type LiveNote } from './live'
 import { publishCursor, remoteCursors, RemoteCursors, showRemoteCursors } from './visualCursors'
-import { blocksOf, patchDocument, positionMap, sourceOnly } from './visualMarkdown'
-import { setWikilinkTitles, Wikilink } from './visualWikilinks'
+import { blocksOf, keepsText, patchDocument, positionMap, sourceOnly, type PositionMap } from './visualMarkdown'
+import { markdownExtensions } from './visualSchema'
+import { setWikilinkTitles } from './visualWikilinks'
 import { useNoteTitles } from './wikilinks'
 
 /** Blank lines at the end mean nothing in Markdown: the document leaves them out and writes them back. */
@@ -42,7 +40,15 @@ function readMarkdown(editor: Editor, body: string, shown: string | undefined, l
     if (patched && markdown.serialize(patched.toJSON()) === content) return patched
     const doc = editor.schema.nodeFromJSON(markdown.parse(content))
     doc.check()
-    return lossy || markdown.serialize(doc.toJSON()) === content ? doc : null
+    const written = markdown.serialize(doc.toJSON())
+    if (written === content) return doc
+    // The user accepted new formatting, never losing any of the text.
+    if (!lossy || !keepsText(content, written)) return null
+    if (shown === undefined) return doc
+    // Others' edits are not part of that: theirs must read back as they wrote them.
+    const theirs = differingRange(shown, content)
+    const read = differingRange(markdown.serialize(editor.state.doc.toJSON()), written)
+    return theirs.removed === read.removed && theirs.inserted === read.inserted ? doc : null
   } catch {
     // A malformed or unsupported note is still editable as Markdown.
     return null
@@ -63,6 +69,19 @@ function receive(editor: Editor, body: string, shown: string | undefined, lossy:
   editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta('preventUpdate', true))
   return true
 }
+
+/** `map`, for the live text after `incoming`: the remote changes the document doesn't show yet. */
+function pastIncoming(map: PositionMap, incoming: ChangeDesc): PositionMap {
+  const back = incoming.invertedDesc
+  return {
+    toMarkdown: (pos) => incoming.mapPos(map.toMarkdown(pos)),
+    fromMarkdown: (offset) => map.fromMarkdown(back.mapPos(offset)),
+  }
+}
+
+// How long a remote change that doesn't read back (`**` not closed yet) may
+// wait for one that does, before the note goes to the Markdown editor.
+const SETTLE_MS = 3000
 
 // A temporary marker accounts for Markdown delimiters before the caret.
 // This transaction only measures the offset. It is never dispatched.
@@ -110,7 +129,11 @@ export function VisualEditor({
     // Set once a remote change can't be shown and the note goes to the Markdown editor.
     let stopped = false
     let dirty = false
+    // Remote changes since `shown`. While they don't read back, they wait
+    // here, and local edits map over them: nothing of theirs is overwritten.
     let incoming: ChangeDesc | undefined
+    let settle: ReturnType<typeof setTimeout> | undefined
+    let fresh = false
     // Both the pending local edits and the first remote change start here.
     let shown = live?.text.toString() ?? start.current
     // The blank lines after the last block, kept as they are.
@@ -119,25 +142,13 @@ export function VisualEditor({
     const instance: Editor = new Editor({
       element: host.current!,
       extensions: [
-        StarterKit.configure({
-          undoRedo: live ? false : {},
-          link: { openOnClick: false, autolink: false },
-          underline: false,
-          trailingNode: false,
-        }),
-        TaskList,
-        TaskItem.configure({
-          nested: true,
-          a11y: { checkboxLabel: (node) => node.textContent || t('editor.tasks') },
-        }),
+        ...markdownExtensions({ undoRedo: !live }),
         Placeholder.configure({
           placeholder: ({ pos }) =>
             pos === 0 && host.current?.closest('.visual-title')
               ? t('note.titlePlaceholder')
               : t('editor.blockHint'),
         }),
-        Markdown,
-        Wikilink,
         RemoteCursors,
       ],
       editorProps: {
@@ -225,7 +236,8 @@ export function VisualEditor({
         if (instance.isDestroyed) return
         flush()
         if (!live || !instance.isEditable) return
-        const map = positionMap(instance, instance.state.doc, content())
+        const shownMap = positionMap(instance, instance.state.doc, content())
+        const map = shownMap && incoming ? pastIncoming(shownMap, incoming) : shownMap
         if (map && instance.isFocused) publishCursor(instance, live, map)
         showRemoteCursors(instance, live, map)
       })
@@ -240,6 +252,7 @@ export function VisualEditor({
       if (writing || stopped) return
       const next = remoteChange(event, incoming?.newLength ?? shown.length)
       incoming = incoming ? incoming.composeDesc(next) : next
+      fresh = true
       schedule()
     }
 
@@ -250,7 +263,9 @@ export function VisualEditor({
       if (live) {
         writing = true
         try {
-          live.setText(body, shown, incoming)
+          const local = live.setText(body, shown, incoming)
+          // What is still to show now comes after the local edits.
+          if (incoming && local) incoming = incoming.mapDesc(local, true)
         } finally {
           writing = false
         }
@@ -262,28 +277,45 @@ export function VisualEditor({
 
     function flush() {
       write()
-      if (!live || !incoming) return
-      incoming = undefined
+      if (!live || !incoming || stopped) return
       const body = live.text.toString()
-      if (body === shown) return
-      if (receive(instance, body, content(), lossy)) {
+      if (body === shown || receive(instance, body, content(), lossy)) {
+        incoming = undefined
         shown = body
         tail = splitTail(body).tail
+        clearTimeout(settle)
+        settle = undefined
+        return
       }
-      else {
-        stopped = true
-        instance.setEditable(false, false)
-        source()
+      if (sourceOnly(body)) return stop()
+      // Most likely half typed: wait for a later remote change that reads back.
+      if (settle === undefined || fresh) {
+        clearTimeout(settle)
+        settle = setTimeout(() => {
+          settle = undefined
+          if (instance.isDestroyed) return
+          flush()
+          if (incoming && !stopped) stop()
+        }, SETTLE_MS)
       }
+      fresh = false
     }
 
-    // Where a document position falls in the live text. After a fallback the
-    // document lacks the remote change it could not show, so step over it.
+    // To the Markdown editor, at the same place in the note.
+    function stop() {
+      stopped = true
+      clearTimeout(settle)
+      const at = offsetOf(instance.state.selection.head)
+      instance.setEditable(false, false)
+      source({ at })
+    }
+
+    // Where a document position falls in the live text, past the remote
+    // changes the document doesn't show yet.
     function offsetOf(pos: number) {
       const at = sourceOffset(instance, pos)
-      if (!live) return at
-      const { start, removed, inserted } = differingRange(shown, live.text.toString())
-      return at <= start ? at : Math.max(at - removed, start) + inserted.length
+      // Clamped: a note edited visually anyway can read longer than its text.
+      return live && incoming ? incoming.mapPos(Math.min(at, incoming.length)) : at
     }
 
     // A background tab can stop receiving animation frames.
@@ -318,6 +350,7 @@ export function VisualEditor({
         instance.off('blur', flush)
       }
       cancelAnimationFrame(frame)
+      clearTimeout(settle)
       // The source editor publishes its own once it has the focus.
       if (live?.awareness.getLocalState()?.cursor) live.awareness.setLocalStateField('cursor', null)
       instance.destroy()
