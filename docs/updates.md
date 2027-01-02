@@ -35,11 +35,11 @@ after an update don't see it for the version they joined on.
 
 Once someone has used BrainBro for a while (an account at least 7 days old and 10 things saved,
 sample content aside), closing **What's new** can give way, in the same corner, to one quiet
-ask: **A star goes a long way**, with **Star on GitHub** and **Not now**. It only follows the
-news, so it never interrupts anything, and only on a computer with a mouse: phones are asked
-nothing. Someone who chose to star is never asked again; after **Not now**, not for 120 days.
-The app never calls GitHub for it, and shows no star count. About always has a **Star on
-GitHub** link too.
+ask: **Is BrainBro pulling its weight?**, with **Star on GitHub** and **Maybe later**. It only
+follows the news, so it never interrupts anything, and only on a computer with a mouse: phones
+are asked nothing. Someone who chose to star is never asked again; after **Maybe later**, not
+for 120 days. The app never calls GitHub for it, and shows no star count. About always has a
+**Star on GitHub** link too.
 
 ## How it works
 
