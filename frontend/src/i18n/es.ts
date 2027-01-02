@@ -1074,10 +1074,10 @@ export const es: Messages = {
     accountWithUpdate: 'Cuenta (nueva versión disponible)',
     available: 'Ya está disponible BrainBro {version}.',
     availableHere: 'Ya está disponible BrainBro {version}. Este servidor tiene la {current}.',
-    starHeadline: 'Una estrella ayuda mucho',
-    starBody: 'Si BrainBro te resulta útil, una estrella en GitHub ayuda a que otras personas lo encuentren.',
+    starHeadline: '¿BrainBro te está echando una mano?',
+    starBody: 'Una estrella en GitHub les dice a otros que vale la pena probarlo.',
     starOnGitHub: 'Dar una estrella en GitHub',
-    notNow: 'Ahora no',
+    notNow: 'Quizá más tarde',
   },
   about: {
     tagline: 'Guárdalo ahora, ordénalo después.',

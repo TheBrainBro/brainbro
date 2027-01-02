@@ -17,7 +17,7 @@ from .models import Profile
 SETTLED = timedelta(days=7)
 # How many things they've saved themselves (sample content doesn't count).
 SAVED = 10
-# How long before someone who said "not now" is asked again.
+# How long before someone who said "maybe later" is asked again.
 AGAIN = timedelta(days=120)
 
 
