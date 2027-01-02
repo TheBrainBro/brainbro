@@ -197,7 +197,7 @@ endpoint, not the rest of the API.
 |---|---|
 | Read | Search, get and list items, collections, boards, revisions, public pages, blogs and redirects |
 | Capture | `capture`, `import_file` |
-| Edit and organize | `edit_note`, `organize`, `archive`, `create_collection`, `add_to_board` |
+| Edit and organize | `edit_note`, `organize`, `archive`, `create_collection`, `add_to_board`, `create_board`, `rename_board`, `edit_board` |
 | Publish | `publish_note`, `unpublish_note`, `update_page`, `create_blog`, `update_blog`, `verify_blog`, `set_redirects`, `delete_redirects` |
 | Delete | `delete` |
 
@@ -301,8 +301,11 @@ See `apps/mcp/tools.py`.
 | `archive` | Takes items out of the way, without deleting them |
 | `delete` | Moves items to [Deleted](deleted.md), where the user can restore them for 30 days |
 | `list_boards` | Every board, with how many items are on it |
-| `get_board` | A board's items, sticky notes and groups, in reading order, without the layout |
+| `get_board` | A board as it is laid out: its cards (items, sticky notes, pen lines) in reading order, its groups and edges, with absolute positions and sizes, and its revision |
 | `add_to_board` | Puts items on a board, where the app puts new cards |
+| `create_board` | A new, empty board |
+| `rename_board` | Changes a board's title |
+| `edit_board` | Adds, moves, resizes, restyles, connects and takes off cards, sticky notes, groups, pen lines and edges, all in one version of the board |
 | `publish_note` | Makes a note public, optionally at a slug and with its original date, and returns its address |
 | `unpublish_note` | Makes a public note private again |
 | `get_page` | A published note's page settings: slug, address, title, description, image |
@@ -411,9 +414,19 @@ published later at a redirected address wins over the redirect.
 `set_redirects` can point one elsewhere, and `delete_redirects` removes them,
 saying which paths had none.
 
-`add_to_board` saves the board like the app does (its revision goes up), so a
-tab with the board open gets the usual conflict on its next save. Assistants
-can't move cards, connect them or edit the layout.
+Assistants see and change boards with absolute positions, on the canvas:
+`get_board` adds up the offsets of the groups a card sits in, and
+`edit_board` works them out again (`apps/boards/editing.py`). `edit_board`
+takes a list of changes (`add_item`, `add_sticky`, `add_group`, `add_stroke`,
+`add_edge`, `update`, `remove`), applies them in order, all or none, and saves
+them as one revision, through the same code as the app's layout save: items
+placed leave the inbox, items taken off with nowhere else to be go back, and
+the history records the assistant's name. Passing the `revision` from
+`get_board` makes it fail, saving nothing, if the board changed since. Moving
+a group moves what it holds; taking a group off leaves its cards where they
+are. Like `add_to_board`, it saves the board like the app does (its revision
+goes up), so a tab with the board open gets the usual conflict on its next
+save. Assistants can't delete boards: there is no trash for boards yet.
 
 The server's instructions (`apps/mcp/server.py`) and the tool descriptions
 are what every assistant reads in every conversation: they say when to use

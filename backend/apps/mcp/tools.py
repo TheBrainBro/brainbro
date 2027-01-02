@@ -23,9 +23,11 @@ from rest_framework import serializers
 
 from apps.accounts.models import Permission
 from apps.accounts.quota import QuotaExceeded, check_room
-from apps.boards.layout import migrate_layout
+from apps.boards.editing import MAX_CHANGES, Canvas, UnknownItem, item_ids_added
+from apps.boards.layout import LayoutError, item_ids, migrate_layout, prune_layout
 from apps.boards.models import Board
 from apps.boards.placing import PlacingError, add_items
+from apps.boards.views import save_layout
 from apps.collab.documents import body_written
 from apps.core import public_address
 from apps.history.models import Revision
@@ -929,42 +931,129 @@ class BoardArguments(serializers.Serializer):
     board_id = serializers.UUIDField()
 
 
+def board_summary(board):
+    return {"id": board.id, "title": board.title, "revision": board.revision}
+
+
 def get_board(user, data):
     """
-    What is on a board, without the layout: its items and sticky notes in
-    reading order (top to bottom, then left to right) and the groups they
-    sit in.
+    A board in space: its nodes (items, sticky notes, pen lines) in reading
+    order (top to bottom, then left to right), its groups and its edges, with
+    absolute positions and sizes.
     """
     board = owned_board(user, data["board_id"])
-    layout = migrate_layout(board.layout)
-    groups = {group["id"]: group for group in layout["groups"]}
-
-    def corner(entry):
-        x, y, parent = entry["x"], entry["y"], entry["parent"]
-        while parent is not None:
-            x, y = x + groups[parent]["x"], y + groups[parent]["y"]
-            parent = groups[parent]["parent"]
-        return y, x
-
-    nodes = sorted(
-        (node for node in layout["nodes"] if node["type"] != "stroke"), key=corner
-    )
     items = {str(item.id): item for item in owned_items(user).filter(boards=board)}
-    on_board, stickies = [], []
-    for node in nodes:
-        if node["type"] == "sticky":
-            stickies.append({"text": node["text"], "group": node["parent"]})
-        elif item := items.get(node["item"]):
-            on_board.append({**item_summary(item), "group": node["parent"]})
+    layout = prune_layout(migrate_layout(board.layout), set(items))
+    canvas = Canvas(layout, {item_id: item.kind for item_id, item in items.items()})
+
+    def place(entry, size):
+        width, height = size
+        return {
+            "x": round(entry["x"], 1),
+            "y": round(entry["y"], 1),
+            "w": round(width, 1),
+            "h": round(height, 1),
+            "group": entry["parent"],
+        }
+
+    nodes = []
+    for node in sorted(canvas.nodes.values(), key=lambda n: (n["y"], n["x"])):
+        seen = {"id": node["id"], "type": node["type"]}
+        if node["type"] == "item":
+            seen["item"] = item_summary(items[node["item"]])
+        elif node["type"] == "sticky":
+            seen.update(text=node["text"], color=node["color"])
+        else:
+            seen.update(color=node["color"], width=node["width"])
+        nodes.append({**seen, **place(node, canvas.size(node))})
     return {
-        "board": {"id": board.id, "title": board.title},
+        "board": board_summary(board),
         "groups": [
-            {"id": group["id"], "title": group["title"], "parent": group["parent"]}
-            for group in layout["groups"]
+            {
+                "id": group["id"],
+                "title": group["title"],
+                "color": group["color"],
+                **place(group, (group["w"], group["h"])),
+            }
+            for group in canvas.groups.values()
         ],
-        "items": on_board,
-        "stickies": stickies,
+        "nodes": nodes,
+        "edges": [
+            {
+                key: edge[key]
+                for key in (
+                    "id",
+                    "source",
+                    "target",
+                    "label",
+                    "arrow",
+                    "stroke",
+                    "color",
+                )
+            }
+            for edge in canvas.edges.values()
+        ],
     }
+
+
+class CreateBoardArguments(serializers.Serializer):
+    title = serializers.CharField(max_length=200)
+
+
+def create_board(user, data):
+    board = Board.objects.create(owner=user, title=data["title"])
+    return board_summary(board)
+
+
+class RenameBoardArguments(BoardArguments):
+    title = serializers.CharField(max_length=200)
+
+
+def rename_board(user, data):
+    board = owned_board(user, data["board_id"])
+    if board.title != data["title"]:
+        board.title = data["title"]
+        board.save(update_fields=["title", "updated_at"])
+    return board_summary(board)
+
+
+class EditBoardArguments(BoardArguments):
+    revision = serializers.IntegerField(min_value=1, required=False)
+    # Checked change by change in `Canvas.apply`, which says where.
+    changes = serializers.ListField(
+        child=serializers.DictField(), allow_empty=False, max_length=MAX_CHANGES
+    )
+
+
+@transaction.atomic
+def edit_board(user, data):
+    board = owned_board(user, data["board_id"])
+    board = Board.objects.select_for_update().get(id=board.id)
+    if "revision" in data and data["revision"] != board.revision:
+        raise ToolError(
+            "The board changed since you read it: get it again with get_board "
+            "and redo the changes on what it holds now. Nothing was saved."
+        )
+    layout = migrate_layout(board.layout)
+    wanted = item_ids(layout) | item_ids_added(data["changes"])
+    kinds = {
+        str(item_id): kind
+        for item_id, kind in owned_items(user)
+        .filter(id__in=wanted)
+        .values_list("id", "kind")
+    }
+    canvas = Canvas(prune_layout(layout, set(kinds)), kinds)
+    try:
+        ids = canvas.apply(data["changes"])
+        layout = canvas.layout()
+    except UnknownItem as error:
+        raise ToolError(f"{error} {FIND_ITEMS} Nothing was saved.") from None
+    except LayoutError as error:
+        raise ToolError(
+            f"{error} Nothing was saved. get_board shows what is on the board now."
+        ) from None
+    save_layout(board, layout)
+    return {"board": board_summary(board), "ids": ids}
 
 
 class AddToBoardArguments(BoardArguments):
@@ -982,7 +1071,7 @@ def add_to_board(user, data):
     except PlacingError as error:
         raise ToolError(str(error)) from None
     return {
-        "board": {"id": board.id, "title": board.title},
+        "board": board_summary(Board.objects.get(id=board.id)),
         "added": added,
         "already_there": [item_id for item_id in ids if item_id not in added],
     }
@@ -1538,6 +1627,53 @@ LINKS = {
     "description": "Shown on its index, under the description. Replaces them all.",
 }
 
+NULLABLE_SIZE = {"type": ["number", "null"], "minimum": 1, "maximum": 10_000}
+# One change to a board: which fields each op takes is in its description.
+BOARD_CHANGE = {
+    "type": "object",
+    "properties": {
+        "op": {
+            "type": "string",
+            "enum": [
+                "add_item",
+                "add_sticky",
+                "add_group",
+                "add_stroke",
+                "add_edge",
+                "update",
+                "remove",
+            ],
+        },
+        "id": {"type": "string", "maxLength": 64},
+        "item_id": UUID,
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "w": NULLABLE_SIZE,
+        "h": NULLABLE_SIZE,
+        "group": {"type": ["string", "null"]},
+        "text": {"type": "string", "maxLength": 5000},
+        "title": {"type": "string", "maxLength": 500},
+        "color": {"type": "string", "description": "Hex, or empty for the default."},
+        "points": {
+            "type": "array",
+            "items": {
+                "type": "array",
+                "items": {"type": "number"},
+                "minItems": 2,
+                "maxItems": 2,
+            },
+        },
+        "width": {"type": "number", "minimum": 0.5, "maximum": 64},
+        "source": {"type": "string"},
+        "target": {"type": "string"},
+        "label": {"type": "string", "maxLength": 500},
+        "arrow": {"type": "string", "enum": ["end", "none", "both"]},
+        "stroke": {"type": "string", "enum": ["solid", "dashed"]},
+    },
+    "required": ["op"],
+    "additionalProperties": False,
+}
+
 TOOLS = {
     tool.name: tool
     for tool in [
@@ -1894,11 +2030,17 @@ TOOLS = {
             whole_account=True,
             title="Get a board",
             description=(
-                "What is on a board, in reading order (top to bottom, left to "
-                "right): its items, bodies cut short, its sticky notes, and "
-                "the groups they sit in (group is a group's id, or null). "
-                "Positions and connections are left out. get_items has the "
-                "items' whole text."
+                "A board as it is laid out, to picture it before changing it. "
+                "Positions are absolute, on the canvas, in pixels: x grows to "
+                "the right and y downwards, and x and y are a box's top-left "
+                "corner. nodes are its cards in reading order (top to bottom, "
+                "left to right): items (with a summary; get_items has their "
+                "whole text), sticky notes and pen lines. groups are frames "
+                "that hold cards and other groups (group is the id of the one "
+                "a card or group is in, or null). edges connect two nodes or "
+                "groups. Item cards without a set height show their natural "
+                "one, an estimate: they grow with their content. revision is "
+                "for edit_board."
             ),
             arguments=BoardArguments,
             schema={"board_id": UUID},
@@ -1925,6 +2067,100 @@ TOOLS = {
             required=["board_id", "item_ids"],
             run_with=add_to_board,
             idempotent=True,
+        ),
+        Tool(
+            name="create_board",
+            permission=Permission.EDIT,
+            whole_account=True,
+            title="Create a board",
+            description=(
+                "Makes a new, empty board (a canvas where items are laid out "
+                "in space), first in the list of boards. Only when the user "
+                "asks for it or agrees: check list_boards first, and reuse "
+                "one that already covers it. edit_board fills it.\n\n"
+                'Example: {"title": "Japan trip"}'
+            ),
+            arguments=CreateBoardArguments,
+            schema={"title": {"type": "string", "maxLength": 200}},
+            required=["title"],
+            run_with=create_board,
+        ),
+        Tool(
+            name="rename_board",
+            permission=Permission.EDIT,
+            whole_account=True,
+            title="Rename a board",
+            description=(
+                "Changes a board's title. Only when the user asks for it.\n\n"
+                'Example: {"board_id": "<id>", "title": "Japan trip, 2027"}'
+            ),
+            arguments=RenameBoardArguments,
+            schema={"board_id": UUID, "title": {"type": "string", "maxLength": 200}},
+            required=["board_id", "title"],
+            run_with=rename_board,
+            idempotent=True,
+        ),
+        Tool(
+            name="edit_board",
+            permission=Permission.EDIT,
+            whole_account=True,
+            title="Edit a board",
+            description=(
+                "Changes what is on a board and where, as the user does on the "
+                "canvas. Read it with get_board first, and pass its revision: "
+                "if the board changed since, nothing is saved and you should "
+                "read it again. changes are applied in order, each on the "
+                "result of the one before, all or none, and saved as one "
+                "version of the board, which the user can bring back. Only "
+                "when the user asks for it.\n\n"
+                "Positions are absolute, in pixels, as get_board gives them: "
+                "x to the right, y downwards, the top-left corner. Cards are "
+                "about 280 wide and 160 high (links 340, stickies 200 by "
+                "200); leave a gap of 24 or more between them.\n\n"
+                "The ops:\n"
+                "- add_item: puts an existing item (item_id) on the board.\n"
+                "- add_sticky: a sticky note with text, on the board only.\n"
+                "- add_group: a frame with a title, x, y, w and h.\n"
+                "- add_stroke: a pen line through points, [x, y] pairs.\n"
+                "- add_edge: connects source and target (node or group ids), "
+                "with an optional label; arrow is end (default), none or "
+                "both; stroke is solid (default) or dashed.\n"
+                "- update: changes a node, group or edge by id: its place "
+                "(x, y), size (w, h; null is a card's natural size), group "
+                "(null takes it out), text, title, color, width (a pen "
+                "line's), or an edge's ends and looks. A group moved takes "
+                "what it holds along; a card put in a group keeps its place.\n"
+                "- remove: takes a node, group or edge off by id. An item "
+                "stays in BrainBro; a card's edges go with it; a group's "
+                "cards stay where they are.\n"
+                "Cards and stickies without x and y go in a free spot: in "
+                "their group, or where the user last looked. group puts a "
+                "new card or group inside a group. Adds can set their own id "
+                "(letters, digits, - and _) to connect them later in the same "
+                "call; the result has the id of what each change added or "
+                "changed, in order. Colors are hex, like #3b82f6.\n\n"
+                'Example: {"board_id": "<id>", "revision": 7, "changes": ['
+                '{"op": "add_group", "id": "days", "title": "Days", "x": 0, '
+                '"y": 0, "w": 700, "h": 400}, {"op": "add_sticky", "id": '
+                '"tokyo", "text": "Tokyo", "x": 40, "y": 80, "group": "days"}, '
+                '{"op": "add_item", "id": "hotel", "item_id": "<id>", "x": '
+                '320, "y": 80, "group": "days"}, {"op": "add_edge", "source": '
+                '"tokyo", "target": "hotel", "label": "stay"}, {"op": '
+                '"update", "id": "n-3f2a", "x": 800, "y": 0}]}'
+            ),
+            arguments=EditBoardArguments,
+            schema={
+                "board_id": UUID,
+                "revision": {"type": "integer", "minimum": 1},
+                "changes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MAX_CHANGES,
+                    "items": BOARD_CHANGE,
+                },
+            },
+            required=["board_id", "changes"],
+            run_with=edit_board,
         ),
         Tool(
             name="publish_note",
