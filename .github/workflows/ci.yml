@@ -77,6 +77,10 @@ jobs:
             done
             test ! -e /usr/local/share/tinyasr
           '
+      - name: Check the extractor transcribes speech
+        run: |
+          docker run --rm -e PYTHONPATH=/srv -v "$PWD/docker/extractor/tests:/tests:ro" \
+            brainbro-extractor:ci python /tests/check_transcription.py
       - name: Check the production compose files
         run: |
           prod="docker compose -f docker-compose.production.yml"
