@@ -33,32 +33,36 @@ export function UpdateAvailable({ withCurrent = false }: { withCurrent?: boolean
   return (
     <div
       role="note"
-      className="flex items-start gap-2 rounded-lg border border-accent-200 bg-accent-50 p-3 text-sm text-accent-900 dark:border-accent-900/60 dark:bg-accent-950/30 dark:text-accent-200"
+      className="flex items-start gap-2.5 rounded-lg border border-accent-200 bg-accent-50 p-3 text-sm text-accent-900 dark:border-accent-900/60 dark:bg-accent-950/30 dark:text-accent-200"
     >
       <ArrowUpCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <p className="mr-auto">
-        {withCurrent
-          ? t('updates.availableHere', { version: update.version, current: session.version ?? '' })
-          : t('updates.available', { version: update.version })}
-      </p>
-      <a
-        href={update.url}
-        target="_blank"
-        rel="noreferrer"
-        className="shrink-0 rounded-md px-2 py-0.5 font-medium underline-offset-2 hover:underline"
-      >
-        {t('updates.whatsNew')}
-      </a>
-      {update.source === 'umbrel' && (
-        <a
-          href={umbrelStoreUrl(session.public_url)}
-          target="_blank"
-          rel="noreferrer"
-          className="shrink-0 rounded-md bg-accent-600 px-2 py-0.5 font-medium text-white transition hover:bg-accent-500"
-        >
-          {t('updates.update')}
-        </a>
-      )}
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">
+          {withCurrent
+            ? t('updates.availableHere', { version: update.version, current: session.version ?? '' })
+            : t('updates.available', { version: update.version })}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          {update.source === 'umbrel' && (
+            <a
+              href={umbrelStoreUrl(session.public_url)}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-md bg-accent-600 px-2.5 py-1 font-medium text-white transition hover:bg-accent-500"
+            >
+              {t('updates.update')}
+            </a>
+          )}
+          <a
+            href={update.url}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium underline decoration-accent-400/60 underline-offset-2 hover:decoration-current"
+          >
+            {t('updates.whatsNew')}
+          </a>
+        </div>
+      </div>
     </div>
   )
 }
