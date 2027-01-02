@@ -3,6 +3,8 @@ from django.contrib.auth import get_user_model
 from django.test import Client
 
 from apps.accounts.models import Profile
+from apps.items.models import Item, NoteLink
+from apps.public.note_html import WIKILINK
 
 
 @pytest.fixture
@@ -96,6 +98,29 @@ def test_sample_content_can_be_created_and_removed_without_touching_real_data(
     assert not Collection.objects.filter(owner=user, is_sample=True).exists()
     assert not Board.objects.filter(owner=user, is_sample=True).exists()
     assert client.get("/api/auth/session/").json()["has_sample_content"] is False
+
+
+def test_sample_notes_use_the_notes_markdown(client, user):
+    payload = {"mcp_url": "https://brain.example.com/api/mcp"}
+    client.post("/api/auth/sample-content/", payload, content_type="application/json")
+
+    notes = Item.objects.filter(owner=user, is_sample=True, kind=Item.Kind.NOTE)
+    titles = {note.title for note in notes}
+    links = [match[0] for note in notes for match in WIKILINK.findall(note.body)]
+    # Links between the starter notes, every one to a note that is there.
+    assert "About Projects" in links
+    assert set(links) <= titles
+    start = notes.get(title="Start here: your second brain")
+    assert "::: tip\n" in start.body
+    assert "- [ ] " in start.body
+    connect = notes.get(title="Connect your AI")
+    assert "```text\n" in connect.body
+    assert "::: info\n" in connect.body
+    # Its docs card gets a preview like any other note's.
+    assert NoteLink.objects.filter(
+        note=connect,
+        url="https://github.com/TheBrainBro/brainbro/blob/main/docs/mcp.md",
+    ).exists()
 
 
 def test_removing_samples_keeps_user_items_and_cleans_only_sample_board_nodes(
