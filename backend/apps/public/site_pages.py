@@ -186,9 +186,12 @@ def note_page(request, site, slug):
     text = context["text"]
     handle = public_handle(site.owner_id)
     title = note.title or note_title(note.body)
+    # Only an edit on a later day than the post came out is worth a second
+    # date; the search engines still hear about every edit (note_head_tags).
     edited = (
         note.edited_at
-        if note.edited_at and note.edited_at > note.published_at
+        if note.edited_at
+        and timezone.localdate(note.edited_at) > timezone.localdate(note.published_at)
         else None
     )
     more = listed_cards(
