@@ -41,3 +41,30 @@ def test_collection_ranks_keep_the_order_by_name(migrate_to, user):
     Collection = new.get_model("items", "Collection")
     names = list(Collection.objects.order_by("-rank").values_list("name", flat=True))
     assert names == ["Books", "Home", "Work"]
+
+
+def test_recordings_are_transcribed_again(migrate_to, user):
+    old = migrate_to(("items", "0027_update_vector_extension"))
+    Item = old.get_model("items", "Item")
+    FileIndex = old.get_model("items", "FileIndex")
+    ItemPassage = old.get_model("items", "ItemPassage")
+    recording = Item.objects.create(
+        owner_id=user.id, kind="audio", file="uploads/note.webm"
+    )
+    document = Item.objects.create(
+        owner_id=user.id, kind="file", file="uploads/report.pdf"
+    )
+    for item in (recording, document):
+        FileIndex.objects.create(item=item, source=item.file, cursor=60)
+        ItemPassage.objects.create(item=item, position=0, text="old")
+
+    new = migrate_to(("items", "0028_retranscribe_recordings"))
+    FileIndex = new.get_model("items", "FileIndex")
+    ItemPassage = new.get_model("items", "ItemPassage")
+    again = FileIndex.objects.get(item_id=recording.id)
+    assert (again.cursor, again.attempts) == (0, 0)
+    assert again.retry_at is not None
+    assert not ItemPassage.objects.filter(item_id=recording.id).exists()
+    kept = FileIndex.objects.get(item_id=document.id)
+    assert (kept.cursor, kept.retry_at) == (60, None)
+    assert ItemPassage.objects.filter(item_id=document.id).exists()

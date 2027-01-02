@@ -1,7 +1,6 @@
 import json
 import subprocess
 import wave
-from pathlib import Path
 from time import monotonic
 from unittest.mock import patch
 
@@ -62,36 +61,68 @@ def test_photo_ocr_extracts_from_pixels_with_bounded_dimensions(
     ]
 
 
+def fake_tinyasr(words, seen=None):
+    def run(command, **kwargs):
+        assert command[0] == "tinyasr"
+        if seen is not None:
+            seen.append(command[command.index("--lang") + 1])
+        output = {"lang": "en" if words else None, "words": words}
+        return subprocess.CompletedProcess(command, 0, json.dumps(output).encode())
+
+    return run
+
+
 def test_recognized_words_keep_offsets_in_the_original_recording(
     extractor_engine, tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("WHISPER_LANGUAGE", "es")
-
-    def whisper(command, **kwargs):
-        assert command[0] == "whisper-cli"
-        assert command[command.index("-l") + 1] == "es"
-        prefix = Path(command[command.index("-of") + 1])
-        prefix.with_suffix(".json").write_text(
-            json.dumps(
-                {
-                    "transcription": [
-                        {"text": "", "offsets": {"from": 0, "to": 500}},
-                        {"text": " The", "offsets": {"from": 500, "to": 1000}},
-                        {"text": " budget.", "offsets": {"from": 1000, "to": 1750}},
-                        {"text": " Next.", "offsets": {"from": 5600, "to": 6500}},
-                    ]
-                }
-            )
-        )
-
-    monkeypatch.setattr(extractor_engine.subprocess, "run", whisper)
+    monkeypatch.setenv("TRANSCRIPTION_LANGUAGE", "es")
+    languages = []
+    words = [
+        {"text": "The", "start": 0.5, "end": 1.0, "join": False},
+        {"text": "budget.", "start": 1.0, "end": 1.75, "join": False},
+        {"text": "Next", "start": 5.6, "end": 6.5, "join": False},
+    ]
+    monkeypatch.setattr(
+        extractor_engine.subprocess, "run", fake_tinyasr(words, languages)
+    )
     first, second = extractor_engine._recognize(
         tmp_path / "001.wav", 300, monotonic() + 60
     )
+    assert languages == ["es"]
     assert first.text == "The budget."
     assert (first.start_seconds, first.end_seconds) == (300.5, 301.75)
     assert first.words[1] == {"text": "budget.", "start": 301, "end": 301.75}
+    assert second.text == "Next"
     assert second.start_seconds == pytest.approx(305.6)
+
+
+@pytest.mark.parametrize(
+    ("environment", "language"),
+    [
+        ({}, "auto"),
+        ({"WHISPER_LANGUAGE": "es"}, "es"),
+        ({"WHISPER_LANGUAGE": "es", "TRANSCRIPTION_LANGUAGE": "en"}, "en"),
+    ],
+)
+def test_transcription_language_keeps_the_whisper_setting(
+    extractor_engine, tmp_path, monkeypatch, environment, language
+):
+    monkeypatch.delenv("TRANSCRIPTION_LANGUAGE", raising=False)
+    monkeypatch.delenv("WHISPER_LANGUAGE", raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    languages = []
+    monkeypatch.setattr(extractor_engine.subprocess, "run", fake_tinyasr([], languages))
+    list(extractor_engine._recognize(tmp_path / "001.wav", 0, monotonic() + 60))
+    assert languages == [language]
+
+
+def test_speech_without_a_model_gives_no_passages(
+    extractor_engine, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(extractor_engine.subprocess, "run", fake_tinyasr([]))
+    chunk = tmp_path / "001.wav"
+    assert list(extractor_engine._recognize(chunk, 0, monotonic() + 60)) == []
 
 
 def test_mixed_pdf_indexes_raster_content_and_ignores_a_small_logo(
