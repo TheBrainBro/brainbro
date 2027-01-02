@@ -40,7 +40,7 @@ matches remain available.
 | --- | --- |
 | PDF | Embedded text by page, with optical character recognition (OCR) for scans and pages that combine a typed header with a scanned image. Page numbers start at 1 and follow the original file order. Up to 200 pages and 64,000 characters per page. |
 | Photo | Visible text in the first image frame. OCR reads English and Spanish by default. |
-| Recording | A local multilingual Whisper model transcribes up to the first 60 minutes. The start and end times are estimates from speech recognition. |
+| Recording | A local [TinyASR](https://github.com/dkaraush/tinyasr) model transcribes up to the first 60 minutes of speech in English, Spanish, Italian, Portuguese, French or German, with punctuation. The start and end times are estimates from speech recognition. |
 | Plain text | UTF-8 files the text viewer can open, including JSON, XML and YAML, up to 512 KiB. |
 
 A file-content match requires all query words in one passage. The palette offers up to
@@ -110,20 +110,32 @@ FileIndex.objects.filter(retry_at__isnull=True, attempts__gt=0).update(
 )
 ```
 
-### Choosing a transcription model
+### Transcription
 
-The extractor defaults to multilingual Whisper **tiny** (74 MiB). Multilingual **base** (141 MiB) recovered more Spanish and English search terms in a small CPU comparison and used about 47% more CPU time overall. If finding keywords matters more than indexing speed, mount the base model in the extractor and set `WHISPER_MODEL` to its path.
+The extractor transcribes with TinyASR (`docker/extractor/tinyasr`, a small CLI around the library) and ships two of its models: English, Spanish, Italian and Portuguese (35 MiB), and French and German (35 MiB). Its language identifier, `tinylid`, runs on each 60-second chunk and picks one of those six; speech in another language is not transcribed, so it adds no passages rather than made-up text. Silero VAD skips silence, music and noise. A chunk that mixes languages is transcribed in the one heard most.
 
-| Recordings | Model | Keywords found | Word errors / reference words | Wall time | CPU time |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Spanish, 47.7 s | tiny | 21/28 | 48/99 | 4.2 s | 8.0 s |
-| Spanish, 47.7 s | base | 23/28 | 37/99 | 5.7 s | 11.1 s |
-| English, 45.0 s | tiny | 8/11 | 55/81 | 3.6 s | 7.0 s |
-| English, 45.0 s | base | 9/11 | 47/81 | 5.6 s | 10.9 s |
+For recordings that are all in one language, set `TRANSCRIPTION_LANGUAGE` (for example `es`) on the extractor to skip detection. `WHISPER_LANGUAGE`, its name before TinyASR, still works. A language without a shipped model falls back to detection, with a warning in the extractor's log.
 
-The comparison used four telephone recordings per language, rows 0–3 of the `es-ES` and `en-US` train splits, resampled to 16 kHz mono. On an Apple M4 Pro, whisper.cpp v1.8.3 ran each clip in a fresh process with two CPU threads and `-ng -l auto -ml 1 -sow -oj`. Times include model loading and are the median of three passes. Each distinct reference word of six or more characters counted as a keyword once per clip. Matching ignores case, punctuation and accents. These clips cover 3–24 seconds each. Longer recordings, code-switching and Umbrel hardware can give different results. [PolyAI MINDS-14 recordings and references (CC BY 4.0)](https://huggingface.co/datasets/PolyAI/minds14/tree/40ce77cb32a384e4d50a568e1ec39ac804019d33)
+TinyASR replaced multilingual Whisper tiny in [#457](https://github.com/TheBrainBro/brainbro/issues/457), after this comparison:
 
-Language detection runs independently for each 60-second chunk. For predominantly Spanish recordings, set `WHISPER_LANGUAGE=es` to use Spanish consistently. Leave it at `auto` for multilingual libraries.
+| Recordings | Model | Keywords found | Word errors / reference words | CPU time |
+| --- | --- | ---: | ---: | ---: |
+| Spanish telephone, 40 clips, 362 s | Whisper tiny | 182/261 | 316/752 | 195.9 s |
+| | Whisper base | 219/261 | 203/752 | 385.1 s |
+| | TinyASR | 237/261 | 138/752 | 13.2 s |
+| English telephone, 40 clips, 310 s | Whisper tiny | 85/95 | 215/593 | 188.0 s |
+| | Whisper base | 89/95 | 192/593 | 387.1 s |
+| | TinyASR | 89/95 | 180/593 | 13.8 s |
+| Spanish read speech, 30 clips, 349 s | Whisper tiny | 222/273 | 119/749 | 144.1 s |
+| | Whisper base | 239/273 | 73/749 | 347.5 s |
+| | TinyASR | 258/273 | 31/749 | 10.9 s |
+| English read speech, 30 clips, 289 s | Whisper tiny | 193/227 | 90/667 | 147.0 s |
+| | Whisper base | 198/227 | 78/667 | 278.7 s |
+| | TinyASR | 202/227 | 66/667 | 10.9 s |
+
+All three ran inside the extractor image (arm64, Docker on an Apple M4 Pro), one fresh process per clip with two threads, automatic language detection and model loading included. Each distinct reference word of six or more characters counted as a keyword once per clip. Matching ignores case, punctuation and accents. The telephone clips are rows 0–39 of the [PolyAI MINDS-14](https://huggingface.co/datasets/PolyAI/minds14/tree/40ce77cb32a384e4d50a568e1ec39ac804019d33) `es-ES` and `en-US` train splits (CC BY 4.0); the read speech, the first 30 rows of the [Google FLEURS](https://huggingface.co/datasets/google/fleurs) `es_419` and `en_us` test splits (CC BY 4.0), all resampled to 16 kHz mono. Amd64 and Umbrel hardware can give different times.
+
+TinyASR and its models are Apache 2.0; the models were trained mainly on YODAS (CC BY 3.0). Silero VAD is MIT. Their licenses are in the extractor image, under `/usr/local/share/doc/tinyasr/`.
 
 ### Meaning
 

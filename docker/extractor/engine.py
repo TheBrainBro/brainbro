@@ -27,6 +27,7 @@ AUDIO_CHUNK_SECONDS = 60
 SAMPLE_RATE = 16_000
 OCR_SIDE = 3200
 WALL_SECONDS = 15 * 60
+TINYASR_MODELS = "/usr/local/share/tinyasr"
 
 
 def _ocr(image, deadline):
@@ -142,38 +143,35 @@ def _transcript(words):
 
 
 def _recognize(path, offset, deadline):
-    prefix = path.with_suffix("")
-    subprocess.run(
+    language = (
+        os.environ.get("TRANSCRIPTION_LANGUAGE")
+        or os.environ.get("WHISPER_LANGUAGE")  # Its name before TinyASR.
+        or "auto"
+    )
+    result = subprocess.run(
         [
-            "whisper-cli",
-            "-m",
-            os.environ.get("WHISPER_MODEL", "/usr/local/share/whisper/ggml-tiny.bin"),
-            "-f",
+            "tinyasr",
+            "--models",
+            TINYASR_MODELS,
+            "--lang",
+            language,
+            "--threads",
+            str(min(4, os.cpu_count() or 1)),
             str(path),
-            "-l",
-            os.environ.get("WHISPER_LANGUAGE", "auto"),
-            "-ml",
-            "1",
-            "-sow",
-            "-oj",
-            "-of",
-            str(prefix),
         ],
         check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
         timeout=_remaining(deadline),
     )
-    # With word splitting and a one-character limit, JSON segments have
-    # word-level (estimated) timestamps in milliseconds.
+    # Words carry their punctuation and times in seconds. Speech in a language
+    # without a shipped model comes back without words.
     words = []
-    for segment in json.loads(prefix.with_suffix(".json").read_text())["transcription"]:
-        text = segment["text"].strip()
+    for word in json.loads(result.stdout)["words"]:
+        text = word["text"].strip()
         if not text:
             continue
-        times = segment["offsets"]
-        start = offset + times["from"] / 1000
-        end = offset + times["to"] / 1000
+        start = offset + word["start"]
+        end = offset + word["end"]
         if words and (
             start - words[-1]["end"] > 2
             or words[-1]["text"].endswith((".", "?", "!", "。", "？", "！"))

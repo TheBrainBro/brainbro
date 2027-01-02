@@ -1,20 +1,5 @@
-# whisper.cpp v1.8.3, compiled for the image architecture. Ship the model with
-# the extractor so transcription needs no credentials or runtime downloads.
-FROM debian:trixie-slim AS whisper
-WORKDIR /build
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl cmake g++ make \
-    && rm -rf /var/lib/apt/lists/*
-RUN curl -fsSL --retry 3 -o source.tar.gz https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/2eeeba56e9edd762b4b38467bab96c2517163158 \
-    && tar -xzf source.tar.gz --strip-components=1 \
-    && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-        -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF \
-    && cmake --build build --config Release --target whisper-cli -j2
-RUN curl -fsSL --retry 3 -o ggml-tiny.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/80da2d8bfee42b0e836fc3a9890373e5defc00a6/ggml-tiny.bin \
-    && echo 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21  ggml-tiny.bin' | sha256sum -c - \
-    && curl -fsSL --retry 3 -o model-license https://raw.githubusercontent.com/openai/whisper/v20250625/LICENSE
-
 # TinyASR, pinned to a commit, and a small CLI around it (docker/extractor/tinyasr).
+# The models ship with the extractor, so transcription needs no runtime downloads.
 # The crates.io release reads an older model format, so build from the source.
 # Only the code is checked out: the repository also holds every model pack.
 FROM rust:1.94-slim-trixie AS tinyasr
@@ -40,18 +25,16 @@ RUN mkdir models \
         && echo "$2  models/$1.gz" | sha256sum -c - \
         && gunzip "models/$1.gz" \
         || exit 1; \
-    done
+    done \
+    && curl -fsSL --retry 3 -o silero-vad-license https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/LICENSE
 
 FROM python:3.12-slim-trixie
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=whisper /build/build/bin/whisper-cli /usr/local/bin/
-COPY --from=whisper /build/ggml-tiny.bin /usr/local/share/whisper/
-COPY --from=whisper /build/LICENSE /build/model-license /usr/local/share/doc/whisper/
 COPY --from=tinyasr /build/target/release/tinyasr /usr/local/bin/
 COPY --from=tinyasr /build/models /usr/local/share/tinyasr/
-COPY --from=tinyasr /build/vendor/tinyasr/LICENSE /usr/local/share/doc/tinyasr/
+COPY --from=tinyasr /build/vendor/tinyasr/LICENSE /build/silero-vad-license /usr/local/share/doc/tinyasr/
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /srv

@@ -5,7 +5,8 @@
 //!
 //! DIR holds silero_vad.onnx, tinylid.bin and the recognizer packs, each named after its languages
 //! (en-es-it-pt.tzf). With --lang auto, tinylid picks the language among those of the packs, and the first
-//! pack (in name order) that has it transcribes the file. Without speech, "lang" is null and "words" empty.
+//! pack (in name order) that has it transcribes the file. Without speech, or with speech in a language no
+//! pack has, "lang" is null and "words" empty. A --lang no pack has falls back to auto, with a warning.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -135,21 +136,59 @@ fn to_json(lang: Option<&str>, probability: Option<f32>, words: &[Word]) -> Stri
         }
         out.push_str("{\"text\":");
         push_json_string(&mut out, &word.text);
-        let _ = write!(out, ",\"start\":{:.3},\"end\":{:.3},\"join\":{}}}", word.start, word.end, word.join);
+        let _ = write!(
+            out,
+            ",\"start\":{:.3},\"end\":{:.3},\"join\":{}}}",
+            word.start, word.end, word.join
+        );
     }
     out.push_str("]}");
     out
+}
+
+/// Below this probability among the packs' languages, the speech is taken to be in a language no pack has.
+/// tinylid gives a language without a close one among them to "other", so theirs stays low. Measured on
+/// MINDS-14 and FLEURS clips (#457): no English or Spanish clip fell below it, and 19 of 20 Russian and
+/// Korean ones did. Telephone-quality Spanish went as low as 0.06.
+const MIN_LANGUAGE_P: f32 = 0.05;
+
+/// The language spoken in `pcm`, among those of the packs, and how sure tinylid is. None when there is no speech,
+/// or when it is in a language no pack has.
+fn detect(
+    models: &Path,
+    vad: &[u8],
+    pcm: &[f32],
+    candidates: &[&str],
+    threads: usize,
+) -> Result<Option<(String, f32)>, String> {
+    let mut model = lid::Model::from_file(models.join("tinylid.bin"))?;
+    model.set_vad(vad)?;
+    model.set_threads(threads);
+    Ok(model
+        .detect(pcm, candidates)
+        .filter(|(_, p)| *p >= MIN_LANGUAGE_P))
 }
 
 fn run(args: Args) -> Result<String, String> {
     let pcm = read_wav(&args.file)?;
     let packs = packs(&args.models)?;
     let vad_path = args.models.join("silero_vad.onnx");
+    let vad = std::fs::read(&vad_path).map_err(|e| format!("{}: {e}", vad_path.display()))?;
+    let pack_for = |lang: &str| {
+        let base = lang.split(['-', '_']).next().unwrap_or(lang);
+        packs.iter().find(|(_, langs)| {
+            langs
+                .iter()
+                .any(|l| l.eq_ignore_ascii_case(lang) || l.eq_ignore_ascii_case(base))
+        })
+    };
 
-    let (lang, probability) = if args.lang == "auto" {
-        let mut model = lid::Model::from_file(args.models.join("tinylid.bin"))?;
-        model.set_vad(&std::fs::read(&vad_path).map_err(|e| format!("{}: {e}", vad_path.display()))?)?;
-        model.set_threads(args.threads);
+    let mut lang = args.lang.clone();
+    if lang != "auto" && pack_for(&lang).is_none() {
+        eprintln!("tinyasr: no pack for language {lang}, detecting it instead");
+        lang = String::from("auto");
+    }
+    let (lang, probability) = if lang == "auto" {
         let mut candidates: Vec<&str> = Vec::new();
         for (_, langs) in &packs {
             for lang in langs {
@@ -158,19 +197,15 @@ fn run(args: Args) -> Result<String, String> {
                 }
             }
         }
-        match model.detect(&pcm, &candidates) {
+        match detect(&args.models, &vad, &pcm, &candidates, args.threads)? {
             Some((lang, p)) => (lang, Some(p)),
             None => return Ok(to_json(None, None, &[])),
         }
     } else {
-        (args.lang.clone(), None)
+        (lang, None)
     };
 
-    let base = lang.split(['-', '_']).next().unwrap_or(&lang);
-    let (pack, _) = packs
-        .iter()
-        .find(|(_, langs)| langs.iter().any(|l| l.eq_ignore_ascii_case(&lang) || l.eq_ignore_ascii_case(base)))
-        .ok_or_else(|| format!("no pack for language {lang}"))?;
+    let (pack, _) = pack_for(&lang).ok_or_else(|| format!("no pack for language {lang}"))?;
     let mut models = Models::load_file(pack, &vad_path)?;
     models.set_threads(args.threads);
     let mut transcription = Transcription::new(&models, &lang, args.beam)?;
