@@ -1073,7 +1073,6 @@ export const en = {
     server: 'Server',
     docs: 'Docs',
     sourceCode: 'Source code',
-    star: 'Star on GitHub',
   },
   visibility: {
     label: 'Visibility',

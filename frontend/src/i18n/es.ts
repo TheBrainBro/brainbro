@@ -1086,7 +1086,6 @@ export const es: Messages = {
     server: 'Servidor',
     docs: 'Documentación',
     sourceCode: 'Código fuente',
-    star: 'Dar una estrella en GitHub',
   },
   visibility: {
     label: 'Visibilidad',

@@ -51,8 +51,7 @@ sample content aside), closing **What's new** can give way, in the same corner, 
 ask: **Am I being useful?**, with **Star on GitHub** and **Maybe later**. It only
 follows the news, so it never interrupts anything, and only on a computer with a mouse: phones
 are asked nothing. Someone who chose to star is never asked again; after **Maybe later**, not
-for 120 days. The app never calls GitHub for it, and shows no star count. About always has a
-**Star on GitHub** link too.
+for 120 days. The app never calls GitHub for it, and shows no star count.
 
 ## How it works
 
