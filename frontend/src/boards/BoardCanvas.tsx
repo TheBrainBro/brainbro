@@ -2,8 +2,6 @@ import '@xyflow/react/dist/style.css'
 
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  applyEdgeChanges,
-  applyNodeChanges,
   Background,
   BackgroundVariant,
   ConnectionMode,
@@ -16,8 +14,9 @@ import {
   ReactFlow,
   useReactFlow,
   type Connection,
-  type EdgeChange,
+  type EdgeChangeset,
   type NodeChange,
+  type NodeChangeset,
 } from '@xyflow/react'
 import {
   Frame,
@@ -54,7 +53,6 @@ import { combo, MOD } from '../lib/keys'
 import { whenReachable } from '../lib/network'
 import { useSaveOnLeave } from '../lib/useSaveOnLeave'
 import { useTutorial } from '../onboarding/tutorial'
-import { useTheme } from '../theme/theme'
 import { EmptyState } from '../ui/states'
 import { useViewer } from '../viewer/context'
 import { AddItemsPanel } from './AddItemsPanel'
@@ -182,7 +180,6 @@ export function BoardCanvas({ board, readOnly }: { board: Board; readOnly: boole
   const [adding, setAdding] = useState(false)
   const viewer = useViewer()
   const tutorial = useTutorial()
-  const theme = useTheme()
   // Null until the saver first reports: it may start from a restored draft.
   const [reported, setSaveState] = useState<LayoutSaverState | null>(null)
 
@@ -281,17 +278,18 @@ export function BoardCanvas({ board, readOnly }: { board: Board; readOnly: boole
     return { show, commit }
   }, [readOnly, session, flow])
 
-  function onNodesChange(changes: NodeChange<BoardNode>[]) {
-    for (const change of changes) {
+  function onNodesChange(changes: NodeChangeset<BoardNode>) {
+    const list = changes.toArray()
+    for (const change of list) {
       if (change.type === 'position' && change.dragging === false) settling.current.add(change.id)
     }
-    show({ nodes: applyNodeChanges(changes, latest.current) })
-    if (changes.some(isCommit)) commit()
+    show({ nodes: changes.applyTo(latest.current) })
+    if (list.some(isCommit)) commit()
   }
 
-  function onEdgesChange(changes: EdgeChange<BoardEdge>[]) {
-    show({ edges: applyEdgeChanges(changes, latestEdges.current) })
-    if (changes.some((change) => change.type === 'remove')) commit()
+  function onEdgesChange(changes: EdgeChangeset<BoardEdge>) {
+    show({ edges: changes.applyTo(latestEdges.current) })
+    if (changes.getByType('remove').length > 0) commit()
   }
 
   function onConnect(connection: Connection) {
@@ -688,13 +686,14 @@ export function BoardCanvas({ board, readOnly }: { board: Board; readOnly: boole
           connectionLineStyle={{ stroke: EDGE_SELECTED, strokeWidth: 2 }}
           // Groups stay under the cards around them, selected or not.
           elevateNodesOnSelect={false}
+          // Lines stay under the cards, even when selected.
+          elevateEdgesOnSelect={false}
           defaultViewport={board.layout.viewport}
           // A phone shows the whole board; a desktop comes back where it was.
           fitView={readOnly}
           minZoom={0.05}
           maxZoom={4}
           onlyRenderVisibleElements
-          colorMode={theme}
           nodesDraggable={!readOnly && tool === 'select'}
           nodesConnectable={!readOnly && tool === 'select'}
           elementsSelectable={!readOnly && tool === 'select'}

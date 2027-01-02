@@ -3,9 +3,9 @@ import {
   NodeToolbar,
   Position,
   useReactFlow,
-  useStore,
+  useViewportStore,
   type NodeProps,
-  type ReactFlowState,
+  type ViewportStore,
 } from '@xyflow/react'
 import { Maximize2, Pencil, X } from 'lucide-react'
 import { lazy, memo, Suspense } from 'react'
@@ -26,7 +26,7 @@ const NoteNodeEditor = lazy(() => import('./NoteNodeEditor'))
 // Below this zoom cards are too small to read: a title is enough, and much
 // cheaper than Markdown and thumbnails on a board with hundreds of them.
 const DETAIL_ZOOM = 0.4
-const zoomedOut = (state: ReactFlowState) => state.transform[2] < DETAIL_ZOOM
+const zoomedOut = (state: ViewportStore) => state.transform[2] < DETAIL_ZOOM
 
 /** A card on the canvas for one item, read from the cache by id. */
 export const ItemNode = memo(function ItemNode({
@@ -38,7 +38,7 @@ export const ItemNode = memo(function ItemNode({
   const t = useT()
   const item = useBoardItem(data.itemId)
   const { readOnly, openItem, startEditing, stopEditing } = useBoardActions()
-  const summary = useStore(zoomedOut)
+  const summary = useViewportStore(zoomedOut)
   const flow = useReactFlow()
   const editing = Boolean(data.editing) && item?.kind === 'note'
   const ring = selected

@@ -16,7 +16,6 @@ import { EDGE_COLOR } from '../boards/FloatingEdge'
 import type { EdgeType, GraphNode } from '../graph/api'
 import { nodeColor } from '../graph/model'
 import { useT } from '../i18n/i18n'
-import { useTheme } from '../theme/theme'
 import { type Branch, layout, type Side } from './model'
 
 type BranchData = {
@@ -117,7 +116,6 @@ export function MindMapCanvas({
   onToggle: (id: string) => void
   onOpen: (node: GraphNode) => void
 }) {
-  const theme = useTheme()
   const { nodes, edges } = useMemo(() => {
     const placed = layout(root, open)
     const nodes: BranchNode[] = placed.map(({ branch, side, x, y }) => ({
@@ -153,7 +151,6 @@ export function MindMapCanvas({
       fitViewOptions={{ maxZoom: 1 }}
       minZoom={0.1}
       maxZoom={2}
-      colorMode={theme}
       nodesDraggable={false}
       nodesConnectable={false}
       elementsSelectable={false}
