@@ -31,6 +31,16 @@ link to what changed in it. Opening the link or closing it hides it for good, on
 It needs no call from the server, so it shows with `UPDATE_CHECK` off too. People who join
 after an update don't see it for the version they joined on.
 
+## A star on GitHub
+
+Once someone has used BrainBro for a while (an account at least 7 days old and 10 things saved,
+sample content aside), closing **What's new** can give way, in the same corner, to one quiet
+ask: **A star goes a long way**, with **Star on GitHub** and **Not now**. It only follows the
+news, so it never interrupts anything, and only on a computer with a mouse: phones are asked
+nothing. Someone who chose to star is never asked again; after **Not now**, not for 120 days.
+The app never calls GitHub for it, and shows no star count. About always has a **Star on
+GitHub** link too.
+
 ## How it works
 
 - The version the server runs is the one in `backend/pyproject.toml`, which releases bump
@@ -42,3 +52,6 @@ after an update don't see it for the version they joined on.
   `updated_to`, the version they haven't been told about yet. `POST /api/auth/version-seen/`
   marks it seen (`Profile.seen_version`). A profile without one starts at the running version
   without being told.
+- The session gives every user `ask_for_star` (`apps.accounts.stars`). `POST
+  /api/auth/star/` with `answer` `starred` or `later` keeps the choice
+  (`Profile.star_answer`, `Profile.star_asked_at`).
