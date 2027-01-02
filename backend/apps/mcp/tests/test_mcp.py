@@ -22,6 +22,7 @@ from apps.mcp.models import CAPTURE_KEY_LIFETIME, CaptureKey
 from apps.mcp.tasks import delete_old_capture_keys
 from apps.mcp.tools import MAX_TRANSCRIPT_CHARS, TOOLS, DeleteArguments
 from apps.public.models import Redirect, Site
+from apps.public.note_html import CONTAINERS
 from apps.public.publishing import publish
 
 
@@ -269,6 +270,31 @@ def test_the_instructions_say_how_to_use_brain(mcp):
         "only when the user asks for it or",
     ):
         assert advice in instructions
+
+
+def test_the_instructions_describe_the_notes_markdown(mcp):
+    response = mcp({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+
+    instructions = response.json()["result"]["instructions"]
+    # Every box the app renders, so a new one gets written down too.
+    for name in CONTAINERS:
+        assert f'"::: {name}"' in instructions
+    for syntax in (
+        "[[Title]]",
+        "[[Title#Heading|text]]",
+        '"card")',
+        '"embed")',
+        "- [ ]",
+        "==highlight==",
+        "++inserted++",
+        "~sub~",
+        "^sup^",
+        "[^1]",
+        ":emoji:",
+        "```python",
+        "HTML is not rendered",
+    ):
+        assert syntax in instructions
 
 
 def test_search_description_treats_semantic_matches_as_private_candidates(mcp):
