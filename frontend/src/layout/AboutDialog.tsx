@@ -1,4 +1,4 @@
-import { BookOpen, Code, Star, X } from 'lucide-react'
+import { BookOpen, Code, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import { useSession } from '../auth/session'
@@ -64,11 +64,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             </div>
           </dl>
 
-          {/* Admins only: a newer release, and what changed in it. */}
-          <div className="mt-3 text-left">
-            <UpdateAvailable />
-          </div>
-
           <div className="mt-5 grid grid-cols-2 gap-2">
             <a href={DOCS} target="_blank" rel="noreferrer" className="button-outline">
               <BookOpen className="size-4" aria-hidden="true" />
@@ -78,10 +73,11 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               {onGitHub(source) ? <GitHubLogo /> : <Code className="size-4" aria-hidden="true" />}
               {t('about.sourceCode')}
             </a>
-            <a href={REPOSITORY} target="_blank" rel="noreferrer" className="button-ghost col-span-2">
-              <Star className="size-4" aria-hidden="true" />
-              {t('about.star')}
-            </a>
+          </div>
+
+          {/* Admins only: a newer release, and what changed in it. */}
+          <div className="mt-3">
+            <UpdateAvailable centered />
           </div>
         </div>
       </div>
