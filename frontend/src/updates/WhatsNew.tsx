@@ -59,7 +59,7 @@ export function WhatsNew() {
   )
 }
 
-/** "Is BrainBro pulling its weight?": Star on GitHub, or Maybe later. Either answer is kept. */
+/** "Am I being useful?": Star on GitHub, or Maybe later. Either answer is kept. */
 function StarAsk({ onDone }: { onDone: () => void }) {
   const t = useT()
   const answerStar = useAnswerStar()
