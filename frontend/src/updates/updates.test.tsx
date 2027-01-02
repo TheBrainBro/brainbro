@@ -80,7 +80,7 @@ const starAnswer = (fetch: ReturnType<typeof vi.fn>, answer: string) =>
 
 describe('asking for a star, after the news', () => {
   const update = { updated_to: { version: '1.4.0', url: RELEASE }, ask_for_star: true }
-  const star = { name: 'Is BrainBro pulling its weight?' }
+  const star = { name: 'Am I being useful?' }
 
   it('asks once the news is closed, and keeps a star', async () => {
     withMouse()
