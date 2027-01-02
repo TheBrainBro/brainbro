@@ -231,6 +231,9 @@ def test_tools_are_listed_with_their_schemas(mcp):
         "list_boards",
         "get_board",
         "add_to_board",
+        "create_board",
+        "rename_board",
+        "edit_board",
         "publish_note",
         "unpublish_note",
         "get_page",
@@ -1015,7 +1018,7 @@ def test_list_boards(call, user, other_user):
     assert [(b["title"], b["item_count"]) for b in boards] == [("Ideas", 1)]
 
 
-def test_get_a_board_without_its_layout(call, user):
+def test_get_a_board_in_space(call, user):
     lower, upper, framed = note(user, "lower"), note(user, "upper"), note(user, "in")
     board = Board.objects.create(owner=user, title="Plan")
     board.layout = {
@@ -1049,19 +1052,60 @@ def test_get_a_board_without_its_layout(call, user):
             },
         ],
     }
+    board.layout["edges"] = [
+        {
+            "id": "e",
+            "source": "b",
+            "target": "g",
+            "label": "then",
+            "arrow": "end",
+            "stroke": "dashed",
+            "color": "",
+        }
+    ]
     board.save()
     board.items.set([lower, upper, framed])
 
     seen = structured(call("get_board", board_id=str(board.id)))
 
-    assert [(i["excerpt"], i["group"]) for i in seen["items"]] == [
-        ("upper", None),
-        ("in", "g"),
-        ("lower", None),
+    assert seen["board"]["revision"] == board.revision
+    # Reading order, with positions on the canvas: the group's added up.
+    assert [
+        (n["id"], n["type"], n["x"], n["y"], n["group"]) for n in seen["nodes"]
+    ] == [
+        ("b", "item", 0, 0, None),
+        ("c", "item", 1010, 200, "g"),
+        ("s", "sticky", 0, 300, None),
+        ("a", "item", 0, 500, None),
     ]
-    assert seen["groups"] == [{"id": "g", "title": "Later", "parent": None}]
-    assert seen["stickies"] == [{"text": "Remember", "group": None}]
-    assert "layout" not in seen
+    assert seen["nodes"][0]["item"]["excerpt"] == "upper"
+    # Natural sizes filled in.
+    assert (seen["nodes"][0]["w"], seen["nodes"][0]["h"]) == (280, 160)
+    assert seen["nodes"][2]["text"] == "Remember"
+    assert (seen["nodes"][2]["w"], seen["nodes"][2]["h"]) == (200, 200)
+    assert seen["groups"] == [
+        {
+            "id": "g",
+            "title": "Later",
+            "color": "",
+            "x": 1000,
+            "y": 0,
+            "w": 400,
+            "h": 400,
+            "group": None,
+        }
+    ]
+    assert seen["edges"] == [
+        {
+            "id": "e",
+            "source": "b",
+            "target": "g",
+            "label": "then",
+            "arrow": "end",
+            "stroke": "dashed",
+            "color": "",
+        }
+    ]
 
 
 def test_add_items_to_a_board(call, user):
@@ -1094,6 +1138,221 @@ def test_add_to_someone_else_s_board(call, user, other_user):
     item = note(user, "mine")
 
     result = call("add_to_board", board_id=str(theirs.id), item_ids=[str(item.id)])
+
+    assert "list_boards" in failure(result)
+
+
+def test_create_and_rename_a_board(call, user):
+    made = structured(call("create_board", title="Trip"))
+
+    board = Board.objects.get(id=made["id"])
+    assert (board.owner, board.title, made["revision"]) == (user, "Trip", 1)
+
+    renamed = structured(call("rename_board", board_id=made["id"], title="Japan"))
+
+    board.refresh_from_db()
+    assert renamed["title"] == board.title == "Japan"
+
+
+def test_rename_someone_else_s_board(call, other_user):
+    theirs = Board.objects.create(owner=other_user, title="Theirs")
+
+    result = call("rename_board", board_id=str(theirs.id), title="Mine")
+
+    assert "list_boards" in failure(result)
+    theirs.refresh_from_db()
+    assert theirs.title == "Theirs"
+
+
+def test_lay_out_a_board(call, user):
+    hotel = note(user, "hotel")
+    board = Board.objects.create(owner=user, title="Trip")
+
+    result = structured(
+        call(
+            "edit_board",
+            board_id=str(board.id),
+            revision=board.revision,
+            changes=[
+                {
+                    "op": "add_group",
+                    "id": "days",
+                    "title": "Days",
+                    "x": 100,
+                    "y": 50,
+                    "w": 700,
+                    "h": 400,
+                },
+                {
+                    "op": "add_sticky",
+                    "id": "tokyo",
+                    "text": "Tokyo",
+                    "x": 140,
+                    "y": 130,
+                    "group": "days",
+                    "color": "#eab308",
+                },
+                {
+                    "op": "add_item",
+                    "id": "hotel",
+                    "item_id": str(hotel.id),
+                    "x": 420,
+                    "y": 130,
+                    "group": "days",
+                },
+                {
+                    "op": "add_edge",
+                    "source": "tokyo",
+                    "target": "hotel",
+                    "label": "stay",
+                    "arrow": "both",
+                },
+            ],
+        )
+    )
+
+    board.refresh_from_db()
+    assert result["board"]["revision"] == board.revision == 2
+    assert result["ids"][:3] == ["days", "tokyo", "hotel"]
+    nodes = {node["id"]: node for node in board.layout["nodes"]}
+    # Stored relative to the group, as the canvas keeps them.
+    assert (nodes["tokyo"]["x"], nodes["tokyo"]["y"]) == (40, 80)
+    assert (nodes["hotel"]["parent"], nodes["hotel"]["item"]) == ("days", str(hotel.id))
+    [edge] = board.layout["edges"]
+    assert (edge["id"], edge["label"], edge["arrow"], edge["stroke"]) == (
+        result["ids"][3],
+        "stay",
+        "both",
+        "solid",
+    )
+    assert list(board.items.all()) == [hotel]
+    hotel.refresh_from_db()
+    assert hotel.status == Item.Status.ORGANIZED
+    revision = board.revisions.order_by("-created_at").first()
+    assert (revision.by, revision.via) == ("Claude", "mcp")
+
+    # And read back as it was sent.
+    seen = structured(call("get_board", board_id=str(board.id)))
+    tokyo = next(node for node in seen["nodes"] if node["id"] == "tokyo")
+    assert (tokyo["x"], tokyo["y"], tokyo["group"]) == (140, 130, "days")
+
+
+def test_rearrange_a_board(call, user):
+    kept, gone = note(user, "kept"), note(user, "gone")
+    board = Board.objects.create(owner=user, title="Plan")
+    board.layout = {
+        **board.layout,
+        "groups": [
+            {
+                "id": "g",
+                "x": 1000,
+                "y": 0,
+                "w": 400,
+                "h": 400,
+                "parent": None,
+                "title": "Later",
+                "color": "",
+            },
+        ],
+        "nodes": [
+            item_node("a", kept, 10, 20, parent="g"),
+            item_node("b", gone, 0, 0),
+        ],
+        "edges": [
+            {
+                "id": "e",
+                "source": "a",
+                "target": "b",
+                "label": "",
+                "arrow": "end",
+                "stroke": "solid",
+                "color": "",
+            },
+        ],
+    }
+    board.save()
+    board.items.set([kept, gone])
+    Item.objects.filter(id__in=[kept.id, gone.id]).update(status=Item.Status.ORGANIZED)
+
+    structured(
+        call(
+            "edit_board",
+            board_id=str(board.id),
+            changes=[
+                # The group's card goes along.
+                {"op": "update", "id": "g", "x": 2000, "y": 100, "title": "Soon"},
+                {"op": "remove", "id": "b"},
+                {"op": "remove", "id": "g"},
+            ],
+        )
+    )
+
+    board.refresh_from_db()
+    [node] = board.layout["nodes"]
+    assert (node["id"], node["x"], node["y"], node["parent"]) == ("a", 2010, 120, None)
+    assert board.layout["groups"] == board.layout["edges"] == []
+    assert list(board.items.all()) == [kept]
+    gone.refresh_from_db()
+    # Off its only board, back to the inbox; still there.
+    assert gone.status == Item.Status.INBOX
+
+
+def test_editing_a_board_read_before_a_change_saves_nothing(call, user):
+    board = Board.objects.create(owner=user, title="Plan")
+
+    result = call(
+        "edit_board",
+        board_id=str(board.id),
+        revision=board.revision + 1,
+        changes=[{"op": "add_sticky", "text": "Hi"}],
+    )
+
+    assert "get_board" in failure(result)
+    board.refresh_from_db()
+    assert board.layout["nodes"] == []
+
+
+def test_a_board_edit_is_all_or_nothing(call, user):
+    board = Board.objects.create(owner=user, title="Plan")
+    revision = board.revision
+
+    result = call(
+        "edit_board",
+        board_id=str(board.id),
+        changes=[
+            {"op": "add_sticky", "id": "s", "text": "Hi", "x": 0, "y": 0},
+            {"op": "add_edge", "source": "s", "target": "nowhere"},
+        ],
+    )
+
+    message = failure(result)
+    assert "changes[1].target" in message and "Nothing was saved" in message
+    board.refresh_from_db()
+    assert (board.revision, board.layout["nodes"]) == (revision, [])
+
+
+def test_put_someone_else_s_item_on_a_board(call, user, other_user):
+    board = Board.objects.create(owner=user, title="Plan")
+    theirs = note(other_user, "theirs")
+
+    result = call(
+        "edit_board",
+        board_id=str(board.id),
+        changes=[{"op": "add_item", "item_id": str(theirs.id)}],
+    )
+
+    assert "search_items" in failure(result)
+    assert not board.items.exists()
+
+
+def test_edit_someone_else_s_board(call, other_user):
+    theirs = Board.objects.create(owner=other_user, title="Theirs")
+
+    result = call(
+        "edit_board",
+        board_id=str(theirs.id),
+        changes=[{"op": "add_sticky", "text": "Hi"}],
+    )
 
     assert "list_boards" in failure(result)
 
