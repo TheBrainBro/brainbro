@@ -210,6 +210,7 @@ admin user does not exist yet.
 | `IMPORT_MAX_SIZE` | `104857600` (100 MB) | The largest zip accepted by Settings, Import (a BrainBro export or an Obsidian vault), in bytes. See [import.md](import.md). |
 | `SOURCE_CODE_URL` | This repository | Linked from the About dialog. See [Source code link](#source-code-link). |
 | `UPDATE_CHECK` | `true` | Whether the server asks GitHub twice a day for a newer release, so admins see when there is one. Only `false`, `0`, `no` or `off` turn it off. See [updates.md](updates.md). |
+| `UPDATE_SOURCE` | `github` | Where that check looks: `github`, the newest release, or `umbrel`, the version the Umbrel app store offers, with a button to install it there. The Umbrel app sets `umbrel`. See [updates.md](updates.md#on-umbrel). |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BOT_USERNAME` | Empty | The Telegram bot, off without them, unless an admin sets one up in Settings, Telegram, which wins over them. See [telegram.md](telegram.md). |
 | `TELEGRAM_WEBHOOK_URL` | `https://<first APP_HOSTNAMES>/api/telegram/webhook/` with `APP_HTTPS=true`; otherwise the [public address](#public-address) when it is `https://`; otherwise empty | Where Telegram sends the bot's messages. Only needed when that address isn't the right one; Telegram only delivers to HTTPS. |
 | `EMAIL_PROVIDER` | Empty, email off | Who sends the server's email (password resets, invitations): `mailgun`. Settings saved in Settings, Server, Email are used instead. See [Email](#email). |
@@ -396,8 +397,9 @@ or building from source.
 3. Open the **BrainBro App Store** and install **BrainBro**.
 4. Open BrainBro and sign in as `umbrel`, with the password shown on the app's page in umbrelOS.
 
-umbrelOS offers each new version as an update, so the app doesn't ask GitHub for one
-(`UPDATE_CHECK=false`, see [updates.md](updates.md)).
+umbrelOS offers each new version as an update. Admins also see it in BrainBro, with a button
+that opens the update in the app store (`UPDATE_SOURCE=umbrel`, see
+[updates.md](updates.md#on-umbrel)).
 
 Environment variables can't be set on the app, and it runs with `APP_HTTPS=false`. To reach it
 through a Cloudflare Tunnel, point the tunnel's published application at

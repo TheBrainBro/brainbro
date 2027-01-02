@@ -20,8 +20,21 @@ The request carries nothing about the server besides the request itself (GitHub 
 address and a `BrainBro/<version>` user agent). Only the release's version and page are kept.
 A failed check, offline or rate-limited, is tried again an hour later.
 
-`UPDATE_CHECK=false` turns it off: the server never asks, and admins see nothing. The Umbrel
-app runs with it off, as umbrelOS offers each new version itself.
+`UPDATE_CHECK=false` turns it off: the server never asks, and admins see nothing.
+
+### On Umbrel
+
+The Umbrel app runs with `UPDATE_SOURCE=umbrel`. The server then asks for the version the
+BrainBro app store offers, in
+[`brainbro-app/umbrel-app.yml`](https://github.com/TheBrainBro/brainbro-umbrel-app/blob/main/brainbro-app/umbrel-app.yml),
+instead of the newest release: the store gets each version after its release, and the note
+would otherwise point to an update the store doesn't have yet.
+
+Next to **What's new**, the note has an **Update** button that opens BrainBro's page in the
+umbrelOS app store (`/community-app-store/brainbro/brainbro-app`), where one click installs it.
+The button goes to the same device BrainBro was opened from, on the dashboard's port 80. From
+the [public address](deployment.md#public-address), a tunnel for example, it goes to
+`umbrel.local` instead.
 
 ## What's new
 
@@ -35,10 +48,10 @@ after an update don't see it for the version they joined on.
 
 - The version the server runs is the one in `backend/pyproject.toml`, which releases bump
   (`settings.APP_VERSION`). The session gives it as `version`.
-- `apps.core.tasks.check_for_updates` runs every hour from beat, and calls GitHub only when the
+- `apps.core.tasks.check_for_updates` runs every hour from beat, and asks only when the
   last answer is over 12 hours old, so a new server asks within an hour of starting. The answer
   is kept on `ServerSettings` (`latest_version`, `latest_url`, `update_checked_at`).
-- The session gives admins `update_available` (`{version, url}`, or `null`) and every user
+- The session gives admins `update_available` (`{version, url, source}`, or `null`) and every user
   `updated_to`, the version they haven't been told about yet. `POST /api/auth/version-seen/`
   marks it seen (`Profile.seen_version`). A profile without one starts at the running version
   without being told.
