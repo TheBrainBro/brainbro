@@ -80,7 +80,7 @@ const starAnswer = (fetch: ReturnType<typeof vi.fn>, answer: string) =>
 
 describe('asking for a star, after the news', () => {
   const update = { updated_to: { version: '1.4.0', url: RELEASE }, ask_for_star: true }
-  const star = { name: 'A star goes a long way' }
+  const star = { name: 'Is BrainBro pulling its weight?' }
 
   it('asks once the news is closed, and keeps a star', async () => {
     withMouse()
@@ -96,11 +96,11 @@ describe('asking for a star, after the news', () => {
     expect(screen.queryByRole('region', star)).not.toBeInTheDocument()
   })
 
-  it('keeps a "not now"', async () => {
+  it('keeps a "maybe later"', async () => {
     withMouse()
     const fetch = renderWith(update, <WhatsNew />)
     fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Maybe later' }))
     await starAnswer(fetch, 'later')
     expect(screen.queryByRole('region', star)).not.toBeInTheDocument()
   })
