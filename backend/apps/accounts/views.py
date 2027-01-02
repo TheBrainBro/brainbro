@@ -29,6 +29,7 @@ from apps.items.collection_images import make_square_image
 from apps.items.models import Collection, Item
 from apps.public.handles import MAX_HANDLE, handle_taken, is_valid_handle
 
+from . import stars
 from .limits import INVITATION, LOGIN, TOO_MANY, WINDOW
 from .models import ApiToken, Invitation, Profile
 from .oauth import PermissionsSerializer, ReachSerializer
@@ -112,6 +113,8 @@ def signed_in(user):
         "updated_to": updates.updated_to(profile) if profile else None,
         # Admins only: a newer release to install, `{version, url}`.
         "update_available": updates.available() if user.is_staff else None,
+        # Whether the app may ask for a star on GitHub after an update.
+        "ask_for_star": stars.should_ask(user, profile),
     }
 
 
@@ -190,6 +193,20 @@ def version_seen_view(request):
     """The user was told about the version running: the app stops saying it."""
     profile, _ = Profile.objects.get_or_create(user=request.user)
     updates.mark_seen(profile)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class StarSerializer(serializers.Serializer):
+    answer = serializers.ChoiceField(choices=Profile.StarAnswer.choices)
+
+
+@api_view(["POST"])
+def star_view(request):
+    """What the user chose when asked for a star on GitHub."""
+    serializer = StarSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    profile, _ = Profile.objects.get_or_create(user=request.user)
+    stars.answer(profile, serializer.validated_data["answer"])
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
