@@ -25,6 +25,8 @@ from mdit_py_plugins.superscript import superscript_plugin
 
 from apps.items.titles import note_title, wikilink_target
 
+from .code_highlight import highlight_code
+
 # `::: name` blocks the notes understand; anything else stays text.
 CONTAINERS = ("note", "info", "tip", "warning", "danger")
 # markdown-it-emoji's names and emoticons, as the app has them.
@@ -628,7 +630,15 @@ def render_link_preview(self, tokens, idx, options, env):
 
 def build_markdown():
     md = (
-        MarkdownIt("js-default", {"html": False, "linkify": True, "typographer": True})
+        MarkdownIt(
+            "js-default",
+            {
+                "html": False,
+                "linkify": True,
+                "typographer": True,
+                "highlight": highlight_code,
+            },
+        )
         .use(sub_plugin)
         .use(superscript_plugin)
         .use(footnote_plugin)

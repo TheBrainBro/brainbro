@@ -1160,6 +1160,7 @@ export const en = {
     tasks: 'To-do list',
     quote: 'Quote',
     codeBlock: 'Code block',
+    codeLanguage: 'Language',
     divider: 'Divider',
     format: 'Format selection',
     bold: 'Bold',

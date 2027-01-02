@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { NoteImages, NoteLinks } from './api'
+import { useCodeGrammars } from '../lib/codeHighlight'
 import { renderNote, toggleTaskAt } from '../lib/markdown'
 import { useNoteTitles } from '../notes/wikilinks'
 
@@ -40,9 +41,12 @@ export function Markdown({
   const tasks = Boolean(onChange)
   const noteTitles = useNoteTitles()
   const notes = noteTitles?.index
+  // Code blocks color once their language's grammar is in.
+  const grammars = useCodeGrammars()
   const html = useMemo(
     () => renderNote(children, { docId: id, tasks, images, links, embeds, notes }),
-    [children, id, tasks, images, links, embeds, notes],
+    // grammars: render again when one loads
+    [children, id, tasks, images, links, embeds, notes, grammars],
   )
 
   useLayoutEffect(() => {

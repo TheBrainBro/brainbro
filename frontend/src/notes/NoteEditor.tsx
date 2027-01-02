@@ -1,6 +1,5 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
-import { languages } from '@codemirror/language-data'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { Compartment, EditorState } from '@codemirror/state'
 import { dropCursor, EditorView, keymap, placeholder } from '@codemirror/view'
@@ -10,6 +9,7 @@ import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next'
 
 import { t } from '../i18n/i18n'
 import type { NoteImages, NoteLinks } from '../items/api'
+import { codeLanguage } from '../lib/codeGrammars'
 import { hasPendingUploads, imageUploads, insertImages } from './imageUploads'
 import { setNoteLinks } from './linkWidgets'
 import type { LiveNote } from './live'
@@ -155,7 +155,7 @@ export function NoteEditor({
           live
             ? yCollab(live.text, live.awareness, { undoManager: live.undoManager })
             : history(),
-          markdown({ base: markdownLanguage, codeLanguages: languages }),
+          markdown({ base: markdownLanguage, codeLanguages: codeLanguage }),
           syntaxHighlighting(highlight),
           livePreview(startup.current.images ?? {}, startup.current.links ?? {}),
           wikilinks(openNote, startup.current.titles),

@@ -1174,6 +1174,7 @@ export const es: Messages = {
     tasks: 'Lista de tareas',
     quote: 'Cita',
     codeBlock: 'Bloque de código',
+    codeLanguage: 'Lenguaje',
     divider: 'Separador',
     format: 'Formato de la selección',
     bold: 'Negrita',

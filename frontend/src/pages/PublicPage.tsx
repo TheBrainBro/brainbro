@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router'
 
 import { currentLanguage, rich, t, useT } from '../i18n/i18n'
 import { ApiError } from '../lib/api'
+import { useCodeGrammars } from '../lib/codeHighlight'
 import { renderNote } from '../lib/markdown'
 import { noteTitle } from '../notes/title'
 import { noteTitleIndex } from '../notes/wikilinks'
@@ -322,6 +323,7 @@ function PublicArticle({ note, home, author }: { note: PublicNote; home: string;
   useT()
   const navigate = useNavigate()
   const name = note.author || `@${note.handle}`
+  const grammars = useCodeGrammars()
   const html = useMemo(
     () =>
       renderNote(withoutTitle(note.body, note.title), {
@@ -332,7 +334,8 @@ function PublicArticle({ note, home, author }: { note: PublicNote; home: string;
         notes: noteTitleIndex(note.notes.map(({ url, title }) => ({ id: url, title }))),
         isPublic: true,
       }),
-    [note],
+    // grammars: color code once they load
+    [note, grammars],
   )
   const edited = note.edited_at && note.edited_at > note.published_at ? note.edited_at : null
 
