@@ -1061,6 +1061,10 @@ export const en = {
     accountWithUpdate: 'Account (new version available)',
     available: 'BrainBro {version} is available.',
     availableHere: 'BrainBro {version} is available. This server runs {current}.',
+    starHeadline: 'A star goes a long way',
+    starBody: 'If BrainBro is useful to you, a star on GitHub helps other people find it.',
+    starOnGitHub: 'Star on GitHub',
+    notNow: 'Not now',
   },
   about: {
     tagline: 'Drop it now, sort it later.',
@@ -1068,6 +1072,7 @@ export const en = {
     server: 'Server',
     docs: 'Docs',
     sourceCode: 'Source code',
+    star: 'Star on GitHub',
   },
   visibility: {
     label: 'Visibility',

@@ -38,6 +38,8 @@ export type Session = {
   updated_to?: Release | null
   /** Admins only: a newer release to install. */
   update_available?: Release | null
+  /** Whether the app may ask for a star on GitHub, right after telling about an update. */
+  ask_for_star?: boolean
 }
 
 /** A release of BrainBro, and its page on GitHub (what changed in it). */
