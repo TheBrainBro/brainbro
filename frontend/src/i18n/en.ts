@@ -201,7 +201,7 @@ export const en = {
     permCapture: 'Capture',
     permCaptureHint: 'Save new things to your inbox.',
     permEdit: 'Edit and organize',
-    permEditHint: 'Change notes, sort items into collections and boards, archive.',
+    permEditHint: 'Change notes, sort items into collections, create and lay out boards, archive.',
     permPublish: 'Publish',
     permPublishHint: 'Make notes public on the internet, manage blogs and redirects.',
     permDelete: 'Delete',

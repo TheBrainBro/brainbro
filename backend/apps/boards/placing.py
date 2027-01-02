@@ -42,11 +42,7 @@ def add_items(board, items):
     if not new:
         return []
 
-    viewport = layout["viewport"]
-    center = {
-        "x": (SCREEN_WIDTH / 2 - viewport["x"]) / viewport["zoom"],
-        "y": (SCREEN_HEIGHT / 3 - viewport["y"]) / viewport["zoom"],
-    }
+    center = view_center(layout)
     taken = obstacles(layout)
     nodes = []
     for index, item in enumerate(new):
@@ -77,6 +73,15 @@ def add_items(board, items):
     board.revision += 1
     board.save(update_fields=["layout", "revision", "updated_at"])
     return added
+
+
+def view_center(layout):
+    """Where the app pastes on the last view of `layout`, on the canvas."""
+    viewport = layout["viewport"]
+    return {
+        "x": (SCREEN_WIDTH / 2 - viewport["x"]) / viewport["zoom"],
+        "y": (SCREEN_HEIGHT / 3 - viewport["y"]) / viewport["zoom"],
+    }
 
 
 def obstacles(layout):

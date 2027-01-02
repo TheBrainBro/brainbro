@@ -201,7 +201,7 @@ export const es: Messages = {
     permCapture: 'Capturar',
     permCaptureHint: 'Guardar cosas nuevas en tu inbox.',
     permEdit: 'Editar y organizar',
-    permEditHint: 'Cambiar notas, ordenar elementos en colecciones y tableros, archivar.',
+    permEditHint: 'Cambiar notas, ordenar elementos en colecciones, crear y organizar tableros, archivar.',
     permPublish: 'Publicar',
     permPublishHint: 'Hacer notas públicas en internet, gestionar blogs y redirecciones.',
     permDelete: 'Eliminar',
