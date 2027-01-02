@@ -13,8 +13,8 @@ version the server runs, admins see:
 - a dot on their account menu, and on **About** in it;
 - in About, and on top of Settings, Server, General, a note with the new version.
 
-Both link to the release's page on GitHub, with what changed and how to upgrade. Other users
-see nothing. Installing it is up to the admin: see [Upgrading](deployment.md#upgrading).
+The note has **How to update**, which opens [Upgrading](deployment.md#upgrading), and
+**What's new**, the release's page on GitHub. Other users see nothing.
 
 The request carries nothing about the server besides the request itself (GitHub sees its IP
 address and a `BrainBro/<version>` user agent). Only the release's version and page are kept.
@@ -30,8 +30,9 @@ BrainBro app store offers, in
 instead of the newest release: the store gets each version after its release, and the note
 would otherwise point to an update the store doesn't have yet.
 
-Next to **What's new**, the note has an **Update** button that opens BrainBro's page in the
-umbrelOS app store (`/community-app-store/brainbro/brainbro-app`), where one click installs it.
+There, instead of **How to update**, the note has an **Update** button that opens BrainBro's
+page in the umbrelOS app store (`/community-app-store/brainbro/brainbro-app`), where one click
+installs it.
 The button goes to the same device BrainBro was opened from, on the dashboard's port 80. From
 the [public address](deployment.md#public-address), a tunnel for example, it goes to
 `umbrel.local` instead.
