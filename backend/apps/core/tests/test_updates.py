@@ -17,6 +17,7 @@ class FakeResponse:
     def __init__(self, data, status=200):
         self.data = data
         self.status = status
+        self.text = data if isinstance(data, str) else ""
 
     def raise_for_status(self):
         if self.status >= 400:
@@ -32,6 +33,7 @@ class FakeResponse:
 def running(settings):
     settings.APP_VERSION = "1.3.0"
     settings.UPDATE_CHECK = True
+    settings.UPDATE_SOURCE = "github"
 
 
 @pytest.fixture
@@ -151,7 +153,57 @@ def test_admins_see_a_newer_release(client, admin, github):
     assert session(client, admin)["update_available"] == {
         "version": "1.4.0",
         "url": "https://github.com/TheBrainBro/brainbro/releases/tag/v1.4.0",
+        "source": "github",
     }
+
+
+UMBREL_APP = """manifestVersion: 1.1
+id: brainbro-app
+name: BrainBro
+version: "1.4.0"
+dependencies: []
+"""
+
+
+def test_on_umbrel_the_check_reads_the_app_store(db, github, settings):
+    settings.UPDATE_SOURCE = "umbrel"
+    github.answer(FakeResponse(UMBREL_APP))
+    check_for_updates()
+
+    row = ServerSettings.objects.get()
+    assert (row.latest_version, row.latest_url) == (
+        "1.4.0",
+        "https://github.com/TheBrainBro/brainbro/releases/tag/v1.4.0",
+    )
+    url, kwargs = github.calls[0]
+    assert url == (
+        "https://raw.githubusercontent.com/TheBrainBro/brainbro-umbrel-app"
+        "/main/brainbro-app/umbrel-app.yml"
+    )
+    assert kwargs["headers"]["User-Agent"] == "BrainBro/1.3.0"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        FakeResponse("id: brainbro-app\nname: BrainBro\n"),
+        FakeResponse("  version: 1.4.0\n"),  # not the app's own version
+        FakeResponse("version: latest\n"),
+        FakeResponse("Not Found", status=404),
+    ],
+)
+def test_on_umbrel_an_unreadable_store_keeps_nothing(db, github, settings, answer):
+    settings.UPDATE_SOURCE = "umbrel"
+    github.answer(answer)
+    check_for_updates()
+    assert not ServerSettings.objects.exists()
+
+
+def test_on_umbrel_admins_are_sent_to_the_app_store(client, admin, github, settings):
+    settings.UPDATE_SOURCE = "umbrel"
+    github.answer(FakeResponse(UMBREL_APP))
+    check_for_updates()
+    assert session(client, admin)["update_available"]["source"] == "umbrel"
 
 
 def test_other_users_never_see_it(client, user, github):

@@ -295,6 +295,15 @@ UPDATE_CHECK = get_env_variable("UPDATE_CHECK", "true").strip().lower() not in (
     "off",
 )
 
+# Where the check looks for a newer version: `github`, the newest release, or
+# `umbrel`, the version the Umbrel app store offers (set by the Umbrel app),
+# which comes out after the release. Anything else is `github`.
+UPDATE_SOURCE = (
+    "umbrel"
+    if get_env_variable("UPDATE_SOURCE", "github").strip().lower() == "umbrel"
+    else "github"
+)
+
 # Database backups (apps.core.tasks.backup_database). Must live outside
 # MEDIA_ROOT so dumps can never be served.
 BACKUP_DIR = Path(get_env_variable("BACKUP_DIR", str(BASE_DIR / "backups")))

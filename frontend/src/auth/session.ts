@@ -37,7 +37,7 @@ export type Session = {
   /** Running a version this user hasn't been told about yet. */
   updated_to?: Release | null
   /** Admins only: a newer release to install. */
-  update_available?: Release | null
+  update_available?: (Release & { source?: 'github' | 'umbrel' }) | null
   /** Whether the app may ask for a star on GitHub, right after telling about an update. */
   ask_for_star?: boolean
 }

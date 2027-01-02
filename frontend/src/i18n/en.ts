@@ -1061,6 +1061,7 @@ export const en = {
     accountWithUpdate: 'Account (new version available)',
     available: 'BrainBro {version} is available.',
     availableHere: 'BrainBro {version} is available. This server runs {current}.',
+    update: 'Update',
     starHeadline: "Am I being useful?",
     starBody: "A star on GitHub tells others it's worth a try.",
     starOnGitHub: 'Star on GitHub',

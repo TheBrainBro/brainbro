@@ -4,9 +4,25 @@ import { useSession } from '../auth/session'
 import { useT } from '../i18n/i18n'
 
 /**
+ * BrainBro's page in the Umbrel app store, on the dashboard of the device
+ * this was opened from. From the public address (a tunnel, say), where the
+ * dashboard isn't, the device's usual name on the local network.
+ */
+function umbrelStoreUrl(publicUrl?: string) {
+  let host = window.location.hostname
+  try {
+    if (publicUrl && new URL(publicUrl).hostname === host) host = 'umbrel.local'
+  } catch {
+    // An unreadable public address: keep this one.
+  }
+  return `http://${host}/community-app-store/brainbro/brainbro-app`
+}
+
+/**
  * Admins only, in About and Settings, Server, General: a newer release, and
- * where to read about it. `withCurrent` also says the version running, for
- * where it doesn't show already.
+ * where to read about it. On Umbrel, also where to install it, in its app
+ * store. `withCurrent` also says the version running, for where it doesn't
+ * show already.
  */
 export function UpdateAvailable({ withCurrent = false }: { withCurrent?: boolean }) {
   const t = useT()
@@ -33,6 +49,16 @@ export function UpdateAvailable({ withCurrent = false }: { withCurrent?: boolean
       >
         {t('updates.whatsNew')}
       </a>
+      {update.source === 'umbrel' && (
+        <a
+          href={umbrelStoreUrl(session.public_url)}
+          target="_blank"
+          rel="noreferrer"
+          className="shrink-0 rounded-md bg-accent-600 px-2 py-0.5 font-medium text-white transition hover:bg-accent-500"
+        >
+          {t('updates.update')}
+        </a>
+      )}
     </div>
   )
 }
