@@ -72,10 +72,10 @@ jobs:
       - name: Check the main image excludes extractor tools
         run: |
           docker run --rm brainbro:ci sh -ec '
-            for tool in ffmpeg tesseract whisper-cli; do
+            for tool in ffmpeg tesseract tinyasr; do
               if command -v "$tool"; then exit 1; fi
             done
-            test ! -e /usr/local/share/whisper
+            test ! -e /usr/local/share/tinyasr
           '
       - name: Check the production compose files
         run: |

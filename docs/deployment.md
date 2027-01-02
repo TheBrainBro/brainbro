@@ -59,7 +59,7 @@ how many files are ready. Nothing else is needed, on Docker Compose, Portainer o
 - **Off**: nothing is indexed, and file passages don't appear in search. The indexer container
   keeps running, but only a small process (about 25 MiB) that checks the setting every
   30 seconds; its Celery worker (about 110 MiB) starts when the switch is turned on. The extractor
-  idles at about 16 MiB and only runs OCR and Whisper on a file it is sent. Passages already
+  idles at about 16 MiB and only runs OCR and speech recognition on a file it is sent. Passages already
   indexed stay in the database.
 - **On**: new uploads are indexed, and the sweep works through older ones. Within 30 seconds of
   turning it off, the indexer saves the page or audio chunk in progress and stops its worker.
