@@ -131,7 +131,11 @@ describe('a newer release, for admins', () => {
       await screen.findByText('BrainBro 1.5.0 is available. This server runs 1.4.0.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: "What's new" })).toHaveAttribute('href', update.url)
-    // Installing it is up to the admin, outside BrainBro.
+    // Installing it is up to the admin, outside BrainBro: the steps.
+    expect(screen.getByRole('link', { name: 'How to update' })).toHaveAttribute(
+      'href',
+      'https://github.com/TheBrainBro/brainbro/blob/main/docs/deployment.md#upgrading',
+    )
     expect(screen.queryByRole('link', { name: 'Update' })).not.toBeInTheDocument()
   })
 
