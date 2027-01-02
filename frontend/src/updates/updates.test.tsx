@@ -70,6 +70,31 @@ describe('a newer release, for admins', () => {
       await screen.findByText('BrainBro 1.5.0 is available. This server runs 1.4.0.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: "What's new" })).toHaveAttribute('href', update.url)
+    // Installing it is up to the admin, outside BrainBro.
+    expect(screen.queryByRole('link', { name: 'Update' })).not.toBeInTheDocument()
+  })
+
+  it('on Umbrel, opens the update in the app store of the same device', async () => {
+    renderWith({ update_available: { ...update, source: 'umbrel' } }, <UpdateAvailable />)
+    expect(await screen.findByRole('link', { name: 'Update' })).toHaveAttribute(
+      'href',
+      `http://${window.location.hostname}/community-app-store/brainbro/brainbro-app`,
+    )
+    expect(screen.getByRole('link', { name: "What's new" })).toHaveAttribute('href', update.url)
+  })
+
+  it('on Umbrel, from the public address, opens the app store on umbrel.local', async () => {
+    renderWith(
+      {
+        update_available: { ...update, source: 'umbrel' },
+        public_url: `https://${window.location.hostname}`,
+      },
+      <UpdateAvailable />,
+    )
+    expect(await screen.findByRole('link', { name: 'Update' })).toHaveAttribute(
+      'href',
+      'http://umbrel.local/community-app-store/brainbro/brainbro-app',
+    )
   })
 
   it('marks the account menu and its About', async () => {
