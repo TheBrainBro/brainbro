@@ -11,6 +11,7 @@ import sub from 'markdown-it-sub'
 import sup from 'markdown-it-sup'
 
 import { t } from '../i18n/i18n'
+import { codeHtml } from './codeHighlight'
 import {
   resolveWikilink,
   wikilinkLabel,
@@ -29,9 +30,15 @@ export const CONTAINERS = ['note', 'info', 'tip', 'warning', 'danger'] as const
  * One Markdown dialect for the whole app, the one markdown-it's demo shows:
  * CommonMark + GFM tables and strikethrough, linkify, typographer and the
  * emoji, sub, sup, ins, mark, footnote, deflist, abbr and container plugins.
- * Raw HTML is off: tags in a note are shown as text, never parsed.
+ * Raw HTML is off: tags in a note are shown as text, never parsed. Code
+ * blocks are colored by their language once its grammar is in (lib/codeHighlight).
  */
-const md = new MarkdownIt({ html: false, linkify: true, typographer: true })
+const md = new MarkdownIt({
+  html: false,
+  linkify: true,
+  typographer: true,
+  highlight: (code, language) => codeHtml(code, language) ?? '',
+})
   .use(emoji)
   .use(sub)
   .use(sup)

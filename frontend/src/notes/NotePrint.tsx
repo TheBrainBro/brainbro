@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 
 import { t } from '../i18n/i18n'
 import type { NoteImages, NoteLinks } from '../items/api'
+import { useCodeGrammars } from '../lib/codeHighlight'
 import { renderNote } from '../lib/markdown'
 import { noteTitle } from './title'
 
@@ -30,9 +31,11 @@ export function NotePrint({
   // Prints once, with what it was mounted with.
   const mounted = useRef({ body, onDone })
   // Cards, not players: an iframe prints as a blank box.
+  const grammars = useCodeGrammars()
   const html = useMemo(
     () => renderNote(body, { docId: 'print', images, links }),
-    [body, images, links],
+    // grammars: color code once they load
+    [body, images, links, grammars],
   )
 
   useEffect(() => {

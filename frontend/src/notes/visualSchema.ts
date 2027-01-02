@@ -7,6 +7,7 @@ import { Markdown } from '@tiptap/markdown'
 import StarterKit from '@tiptap/starter-kit'
 
 import { t } from '../i18n/i18n'
+import { codeBlockView, codeHighlighting } from './visualCode'
 import { Wikilink } from './visualWikilinks'
 
 /*
@@ -71,6 +72,12 @@ const VisualHeading = Heading.extend({
 })
 
 const VisualCodeBlock = CodeBlock.extend({
+  addNodeView() {
+    return codeBlockView
+  },
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), codeHighlighting()]
+  },
   renderMarkdown(node, helpers) {
     const code = node.content ? helpers.renderChildren(node.content) : ''
     // Longer than any fence inside, so none of its lines closes it.

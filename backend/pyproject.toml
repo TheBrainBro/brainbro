@@ -33,6 +33,7 @@ dependencies = [
     "cryptography (>=50.0.0,<51.0.0)",
     "markdownify (>=1.2,<2)",
     "beautifulsoup4 (>=4.13,<5)",
+    "pygments (>=2.21.0,<3.0.0)",
 ]
 
 [tool.poetry]

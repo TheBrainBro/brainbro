@@ -152,6 +152,27 @@ h3 {
   @apply font-display;
 }
 
+/* Code block colors outside the Markdown editor (lib/codeHighlight, and
+   apps.public.code_highlight on a blog's pages), in the editor's palette. */
+.code-keyword {
+  color: var(--code-keyword);
+}
+.code-string {
+  color: var(--code-string);
+}
+.code-number {
+  color: var(--code-number);
+}
+.code-comment {
+  color: var(--code-comment);
+}
+.code-function {
+  color: var(--code-function);
+}
+.code-type {
+  color: var(--code-type);
+}
+
 /* Use the reading face for headings inside the editor. */
 .visual-note :is(h1, h2, h3) {
   @apply font-sans;
@@ -583,6 +604,21 @@ h3 {
     }
     & pre {
       @apply p-4 text-sm;
+    }
+    /* A code block's language (notes/visualCode), in its corner: shown when
+       set, or while the pointer or the cursor is on the block. */
+    & .code-block {
+      @apply relative;
+    }
+    & .code-language-corner {
+      @apply absolute top-1.5 right-2;
+    }
+    & .code-language {
+      @apply w-28 rounded bg-transparent px-1.5 py-0.5 text-right font-mono text-xs text-zinc-500 opacity-0 outline-none placeholder:text-zinc-400 focus:bg-white focus:text-left focus:text-zinc-900 focus:opacity-100 focus:ring-1 focus:ring-zinc-300 dark:text-zinc-400 dark:focus:bg-zinc-900 dark:focus:text-zinc-100 dark:focus:ring-zinc-700;
+    }
+    & .code-block:is(:hover, :focus-within) .code-language,
+    & .code-language:not(:placeholder-shown) {
+      @apply opacity-100;
     }
     & ul[data-type='taskList'] {
       @apply list-none pl-0;

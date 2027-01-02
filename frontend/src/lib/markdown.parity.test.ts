@@ -18,6 +18,11 @@ import type { LinkPreview } from './linkPreviews'
 function normalized(html: string) {
   const root = document.createElement('div')
   root.innerHTML = html
+  // Each side colors code with its own grammars: compare what the colors are on.
+  for (const span of root.querySelectorAll('pre code span[class^="code-"]')) {
+    span.replaceWith(...span.childNodes)
+  }
+  root.normalize()
   for (const element of root.querySelectorAll('*')) {
     const attributes = [...element.attributes].sort((a, b) => a.name.localeCompare(b.name))
     for (const { name } of attributes) element.removeAttribute(name)

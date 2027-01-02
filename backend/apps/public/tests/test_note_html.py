@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -20,9 +21,24 @@ def render(body, *, messages=None):
     )
 
 
+# Each side colors code with its own grammars (apps.public.code_highlight):
+# the cases compare what the colors are on.
+CODE_COLOR = re.compile(r'<span class="code-[a-z]+">(.*?)</span>', re.S)
+
+
 @pytest.mark.parametrize("case", DATA["cases"], ids=lambda case: case["name"])
 def test_a_note_reads_as_in_the_app(case):
-    assert render(case["body"]) == case["html"]
+    assert CODE_COLOR.sub(r"\1", render(case["body"])) == case["html"]
+
+
+def test_a_published_code_block_arrives_colored():
+    html = render('```python\nif x: print("<hi>")  # done\n```')
+
+    assert html == (
+        '<pre><code class="language-python"><span class="code-keyword">if</span> x: '
+        'print(<span class="code-string">"&lt;hi&gt;"</span>)  '
+        '<span class="code-comment"># done</span>\n</code></pre>\n'
+    )
 
 
 def test_the_page_s_language_reaches_the_note():
