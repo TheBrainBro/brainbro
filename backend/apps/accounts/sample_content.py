@@ -12,6 +12,7 @@ from apps.boards.models import Board
 from apps.boards.views import back_to_inbox_if_unplaced
 from apps.events.changes import changed
 from apps.items.models import Collection, CollectionItem, Item, rank_now
+from apps.items.notes import sync_images
 from apps.items.uploads import make_thumbnail
 
 from .models import Profile
@@ -83,7 +84,7 @@ def create_sample_content(user, mcp_url):
             "Projects have a clear outcome and an end. Examples: plan a trip, "
             "prepare a talk, or launch a product. Keep the notes, links, and "
             "next steps that help you finish it together. When it is done, "
-            "move it to Archives.",
+            "move it to [[About Archives|Archives]].",
         ),
         (
             "Areas",
@@ -98,7 +99,7 @@ def create_sample_content(user, mcp_url):
             "Save useful ideas and references that are not for a current "
             "project yet: recipes, research, places to visit, or things to "
             "learn. When one becomes something you will act on, start a "
-            "project and bring the best notes along.",
+            "[[About Projects|project]] and bring the best notes along.",
         ),
         (
             "Archives",
@@ -136,16 +137,21 @@ def create_sample_content(user, mcp_url):
             "to remember. Capture a thought, link, image, or voice note in "
             "your inbox; you do not have to decide where it belongs right "
             "away.\n\n"
-            "When you are ready, organize useful items into collections. "
-            "Use Projects for outcomes you will finish, Areas for ongoing "
-            "responsibilities, Resources for ideas to revisit, and Archives "
-            "for work you have finished.\n\n"
+            "When you are ready, organize useful items into collections: "
+            "[[About Projects|Projects]] for outcomes you will finish, "
+            "[[About Areas|Areas]] for ongoing responsibilities, "
+            "[[About Resources|Resources]] for ideas to revisit, and "
+            "[[About Archives|Archives]] for work you have finished.\n\n"
             "Browse the same knowledge as a list, arrange related notes on a "
             "board, or explore connections in the graph. You can also connect "
             "an AI assistant to search and update your notes with your "
             "permission.\n\n"
-            "Try it: move this note into Projects, add a next step, then "
-            "archive it when you are done."
+            "::: tip\n"
+            "**Try it**\n\n"
+            "- [ ] Move this note into Projects.\n"
+            "- [ ] Add a next step to it.\n"
+            "- [ ] Archive it when you are done.\n"
+            ":::"
         ),
         inbox_rank=inbox_order + 4,
         is_sample=True,
@@ -206,14 +212,15 @@ def create_sample_content(user, mcp_url):
         )
     else:
         raise ValueError("The starter illustration must have a thumbnail.")
-    Item.objects.create(
+    connect = Item.objects.create(
         owner=user,
         kind=Item.Kind.NOTE,
         title="Connect your AI",
         body=(
             "Add BrainBro as an MCP connector in your AI assistant, then sign "
-            "in and allow access. "
-            "Copy the ready-to-paste prompt from Settings → AI assistants.\n\n"
+            "in and allow access. Paste this prompt into it, or copy the one "
+            "in Settings → AI assistants:\n\n"
+            "```text\n"
             "BrainBro is my private second brain for notes, links, images, "
             "and plans. I want you to use it as shared memory with my other "
             "AI assistants. Help me connect you to it.\n\n"
@@ -223,11 +230,20 @@ def create_sample_content(user, mcp_url):
             "4. Once connected, list my inbox to check it works.\n\n"
             "Once connected, search BrainBro before answering questions "
             "about my notes or plans. Save things only when I ask you to "
-            "remember them, and read a note before editing it."
+            "remember them, and read a note before editing it.\n"
+            "```\n\n"
+            "::: info\n"
+            "An assistant can only do what you allow when you connect it, and "
+            "every edit it makes to a note is kept in the note's history.\n"
+            ":::\n\n"
+            "[How BrainBro works with AI]"
+            '(https://github.com/TheBrainBro/brainbro/blob/main/docs/mcp.md "card")'
         ),
         inbox_rank=inbox_order + 2,
         is_sample=True,
     )
+    # Its card shows the docs' preview, fetched once the starter is saved.
+    sync_images(connect)
     # They remain clearly visible in the inbox while the collections are ready to try.
     board = Board.objects.create(
         owner=user,
