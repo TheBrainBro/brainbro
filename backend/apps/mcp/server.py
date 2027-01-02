@@ -61,7 +61,21 @@ are canvases where items are laid out in space.
 - Archive keeps an item but takes it out of the way. Delete, only when the
   user asks to delete or forget something: it moves items to the trash,
   where the user can restore them for 30 days.
-- A failed call says what went wrong and what to do; nothing was saved."""
+- A failed call says what went wrong and what to do; nothing was saved.
+
+Notes are Markdown (CommonMark with tables), plus what BrainBro adds; use
+it where it helps the reader:
+- [[Title]] links another note by its title; [[Title#Heading|text]] links
+  a heading of it, shown as "text".
+- Boxes: a line "::: note", "::: info", "::: tip", "::: warning" or
+  "::: danger", the box's Markdown, then a line ":::".
+- A paragraph that is only a link, [text](https://... "card"), shows as a
+  link card; [text](https://... "embed") shows the site's player (YouTube,
+  Vimeo, Loom, posts on X) and a card for other sites.
+- - [ ] and - [x] tasks, ~~strikethrough~~, ==highlight==, ++inserted++,
+  ~sub~, ^sup^, footnotes ([^1]) and :emoji: shortcodes.
+- Fenced code blocks with a language (```python) are colored.
+- HTML is not rendered: tags show as text."""
 
 
 def handle(user, message, allowed):
