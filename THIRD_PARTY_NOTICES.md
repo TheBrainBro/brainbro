@@ -12,8 +12,9 @@ not listed here; each one ships its own license.
 | [Simple Icons](https://simpleicons.org): the Cursor, GitHub, Obsidian, Telegram, Docker and Umbrel logos | | `frontend/src/tokens/AppLogo.tsx`, `frontend/src/layout/AboutDialog.tsx`, `frontend/src/imports/ImportPanel.tsx` | CC0-1.0 |
 | [Fredoka](https://github.com/hafontia/Fredoka-One) and [Nunito](https://github.com/googlefonts/nunito) fonts, from [Google Fonts](https://github.com/google/fonts) | | `backend/apps/public/fonts/` | OFL-1.1 |
 | [Contributor Covenant](https://www.contributor-covenant.org/version/3/0/), the code of conduct | 3.0 | `CODE_OF_CONDUCT.md` | CC BY-SA 4.0 |
+| [Google FLEURS](https://huggingface.co/datasets/google/fleurs) recordings, the extractor's test fixtures | | `docker/extractor/tests/` | CC BY 4.0 |
 
-All of them are unmodified copies, except the Code of Conduct, where the reporting contact
+All of them are unmodified copies, except the FLEURS recordings (resampled and re-encoded) and the Code of Conduct, where the reporting contact
 was filled in and the editing note at the start of "Addressing and Repairing Harm" was
 removed. The logos are trademarks of their owners and appear only
 to identify their products (see "Other trademarks" in `TRADEMARKS.md`).
@@ -412,3 +413,11 @@ Contributor Covenant is stewarded by the Organization for Ethical Source and lic
 Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0):
 https://creativecommons.org/licenses/by-sa/4.0/. `CODE_OF_CONDUCT.md` is adapted from
 version 3.0 and stays under the same license; its "Attribution" section gives the source.
+
+## FLEURS
+
+The recordings in `docker/extractor/tests/` come from FLEURS (Conneau et al., 2022, "FLEURS:
+Few-shot Learning Evaluation of Universal Representations of Speech"), licensed under Creative
+Commons Attribution 4.0 International (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/.
+They were resampled to 16 kHz mono and encoded as Opus; `docker/extractor/tests/README.md` names
+each one.
