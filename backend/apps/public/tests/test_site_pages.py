@@ -1,5 +1,7 @@
 import json
 import re
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.utils import timezone
@@ -177,6 +179,66 @@ def test_a_post_describes_itself_to_search_engines(client, user, blog, writing):
     assert data["dateModified"]
     assert "</script> here" not in block
     assert 'property="article:published_time"' in html
+
+
+def published_on(item, published, edited=None):
+    item.published_at = published
+    item.edited_at = edited
+    item.save(update_fields=["published_at", "edited_at"])
+
+
+def structured_data(html):
+    return json.loads(re.search(r'ld\+json">(.*?)</script>', html, re.DOTALL)[1])
+
+
+def test_a_same_day_edit_shows_only_the_published_date(client, user, blog, writing):
+    item = publish(note(user, "Hello", collection=writing))
+    moment = datetime(2026, 12, 29, 9, tzinfo=ZoneInfo("UTC"))
+    published_on(item, moment, moment + timedelta(hours=5))
+
+    html = get(client, "/hello").content.decode()
+
+    assert "December 29, 2026" in html
+    assert "Updated" not in html
+    assert structured_data(html)["dateModified"]
+    assert 'property="article:modified_time"' in html
+
+
+def test_a_later_day_edit_shows_both_dates(client, user, blog, writing):
+    item = publish(note(user, "Hello", collection=writing))
+    moment = datetime(2026, 12, 29, 9, tzinfo=ZoneInfo("UTC"))
+    published_on(item, moment, moment + timedelta(days=2))
+
+    html = get(client, "/hello").content.decode()
+
+    assert "December 29, 2026" in html
+    assert "Updated <time" in html and "December 31, 2026</time>" in html
+
+
+def test_the_day_is_the_one_the_page_shows(client, settings, user, blog, writing):
+    settings.TIME_ZONE = "America/New_York"
+    item = publish(note(user, "Hello", collection=writing))
+    # 6 pm and 9 pm in New York: 11 pm and 2 am, on two different days, in UTC.
+    published = datetime(2026, 12, 29, 18, tzinfo=ZoneInfo("America/New_York"))
+    published_on(item, published, published + timedelta(hours=3))
+
+    html = get(client, "/hello").content.decode()
+
+    assert "December 29, 2026" in html
+    assert "Updated" not in html
+
+
+def test_page_settings_are_not_an_edit(client, user, blog, writing):
+    item = publish(note(user, "Hello", collection=writing))
+    published_on(item, timezone.now() - timedelta(days=3))
+    item.public_title = "A better title"
+    item.public_description = "What it is about."
+    item.save(update_fields=["public_title", "public_description", "updated_at"])
+
+    html = get(client, "/hello").content.decode()
+
+    assert "Updated" not in html
+    assert "dateModified" not in html
 
 
 def test_the_page_follows_the_visitor_s_language(client, user, blog, writing):
