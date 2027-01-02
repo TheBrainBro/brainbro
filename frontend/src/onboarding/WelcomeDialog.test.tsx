@@ -129,15 +129,17 @@ describe('first visit', () => {
     const capture = await screen.findByRole('textbox', { name: 'Capture' })
     fireEvent.change(capture, { target: { value: 'Plan a weekend trip' } })
     fireEvent.keyDown(capture, { key: 'Enter' })
-    expect(await screen.findByText('Noted, bro! Now give it a home')).toBeInTheDocument()
+    // Each step waits for the one before: under CI load, the default 1 s can run out (#471).
+    const slow = { timeout: 3000 }
+    expect(await screen.findByText('Noted, bro! Now give it a home', {}, slow)).toBeInTheDocument()
 
     // Organize into a new collection, from the note itself.
-    fireEvent.click(await screen.findByRole('button', { name: 'Organize' }))
-    const filter = await screen.findByRole('textbox', { name: 'Find or create a collection' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Organize' }, slow))
+    const filter = await screen.findByRole('textbox', { name: 'Find or create a collection' }, slow)
     fireEvent.change(filter, { target: { value: 'Weekend trip' } })
     fireEvent.keyDown(filter, { key: 'Enter' })
 
-    expect(await screen.findByText(/Your note lives in Weekend trip/)).toBeInTheDocument()
+    expect(await screen.findByText(/Your note lives in Weekend trip/, {}, slow)).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith(
       '/api/items/triage/',
       expect.objectContaining({
