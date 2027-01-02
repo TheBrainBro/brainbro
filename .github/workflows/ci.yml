@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:0.8.1-pg17
+        image: pgvector/pgvector:1.0.0-pg17-bookworm
         env:
           POSTGRES_DB: brain
           POSTGRES_USER: brain
