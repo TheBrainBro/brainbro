@@ -76,8 +76,8 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           </div>
 
           {/* Admins only: a newer release, and what changed in it. */}
-          <div className="mt-3 text-left">
-            <UpdateAvailable />
+          <div className="mt-3">
+            <UpdateAvailable centered />
           </div>
         </div>
       </div>
