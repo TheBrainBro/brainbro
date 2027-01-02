@@ -81,6 +81,22 @@ class Profile(TimestampedModel):
         max_length=20, blank=True, default="", db_default=""
     )
 
+    class StarAnswer(models.TextChoices):
+        STARRED = "starred"
+        LATER = "later"
+
+    # The last time the app asked for a star on GitHub, and what the user
+    # chose (apps.accounts.stars). GitHub doesn't say whether a star was
+    # given, so "starred" means they chose to.
+    star_asked_at = models.DateTimeField(null=True, blank=True)
+    star_answer = models.CharField(
+        max_length=10,
+        choices=StarAnswer.choices,
+        blank=True,
+        default="",
+        db_default="",
+    )
+
     def __str__(self):
         return f"Profile of {self.user}"
 
