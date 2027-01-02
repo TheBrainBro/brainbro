@@ -1,3 +1,6 @@
+/* React Flow's own CSS sits in the xyflow layer, under ours and Tailwind's utilities. */
+@layer theme, base, xyflow, components, utilities;
+
 @import 'tailwindcss';
 
 /* A blog's pages come from the server, with the same styles. */
