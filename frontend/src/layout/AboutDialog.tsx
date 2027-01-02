@@ -1,14 +1,14 @@
-import { BookOpen, Code, X } from 'lucide-react'
+import { BookOpen, Code, Star, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import { useSession } from '../auth/session'
 import { useT } from '../i18n/i18n'
 import { appHost } from '../lib/address'
 import { UpdateAvailable } from '../updates/UpdateAvailable'
+import { REPOSITORY } from '../updates/updates'
 import { Logo, Wordmark } from './Logo'
 
-const REPO = 'https://github.com/TheBrainBro/brainbro'
-const DOCS = `${REPO}/tree/main/docs`
+const DOCS = `${REPOSITORY}/tree/main/docs`
 
 /**
  * The logo, which version runs on which server (and, for admins, a newer one
@@ -18,7 +18,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const t = useT()
   const { data: session } = useSession()
   // The server says where its code is, so a modified version can point at its own.
-  const source = session?.source_code_url || REPO
+  const source = session?.source_code_url || REPOSITORY
   const close = useRef<HTMLButtonElement>(null)
   useEffect(() => close.current?.focus(), [])
 
@@ -77,6 +77,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             <a href={source} target="_blank" rel="noreferrer" className="button-outline">
               {onGitHub(source) ? <GitHubLogo /> : <Code className="size-4" aria-hidden="true" />}
               {t('about.sourceCode')}
+            </a>
+            <a href={REPOSITORY} target="_blank" rel="noreferrer" className="button-ghost col-span-2">
+              <Star className="size-4" aria-hidden="true" />
+              {t('about.star')}
             </a>
           </div>
         </div>

@@ -11,11 +11,14 @@ import { WhatsNew } from './WhatsNew'
 
 const RELEASE = 'https://github.com/TheBrainBro/brainbro/releases/tag/v1.4.0'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 function renderWith(session: Partial<Session>, children: ReactNode) {
   const fetch = vi.fn(async (url: string, _init?: RequestInit) =>
-    url.includes('/auth/version-seen/')
+    url.includes('/auth/version-seen/') || url.includes('/auth/star/')
       ? new Response(null, { status: 204 })
       : new Response(
           JSON.stringify({ authenticated: true, user: { id: 1, username: 'alex' }, version: '1.4.0', ...session }),
@@ -58,6 +61,64 @@ describe('WhatsNew', () => {
     renderWith({ updated_to: null }, <WhatsNew />)
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByRole('region', { name: "What's new" })).not.toBeInTheDocument()
+  })
+})
+
+const withMouse = (matches = true) =>
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({ matches, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList,
+  )
+
+const starAnswer = (fetch: ReturnType<typeof vi.fn>, answer: string) =>
+  waitFor(() =>
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/auth/star/',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ answer }) }),
+    ),
+  )
+
+describe('asking for a star, after the news', () => {
+  const update = { updated_to: { version: '1.4.0', url: RELEASE }, ask_for_star: true }
+  const star = { name: 'Am I being useful?' }
+
+  it('asks once the news is closed, and keeps a star', async () => {
+    withMouse()
+    const fetch = renderWith(update, <WhatsNew />)
+    expect(screen.queryByRole('region', star)).not.toBeInTheDocument()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    const link = await screen.findByRole('link', { name: 'Star on GitHub' })
+    expect(link).toHaveAttribute('href', 'https://github.com/TheBrainBro/brainbro')
+
+    fireEvent.click(link)
+    await starAnswer(fetch, 'starred')
+    expect(screen.queryByRole('region', star)).not.toBeInTheDocument()
+  })
+
+  it('keeps a "maybe later"', async () => {
+    withMouse()
+    const fetch = renderWith(update, <WhatsNew />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Maybe later' }))
+    await starAnswer(fetch, 'later')
+    expect(screen.queryByRole('region', star)).not.toBeInTheDocument()
+  })
+
+  it('asks nothing when the server says not to', async () => {
+    withMouse()
+    renderWith({ ...update, ask_for_star: false }, <WhatsNew />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: "What's new" })).not.toBeInTheDocument())
+    expect(screen.queryByRole('region', star)).not.toBeInTheDocument()
+  })
+
+  it('asks nothing on a phone', async () => {
+    withMouse(false)
+    renderWith(update, <WhatsNew />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: "What's new" })).not.toBeInTheDocument())
+    expect(screen.queryByRole('region', star)).not.toBeInTheDocument()
   })
 })
 
