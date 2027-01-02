@@ -1,6 +1,8 @@
 """
 New versions: the server asks GitHub now and then for the newest release
-(unless UPDATE_CHECK is off, as on Umbrel), so admins see when there is one.
+(unless UPDATE_CHECK is off), so admins see when there is one. On Umbrel
+(UPDATE_SOURCE=umbrel) it asks for the version the app store offers instead,
+which comes out after the release.
 After an update, each user is told once what version they now have, with a
 link to what changed.
 
@@ -26,6 +28,13 @@ REPOSITORY = "TheBrainBro/brainbro"
 # the newest published release that is not a draft or a prerelease.
 LATEST_RELEASE = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 RELEASES = f"https://github.com/{REPOSITORY}/releases"
+# The Umbrel app as the store offers it: umbrelOS reads the app store from
+# this repository's default branch.
+UMBREL_APP = (
+    "https://raw.githubusercontent.com/TheBrainBro/brainbro-umbrel-app"
+    "/main/brainbro-app/umbrel-app.yml"
+)
+_UMBREL_VERSION = re.compile(r"""^version:\s*["']?([^"'\s]+)""", re.MULTILINE)
 CHECK_EVERY = timedelta(hours=12)
 TIMEOUT = 10
 _VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
@@ -60,25 +69,15 @@ def check():
     now = timezone.now()
     if row and row.update_checked_at and now - row.update_checked_at < CHECK_EVERY:
         return
+    ask = _umbrel_version if settings.UPDATE_SOURCE == "umbrel" else _release_tag
     try:
-        response = requests.get(
-            LATEST_RELEASE,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": f"BrainBro/{settings.APP_VERSION}",
-            },
-            timeout=TIMEOUT,
-        )
-        response.raise_for_status()
-        release = response.json()
+        text = ask()
     except (requests.RequestException, ValueError) as exc:
         logger.info("Update check failed: %s", exc)
         return
-    tag = release.get("tag_name") if isinstance(release, dict) else None
-    version = parse_version(tag)
+    version = parse_version(text)
     if version is None:
-        logger.info("Update check: unreadable release tag %r", tag)
+        logger.info("Update check: unreadable version %r", text)
         return
     latest = ".".join(map(str, version))
     ServerSettings.objects.update_or_create(
@@ -91,10 +90,39 @@ def check():
     )
 
 
+def _get(url, headers=None):
+    response = requests.get(
+        url,
+        headers={"User-Agent": f"BrainBro/{settings.APP_VERSION}", **(headers or {})},
+        timeout=TIMEOUT,
+    )
+    response.raise_for_status()
+    return response
+
+
+def _release_tag():
+    """The tag of the newest release, like `v1.4.0`."""
+    release = _get(
+        LATEST_RELEASE,
+        {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    ).json()
+    return release.get("tag_name") if isinstance(release, dict) else None
+
+
+def _umbrel_version():
+    """The version in the Umbrel app's manifest, like `1.4.0`."""
+    match = _UMBREL_VERSION.search(_get(UMBREL_APP).text)
+    return match.group(1) if match else None
+
+
 def available():
     """
-    `{"version", "url"}` of a newer release than the one running, for
-    admins; None without one, or with the check off.
+    `{"version", "url", "source"}` of a newer release than the one running,
+    for admins; None without one, or with the check off. `source` is where
+    it comes from, `github` or `umbrel`, where the app store installs it.
     """
     if not settings.UPDATE_CHECK:
         return None
@@ -104,7 +132,11 @@ def available():
         return None
     if not row or not is_newer(row.latest_version, settings.APP_VERSION):
         return None
-    return {"version": row.latest_version, "url": row.latest_url}
+    return {
+        "version": row.latest_version,
+        "url": row.latest_url,
+        "source": settings.UPDATE_SOURCE,
+    }
 
 
 def updated_to(profile):

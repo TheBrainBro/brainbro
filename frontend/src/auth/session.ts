@@ -37,7 +37,7 @@ export type Session = {
   /** Running a version this user hasn't been told about yet. */
   updated_to?: Release | null
   /** Admins only: a newer release to install. */
-  update_available?: Release | null
+  update_available?: (Release & { source?: 'github' | 'umbrel' }) | null
 }
 
 /** A release of BrainBro, and its page on GitHub (what changed in it). */

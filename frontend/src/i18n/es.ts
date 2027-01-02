@@ -1074,6 +1074,7 @@ export const es: Messages = {
     accountWithUpdate: 'Cuenta (nueva versión disponible)',
     available: 'Ya está disponible BrainBro {version}.',
     availableHere: 'Ya está disponible BrainBro {version}. Este servidor tiene la {current}.',
+    update: 'Actualizar',
   },
   about: {
     tagline: 'Guárdalo ahora, ordénalo después.',
